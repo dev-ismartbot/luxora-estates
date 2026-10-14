@@ -14,6 +14,8 @@ Account schema update (2026-10-14): `0001_melted_luckman.sql` adds nullable `use
 
 Listing schema update (2026-10-14): `0002_complex_radioactive_man.sql` adds nullable `properties.deleted_at`. It was applied and verified only in `luxora_estates_local`; migrations `0000` and `0001` remain unchanged. Public visibility filtering, permanent deletion, retention and file cleanup are not implemented.
 
+Property schema update (2026-10-14): D38 and `0003_cloudy_prism.sql` add approved property coordinates, JSON string-array features, structured prices in their stated currency, and legacy display-price text. It was applied and verified only in `luxora_estates_local`; prior migrations remain unchanged. Cross-currency INR budget matching and price sorting remain open; no API or UI was added.
+
 ## Status
 Steps 1 and 2 are complete within their scopes. Step 3 local preparation is recorded; cloud provisioning remains pending. Step 4 has a locally applied and verified foundational schema, with domain coverage partial while policy gates remain open. Steps 5–20 remain pending. The product is still a skeleton; domain features are not implemented.
 
@@ -31,6 +33,8 @@ Account schema check: `0001_melted_luckman.sql` generated and passed Drizzle Kit
 
 Listing schema check: `0002_complex_radioactive_man.sql` generated and passed Drizzle Kit check; local migration and schema verification passed with nullable `properties.deleted_at` and three journal entries. API lint, typecheck and build, four foundation tests, formatting and `git diff --check` pass. The first test attempt hit a sandbox `tsx` system error; the rerun outside the sandbox passed.
 
+Property schema check: `0003_cloudy_prism.sql` generated; local migration and verification passed with the new property columns/checks and four journal entries. API and formatting results are in the completion report.
+
 ## Evidence boundaries
 - Drizzle schema and initial migration were generated, applied and verified only on local PostgreSQL. The earlier `28P01` credential error was resolved. No hosted database was contacted.
 - No authentication/provider/API domain workflow/payment/chat/3D implementation.
@@ -40,7 +44,7 @@ Listing schema check: `0002_complex_radioactive_man.sql` generated and passed Dr
 - Source audit stays unchanged. Concept boards are visual references, not inventory or GLB models.
 
 ## Remaining gates
-OPEN_QUESTIONS Q01–Q15 remain, with Q01/Q02/Q04/Q06/Q07/Q08/Q11 partially resolved by D32–D37. Exact auth transport/lifetime, retention durations, property enums/limits, normalized-price currency semantics, FREE/paid values, moderation transitions and payment recovery details remain gated. No question is fully closed by this documentation update.
+OPEN_QUESTIONS Q01–Q15 remain, with Q01/Q02/Q03/Q04/Q06/Q07/Q08/Q11 partially resolved by D32–D38. Exact auth transport/lifetime, retention durations, unproven property values/limits, cross-currency search/sort semantics, FREE/paid values, moderation transitions and payment recovery details remain gated. No question is fully closed by this schema update.
 
 ## Step 3 outcome
 
@@ -48,7 +52,7 @@ Partial. Local hosting configuration and single-environment inventory are ready.
 
 ## Next action — resolve Step 4 schema decisions
 ```text
-Resolve Q01/Q02/Q03/Q05 and other relevant domain gates before adding the
+Resolve Q01/Q02/Q03/Q04/Q05 and other relevant domain gates before adding the
 deferred schema. The foundational local migration and verification passed.
 Do not connect to Supabase or begin Step 5 without a separate request.
 ```
@@ -62,5 +66,5 @@ If working locally, extract the latest Step 2 source ZIP, install Node 24/pnpm 1
 | 1 | Documentation complete | VALIDATION_REPORT.md |
 | 2 | Foundation complete | STEP_2_VERIFICATION.md |
 | 3 | Partial: single-environment local configuration complete; local Git write blocked | `docs/ENVIRONMENTS.md`, `render.yaml`, `apps/web/vercel.json`; stage/commit, provider provisioning and remote push pending |
-| 4 | Partial schema coverage: account/session and listing soft-delete migrations verified locally; policy gates open | `docs/STEP_4_SCHEMA.md`; five tables and three journal entries verified |
+| 4 | Partial schema coverage: account/session, listing soft-delete and property/structured-price migrations verified locally; policy gates open | `docs/STEP_4_SCHEMA.md`; five tables and four journal entries verified |
 | 5–20 | Pending | No implementation/deployment evidence |

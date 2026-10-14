@@ -44,8 +44,27 @@ try {
     table_name: string;
     column_name: string;
     is_nullable: string;
+    data_type: string;
+    numeric_precision: number | null;
+    numeric_scale: number | null;
   }>(
-    "select table_name, column_name, is_nullable from information_schema.columns where table_schema = 'public' and (table_name = 'refresh_sessions' or (table_name in ('users', 'properties') and column_name = 'deleted_at'))",
+    "select table_name, column_name, is_nullable, data_type, numeric_precision, numeric_scale from information_schema.columns where table_schema = 'public' and (table_name = 'refresh_sessions' or (table_name in ('users', 'properties') and column_name = 'deleted_at') or (table_name = 'properties' and column_name = any($1)))",
+    [
+      [
+        'latitude',
+        'longitude',
+        'features',
+        'price_mode',
+        'price_currency',
+        'price_amount',
+        'price_minimum',
+        'price_maximum',
+        'legacy_price_text',
+      ],
+    ],
+  );
+  const propertyChecks = await client.query<{ conname: string }>(
+    "select conname from pg_constraint where conrelid = 'public.properties'::regclass and contype = 'c'",
   );
   const indexes = await client.query<{ indexname: string }>(
     "select indexname from pg_indexes where schemaname = 'public' and tablename = 'refresh_sessions'",
@@ -55,9 +74,21 @@ try {
   );
   const names = tables.rows.map((row) => row.table_name);
   const sessionColumns = columns.rows.filter((row) => row.table_name === 'refresh_sessions');
+  const propertyColumns = columns.rows.filter((row) => row.table_name === 'properties');
+  const requiredPropertyChecks = [
+    'properties_coordinates_pair',
+    'properties_latitude_range',
+    'properties_longitude_range',
+    'properties_features_strings',
+    'properties_price_shape',
+    'properties_price_amount_valid',
+    'properties_price_minimum_valid',
+    'properties_price_maximum_valid',
+    'properties_price_range_order',
+  ];
   if (
     names.join(',') !== 'favorites,properties,property_media,refresh_sessions,users' ||
-    journal.rows[0]?.total !== 3 ||
+    journal.rows[0]?.total !== 4 ||
     columns.rows.find((row) => row.table_name === 'users' && row.column_name === 'deleted_at')
       ?.is_nullable !== 'YES' ||
     columns.rows.find((row) => row.table_name === 'properties' && row.column_name === 'deleted_at')
@@ -71,7 +102,29 @@ try {
     !indexes.rows.some((row) => row.indexname === 'refresh_sessions_user_id_idx') ||
     !indexes.rows.some((row) => row.indexname === 'refresh_sessions_pkey') ||
     sessionForeignKey.rows[0]?.confdeltype !== 'a' ||
-    sessionForeignKey.rows[0]?.confupdtype !== 'a'
+    sessionForeignKey.rows[0]?.confupdtype !== 'a' ||
+    !['latitude', 'longitude'].every((name) => {
+      const column = propertyColumns.find((row) => row.column_name === name);
+      return (
+        column?.is_nullable === 'YES' &&
+        column.data_type === 'numeric' &&
+        column.numeric_precision === 9 &&
+        column.numeric_scale === 6
+      );
+    }) ||
+    !['price_amount', 'price_minimum', 'price_maximum'].every((name) => {
+      const column = propertyColumns.find((row) => row.column_name === name);
+      return (
+        column?.is_nullable === 'YES' &&
+        column.data_type === 'numeric' &&
+        column.numeric_precision === null
+      );
+    }) ||
+    propertyColumns.find((row) => row.column_name === 'features')?.data_type !== 'jsonb' ||
+    !['price_mode', 'price_currency', 'legacy_price_text'].every(
+      (name) => propertyColumns.find((row) => row.column_name === name)?.data_type === 'text',
+    ) ||
+    !requiredPropertyChecks.every((name) => propertyChecks.rows.some((row) => row.conname === name))
   ) {
     throw new Error('Schema or migration journal is incomplete');
   }

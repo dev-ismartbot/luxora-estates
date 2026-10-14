@@ -1,4 +1,16 @@
-import { index, integer, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import {
+  check,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from 'drizzle-orm/pg-core';
 
 export const users = pgTable(
   'users',
@@ -35,26 +47,75 @@ export const refreshSessions = pgTable(
   (table) => [index('refresh_sessions_user_id_idx').on(table.userId)],
 );
 
-export const properties = pgTable('properties', {
-  id: uuid('id').primaryKey(),
-  ownerId: uuid('owner_id')
-    .notNull()
-    .references(() => users.id),
-  title: text('title').notNull(),
-  description: text('description').notNull(),
-  propertyType: text('property_type').notNull(),
-  listingType: text('listing_type').notNull(),
-  status: text('status').notNull(),
-  street: text('street').notNull(),
-  city: text('city').notNull(),
-  country: text('country').notNull(),
-  zip: text('zip').notNull(),
-  bedrooms: integer('bedrooms').notNull(),
-  bathrooms: integer('bathrooms').notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-  deletedAt: timestamp('deleted_at', { withTimezone: true }),
-});
+export const properties = pgTable(
+  'properties',
+  {
+    id: uuid('id').primaryKey(),
+    ownerId: uuid('owner_id')
+      .notNull()
+      .references(() => users.id),
+    title: text('title').notNull(),
+    description: text('description').notNull(),
+    propertyType: text('property_type').notNull(),
+    listingType: text('listing_type').notNull(),
+    status: text('status').notNull(),
+    street: text('street').notNull(),
+    city: text('city').notNull(),
+    country: text('country').notNull(),
+    zip: text('zip').notNull(),
+    latitude: numeric('latitude', { precision: 9, scale: 6 }),
+    longitude: numeric('longitude', { precision: 9, scale: 6 }),
+    bedrooms: integer('bedrooms').notNull(),
+    bathrooms: integer('bathrooms').notNull(),
+    features: jsonb('features').$type<string[]>(),
+    priceMode: text('price_mode'),
+    priceCurrency: text('price_currency'),
+    priceAmount: numeric('price_amount'),
+    priceMinimum: numeric('price_minimum'),
+    priceMaximum: numeric('price_maximum'),
+    legacyPriceText: text('legacy_price_text'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  },
+  (table) => [
+    check(
+      'properties_coordinates_pair',
+      sql`(${table.latitude} is null) = (${table.longitude} is null)`,
+    ),
+    check('properties_latitude_range', sql`${table.latitude} between -90 and 90`),
+    check('properties_longitude_range', sql`${table.longitude} between -180 and 180`),
+    check(
+      'properties_features_strings',
+      sql`${table.features} is null or (jsonb_typeof(${table.features}) = 'array' and not jsonb_path_exists(${table.features}, '$[*] ? (@.type() != "string")'))`,
+    ),
+    check(
+      'properties_price_shape',
+      sql`coalesce((
+    (${table.priceMode} is null and ${table.priceCurrency} is null and ${table.priceAmount} is null and ${table.priceMinimum} is null and ${table.priceMaximum} is null)
+    or (${table.priceMode} in ('fixed', 'starting') and ${table.priceCurrency} in ('INR', 'USD', 'EUR', 'GBP', 'AED') and ${table.priceAmount} is not null and ${table.priceMinimum} is null and ${table.priceMaximum} is null)
+    or (${table.priceMode} = 'range' and ${table.priceCurrency} in ('INR', 'USD', 'EUR', 'GBP', 'AED') and ${table.priceAmount} is null and ${table.priceMinimum} is not null and ${table.priceMaximum} is not null)
+    or (${table.priceMode} = 'contact' and ${table.priceCurrency} in ('INR', 'USD', 'EUR', 'GBP', 'AED') and ${table.priceAmount} is null and ${table.priceMinimum} is null and ${table.priceMaximum} is null)
+  ), false)`,
+    ),
+    check(
+      'properties_price_amount_valid',
+      sql`${table.priceAmount} is null or (${table.priceAmount} > 0 and ${table.priceAmount} = round(${table.priceAmount}, 2))`,
+    ),
+    check(
+      'properties_price_minimum_valid',
+      sql`${table.priceMinimum} is null or (${table.priceMinimum} > 0 and ${table.priceMinimum} = round(${table.priceMinimum}, 2))`,
+    ),
+    check(
+      'properties_price_maximum_valid',
+      sql`${table.priceMaximum} is null or (${table.priceMaximum} > 0 and ${table.priceMaximum} = round(${table.priceMaximum}, 2))`,
+    ),
+    check(
+      'properties_price_range_order',
+      sql`${table.priceMinimum} is null or ${table.priceMaximum} is null or ${table.priceMaximum} >= ${table.priceMinimum}`,
+    ),
+  ],
+);
 
 export const propertyMedia = pgTable('property_media', {
   id: uuid('id').primaryKey(),
