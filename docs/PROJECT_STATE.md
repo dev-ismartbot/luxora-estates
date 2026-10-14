@@ -6,6 +6,8 @@ Hosting decision (2026-10-14): Initial release uses `main`, one Vercel frontend 
 
 Deployment configuration update (2026-10-14): Render is set to Singapore and deploys `main` after CI checks pass once connected. Vercel Git deployments are enabled for `main` only; its Production branch must be set to `main` in project settings. Local development continues on `localhost` with local PostgreSQL when database access is implemented. No provider resources or database connections were created by this change.
 
+Render plan update (2026-10-14): The `luxora-api` Blueprint web service now specifies `plan: free`. The Blueprint defines no Render database; hosted PostgreSQL remains assigned to Supabase. No provider resources or deployments were created.
+
 ## Status
 Steps 1 and 2 are complete within their scopes. Step 3 local preparation is recorded; GitHub push and cloud provisioning remain pending. Steps 4–20 remain pending. The product is still a skeleton; domain features are not implemented.
 
@@ -28,7 +30,7 @@ OPEN_QUESTIONS Q01–Q15 remain. Resolve applicable values before the relevant f
 
 ## Step 3 outcome
 
-Partial. Local hosting configuration and single-environment inventory are ready. Git staging/commit remain blocked because this session previously could not write `.git`; local GitHub CLI authentication was invalid, and the connected GitHub integration had no repository-creation operation. `develop` is no longer required for the initial release. Render's Singapore region is selected; Supabase region, hosting plans, billing approval, secure secret entry, actual resource URLs and provisioning remain manual. Future automatic deployment from `main` is configured but cannot occur without provider resources and GitHub connection. No database tables, migrations, authentication policies or Step 4 work were started.
+Partial. Local hosting configuration and single-environment inventory are ready. `develop` is no longer required for the initial release. Render's Singapore region and `free` web service plan are selected; Supabase region/plan, billing approval, secure secret entry, actual resource URLs and provisioning remain manual. Future automatic deployment from `main` is configured but cannot occur without provider resources and GitHub connection. No database tables, migrations, authentication policies or Step 4 work were started.
 
 ## Next action — Step 4 only after Step 3 manual blockers are resolved
 ```text
