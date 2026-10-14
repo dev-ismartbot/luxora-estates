@@ -31,11 +31,31 @@ try {
 
   const tables = await client.query<{ table_name: string }>(
     "select table_name from information_schema.tables where table_schema = 'public' and table_name = any($1) order by table_name",
-    [['users', 'properties', 'property_media', 'favorites', 'refresh_sessions']],
+    [
+      [
+        'users',
+        'properties',
+        'property_media',
+        'favorites',
+        'refresh_sessions',
+        'property_edit_requests',
+        'property_deletion_requests',
+      ],
+    ],
   );
   const constraints = await client.query<{ constraint_type: string; total: number }>(
     "select constraint_type, count(*)::integer as total from information_schema.table_constraints where table_schema = 'public' and table_name = any($1) group by constraint_type order by constraint_type",
-    [['users', 'properties', 'property_media', 'favorites', 'refresh_sessions']],
+    [
+      [
+        'users',
+        'properties',
+        'property_media',
+        'favorites',
+        'refresh_sessions',
+        'property_edit_requests',
+        'property_deletion_requests',
+      ],
+    ],
   );
   const journal = await client.query<{ total: number }>(
     'select count(*)::integer as total from drizzle.__drizzle_migrations',
@@ -49,7 +69,7 @@ try {
     numeric_scale: number | null;
     column_default: string | null;
   }>(
-    "select table_name, column_name, is_nullable, data_type, numeric_precision, numeric_scale, column_default from information_schema.columns where table_schema = 'public' and (table_name = 'refresh_sessions' or (table_name in ('users', 'properties') and column_name = 'deleted_at') or (table_name = 'properties' and column_name = any($1)) or (table_name = 'property_media' and column_name in ('upload_status', 'owner_id')))",
+    "select table_name, column_name, is_nullable, data_type, numeric_precision, numeric_scale, column_default from information_schema.columns where table_schema = 'public' and (table_name in ('refresh_sessions', 'property_edit_requests', 'property_deletion_requests') or (table_name in ('users', 'properties') and column_name = 'deleted_at') or (table_name = 'properties' and column_name = any($1)) or (table_name = 'property_media' and column_name in ('upload_status', 'owner_id')))",
     [
       [
         'latitude',
@@ -76,9 +96,25 @@ try {
   const mediaOwnerForeignKey = await client.query<{ confdeltype: string; confupdtype: string }>(
     "select confdeltype, confupdtype from pg_constraint where conname = 'property_media_owner_id_users_id_fk'",
   );
+  const requestForeignKeys = await client.query<{
+    conname: string;
+    confdeltype: string;
+    confupdtype: string;
+  }>('select conname, confdeltype, confupdtype from pg_constraint where conname = any($1)', [
+    [
+      'property_edit_requests_requester_id_users_id_fk',
+      'property_edit_requests_property_id_properties_id_fk',
+      'property_deletion_requests_requester_id_users_id_fk',
+      'property_deletion_requests_property_id_properties_id_fk',
+    ],
+  ]);
+  const requestIndexes = await client.query<{ tablename: string; indexname: string }>(
+    "select tablename, indexname from pg_indexes where schemaname = 'public' and tablename in ('property_edit_requests', 'property_deletion_requests')",
+  );
   const names = tables.rows.map((row) => row.table_name);
   const sessionColumns = columns.rows.filter((row) => row.table_name === 'refresh_sessions');
   const propertyColumns = columns.rows.filter((row) => row.table_name === 'properties');
+  const requestTables = ['property_edit_requests', 'property_deletion_requests'];
   const requiredPropertyChecks = [
     'properties_coordinates_pair',
     'properties_latitude_range',
@@ -91,8 +127,52 @@ try {
     'properties_price_range_order',
   ];
   if (
-    names.join(',') !== 'favorites,properties,property_media,refresh_sessions,users' ||
-    journal.rows[0]?.total !== 5 ||
+    names.join(',') !==
+      'favorites,properties,property_deletion_requests,property_edit_requests,property_media,refresh_sessions,users' ||
+    journal.rows[0]?.total !== 6 ||
+    !requestTables.every((tableName) => {
+      const requestColumns = columns.rows.filter((row) => row.table_name === tableName);
+      const expected =
+        tableName === 'property_edit_requests'
+          ? [
+              'created_at',
+              'id',
+              'prior_state',
+              'property_id',
+              'proposed_state',
+              'requester_id',
+              'status',
+            ]
+          : ['created_at', 'id', 'prior_state', 'property_id', 'reason', 'requester_id', 'status'];
+      return (
+        requestColumns
+          .map((row) => row.column_name)
+          .sort()
+          .join(',') === expected.join(',') &&
+        requestColumns.every(
+          (row) => row.is_nullable === (row.column_name === 'reason' ? 'YES' : 'NO'),
+        ) &&
+        [
+          'prior_state',
+          ...(tableName === 'property_edit_requests' ? ['proposed_state'] : []),
+        ].every(
+          (name) => requestColumns.find((row) => row.column_name === name)?.data_type === 'jsonb',
+        ) &&
+        requestColumns.find((row) => row.column_name === 'status')?.data_type === 'text' &&
+        requestColumns.find((row) => row.column_name === 'status')?.column_default === null &&
+        requestColumns.find((row) => row.column_name === 'id')?.data_type === 'uuid' &&
+        ['requester_id', 'property_id'].every(
+          (name) => requestColumns.find((row) => row.column_name === name)?.data_type === 'uuid',
+        ) &&
+        ['property_id', 'requester_id'].every((name) =>
+          requestIndexes.rows.some(
+            (row) => row.tablename === tableName && row.indexname === `${tableName}_${name}_idx`,
+          ),
+        )
+      );
+    }) ||
+    requestForeignKeys.rows.length !== 4 ||
+    requestForeignKeys.rows.some((row) => row.confdeltype !== 'a' || row.confupdtype !== 'a') ||
     columns.rows.find(
       (row) => row.table_name === 'property_media' && row.column_name === 'upload_status',
     )?.is_nullable !== 'YES' ||

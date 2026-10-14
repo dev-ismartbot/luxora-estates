@@ -84,6 +84,8 @@ Currencies INR/USD/EUR/GBP/AED. Positive amounts, <=2 decimals, maximum >= minim
 | PATCH /properties/request-edit/:id | owner; editable proposal | 201 {requestId,propertyId,status:pending}; one unresolved proposal, original reference; reject deletion-pending; original stays unchanged |
 | POST /properties/request-delete/:id | owner; optional reason | 201 receipt + updated state; persist reason/prior status, hide publicly, still counts until deleted |
 
+Approved schema: edit and deletion requests have separate UUID request IDs. Deletion routes continue to take the target property ID. Both records capture a JSONB snapshot of the full `properties` row at request creation, including moderation status but excluding related media/user records. Edit requests also retain the proposed property copy; deletion requests retain the optional reason. Request status values/transitions and conflicting requests remain Q07, not database defaults or constraints.
+
 E–F proposed rejecting deletion with a pending edit (409 PENDING_EDIT_EXISTS), Q07. Duplicate pending edit/delete is conflict. New media <=30 MB under unified proposal; total count still 15. Use my-properties or a documented owner-authorized contract to populate private edit form; never fall back to public detail to access private originals.
 
 ## Moderation (all admin)

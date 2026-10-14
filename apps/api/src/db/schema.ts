@@ -132,6 +132,48 @@ export const propertyMedia = pgTable('property_media', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const propertyEditRequests = pgTable(
+  'property_edit_requests',
+  {
+    id: uuid('id').primaryKey(),
+    requesterId: uuid('requester_id')
+      .notNull()
+      .references(() => users.id),
+    propertyId: uuid('property_id')
+      .notNull()
+      .references(() => properties.id),
+    priorState: jsonb('prior_state').$type<Record<string, unknown>>().notNull(),
+    proposedState: jsonb('proposed_state').$type<Record<string, unknown>>().notNull(),
+    status: text('status').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('property_edit_requests_property_id_idx').on(table.propertyId),
+    index('property_edit_requests_requester_id_idx').on(table.requesterId),
+  ],
+);
+
+export const propertyDeletionRequests = pgTable(
+  'property_deletion_requests',
+  {
+    id: uuid('id').primaryKey(),
+    requesterId: uuid('requester_id')
+      .notNull()
+      .references(() => users.id),
+    propertyId: uuid('property_id')
+      .notNull()
+      .references(() => properties.id),
+    priorState: jsonb('prior_state').$type<Record<string, unknown>>().notNull(),
+    reason: text('reason'),
+    status: text('status').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('property_deletion_requests_property_id_idx').on(table.propertyId),
+    index('property_deletion_requests_requester_id_idx').on(table.requesterId),
+  ],
+);
+
 export const favorites = pgTable(
   'favorites',
   {
