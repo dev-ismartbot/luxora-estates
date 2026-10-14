@@ -16,6 +16,8 @@ Listing schema update (2026-10-14): `0002_complex_radioactive_man.sql` adds null
 
 Property schema update (2026-10-14): D38 and `0003_cloudy_prism.sql` add approved property coordinates, JSON string-array features, structured prices in their stated currency, and legacy display-price text. It was applied and verified only in `luxora_estates_local`; prior migrations remain unchanged. Cross-currency INR budget matching and price sorting remain open; no API or UI was added.
 
+Media schema update (2026-10-14): `0004_fixed_rhino.sql` adds nullable text `property_media.upload_status`; existing `owner_id` remains the ownership reference. It was applied only to `luxora_estates_local`. No values, defaults, transitions, cleanup, retention or authorization behavior were added.
+
 ## Status
 Steps 1 and 2 are complete within their scopes. Step 3 local preparation is recorded; cloud provisioning remains pending. Step 4 has a locally applied and verified foundational schema, with domain coverage partial while policy gates remain open. Steps 5–20 remain pending. The product is still a skeleton; domain features are not implemented.
 
@@ -34,6 +36,8 @@ Account schema check: `0001_melted_luckman.sql` generated and passed Drizzle Kit
 Listing schema check: `0002_complex_radioactive_man.sql` generated and passed Drizzle Kit check; local migration and schema verification passed with nullable `properties.deleted_at` and three journal entries. API lint, typecheck and build, four foundation tests, formatting and `git diff --check` pass. The first test attempt hit a sandbox `tsx` system error; the rerun outside the sandbox passed.
 
 Property schema check: `0003_cloudy_prism.sql` generated; local migration and verification passed with the new property columns/checks and four journal entries. API and formatting results are in the completion report.
+
+Media schema check: `0004_fixed_rhino.sql` generated; local migration and verification passed with nullable `upload_status`, unchanged `owner_id` and five journal entries. API and formatting results are in the completion report.
 
 ## Evidence boundaries
 - Drizzle schema and initial migration were generated, applied and verified only on local PostgreSQL. The earlier `28P01` credential error was resolved. No hosted database was contacted.
@@ -66,5 +70,5 @@ If working locally, extract the latest Step 2 source ZIP, install Node 24/pnpm 1
 | 1 | Documentation complete | VALIDATION_REPORT.md |
 | 2 | Foundation complete | STEP_2_VERIFICATION.md |
 | 3 | Partial: single-environment local configuration complete; local Git write blocked | `docs/ENVIRONMENTS.md`, `render.yaml`, `apps/web/vercel.json`; stage/commit, provider provisioning and remote push pending |
-| 4 | Partial schema coverage: account/session, listing soft-delete and property/structured-price migrations verified locally; policy gates open | `docs/STEP_4_SCHEMA.md`; five tables and four journal entries verified |
+| 4 | Partial schema coverage: account/session, listing soft-delete, property/structured-price and media upload-status migrations verified locally; policy gates open | `docs/STEP_4_SCHEMA.md`; five tables and five journal entries verified |
 | 5–20 | Pending | No implementation/deployment evidence |

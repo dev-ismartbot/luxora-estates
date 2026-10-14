@@ -47,8 +47,9 @@ try {
     data_type: string;
     numeric_precision: number | null;
     numeric_scale: number | null;
+    column_default: string | null;
   }>(
-    "select table_name, column_name, is_nullable, data_type, numeric_precision, numeric_scale from information_schema.columns where table_schema = 'public' and (table_name = 'refresh_sessions' or (table_name in ('users', 'properties') and column_name = 'deleted_at') or (table_name = 'properties' and column_name = any($1)))",
+    "select table_name, column_name, is_nullable, data_type, numeric_precision, numeric_scale, column_default from information_schema.columns where table_schema = 'public' and (table_name = 'refresh_sessions' or (table_name in ('users', 'properties') and column_name = 'deleted_at') or (table_name = 'properties' and column_name = any($1)) or (table_name = 'property_media' and column_name in ('upload_status', 'owner_id')))",
     [
       [
         'latitude',
@@ -72,6 +73,9 @@ try {
   const sessionForeignKey = await client.query<{ confdeltype: string; confupdtype: string }>(
     "select confdeltype, confupdtype from pg_constraint where conname = 'refresh_sessions_user_id_users_id_fk'",
   );
+  const mediaOwnerForeignKey = await client.query<{ confdeltype: string; confupdtype: string }>(
+    "select confdeltype, confupdtype from pg_constraint where conname = 'property_media_owner_id_users_id_fk'",
+  );
   const names = tables.rows.map((row) => row.table_name);
   const sessionColumns = columns.rows.filter((row) => row.table_name === 'refresh_sessions');
   const propertyColumns = columns.rows.filter((row) => row.table_name === 'properties');
@@ -88,7 +92,21 @@ try {
   ];
   if (
     names.join(',') !== 'favorites,properties,property_media,refresh_sessions,users' ||
-    journal.rows[0]?.total !== 4 ||
+    journal.rows[0]?.total !== 5 ||
+    columns.rows.find(
+      (row) => row.table_name === 'property_media' && row.column_name === 'upload_status',
+    )?.is_nullable !== 'YES' ||
+    columns.rows.find(
+      (row) => row.table_name === 'property_media' && row.column_name === 'upload_status',
+    )?.data_type !== 'text' ||
+    columns.rows.find(
+      (row) => row.table_name === 'property_media' && row.column_name === 'upload_status',
+    )?.column_default !== null ||
+    columns.rows.find(
+      (row) => row.table_name === 'property_media' && row.column_name === 'owner_id',
+    )?.is_nullable !== 'NO' ||
+    mediaOwnerForeignKey.rows[0]?.confdeltype !== 'a' ||
+    mediaOwnerForeignKey.rows[0]?.confupdtype !== 'a' ||
     columns.rows.find((row) => row.table_name === 'users' && row.column_name === 'deleted_at')
       ?.is_nullable !== 'YES' ||
     columns.rows.find((row) => row.table_name === 'properties' && row.column_name === 'deleted_at')

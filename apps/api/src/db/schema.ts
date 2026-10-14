@@ -125,6 +125,7 @@ export const propertyMedia = pgTable('property_media', {
     .references(() => users.id),
   url: text('url').notNull(),
   kind: text('kind').notNull(),
+  uploadStatus: text('upload_status'),
   roomType: text('room_type'),
   thumbnailUrl: text('thumbnail_url'),
   displayOrder: integer('display_order'),
