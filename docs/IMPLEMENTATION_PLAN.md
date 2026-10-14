@@ -48,12 +48,15 @@ Follow the common instruction and record actual verification evidence. Stop at t
 ```text
 Complete Step 4: Drizzle schema and migrations.
 Resolve Q02/Q03/Q05 and session-schema consequences of Q01. Implement Drizzle tables/constraints/indexes for users, identities/sessions if selected, plans/settings, original properties/revisions/requests, media, favorites, orders/payments/applications, chat state, enquiries/appointments/newsletter. Drop dead property_views per decision D17. Define decimal/minor-unit/date-only rules, FK actions/retention and derived usage. Generate reviewed migrations and safe dev seed. Apply only to verified local/dev database and test clean creation.
+Apply confirmed D32–D37: hashed opaque refresh sessions, soft-deleted accounts/listings, restrictive referenced FKs, stable plan IDs, immutable purchase snapshots, media ownership/upload status, separate edit/deletion requests, and normalized/idempotent public forms with explicit appointment timezone. Preserve the locally applied initial migration and add only reviewed follow-on migrations. Inspect available legacy source before exact property/search rules; this repository currently contains the audit, not a legacy source tree. Keep missing enums/limits, normalized-price currency semantics, FREE/paid values, retention durations and moderation concurrency open. Do not seed unknown plan values or delete records/files before retention is defined.
 Follow the common instruction and record actual verification evidence. Stop at this step.
 ```
 
 **Acceptance:** Reviewed schema, migrations and dev fixtures reproduce a clean database; retention and uniqueness explicit.
 
 **Manual work:** Dev DB connection; unresolved business/schema values. Never production access by default.
+
+**Current boundary:** The four-table initial migration is applied only to local PostgreSQL. D32–D37 are documentation decisions, not implemented schema or provider verification.
 
 ## Step 5 — Backend foundations
 
@@ -71,6 +74,7 @@ Follow the common instruction and record actual verification evidence. Stop at t
 
 ```text
 Complete Step 6: Authentication.
+Use hashed opaque refresh-session persistence and short-lived access tokens (D32). Resolve the remaining Q01 transport, rotation, lifetime, logout, CSRF and OAuth details before implementation.
 Resolve Q01 first, then implement role choice, registration/login/refresh/logout, Google and API-only LinkedIn callbacks using one documented transport. Preserve name/email/password validation and duplicates; reject admin signup. Add coordinated single refresh/retry, role redirects, authoritative backend guards, secure OAuth state and existing-role preservation. Build accessible forms/callback/error/loading. Test expiry, refresh failure/reuse if selected, CSRF if cookies, ownership, role escalation and callback errors.
 Follow the common instruction and record actual verification evidence. Stop at this step.
 ```
@@ -95,6 +99,7 @@ Follow the common instruction and record actual verification evidence. Stop at t
 
 ```text
 Complete Step 8: Profile and media.
+Track media ownership and upload status. Retain unreferenced files until a retention policy is approved (D35); resolve remaining Q06/Q09 transport and format details.
 Resolve Q06/Q09 and applicable Q02. Build profile read/edit, builder fields, explicit public/admin serializers and API-only self-delete via shared deletion service. Implement /api/upload thin authenticated adapter and Nest-owned content/size/ownership/path/storage logic. Respect <5MB photos, <=15 listing media and proposed unified <=30MB rule once settled. Keep storage isolated and secrets server-only; safe unreferenced cleanup. Test unauthorized/invalid/oversize/foreign media and partial failure.
 Follow the common instruction and record actual verification evidence. Stop at this step.
 ```
@@ -107,6 +112,7 @@ Follow the common instruction and record actual verification evidence. Stop at t
 
 ```text
 Complete Step 9: Listings and moderation.
+Use separate edit/deletion request records with requester, target, prior state and request status (D35). Resolve Q03/Q07 before encoding exact property limits or concurrent transitions.
 Resolve Q03/Q07. Build sale-only authoring, structured prices/lakh-crore, geocoding, uploads/progress and atomic effective allowance check. Create pending originals; own profile statuses. Implement linked edit proposals, saved delete reasons/prior state, duplicate/conflict rules, and full admin review actions. Keep direct-update API-only. Enforce hidden deletion-pending listings and media reference safety. Test concurrent quota, stale admin actions, owner access, revision exclusion and deletion slot release.
 Follow the common instruction and record actual verification evidence. Stop at this step.
 ```
@@ -143,6 +149,7 @@ Follow the common instruction and record actual verification evidence. Stop at t
 
 ```text
 Complete Step 12: Plans and entitlements.
+Reference plans by stable IDs and leave actual FREE and paid values/currency unseeded until supplied (D34/Q05).
 Resolve Q05 and relevant Q08. Build active plans/admin plan settings with stable IDs, validation, one FREE limit and effective expiry. Apply name/allowance edits, preserve purchased price/duration, deactivate new checkout and handle deletion fallback/pending-order guards. Retain excess listings and block additional submission. Fallback cards informational only. No paid entitlement without verified payment.
 Follow the common instruction and record actual verification evidence. Stop at this step.
 ```
@@ -155,6 +162,7 @@ Follow the common instruction and record actual verification evidence. Stop at t
 
 ```text
 Complete Step 13: Payments.
+Store immutable purchase snapshots, reject zero-price checkout, use verified provider authority and idempotent callbacks, and preserve current entitlement through pending/failed replacement (D34/D36). Reconcile uncertain outcomes against provider records; resolve remaining Q08 edges before implementing them.
 Resolve full Q08 including unknown provider-create outcomes and owned-order discovery after browser loss. Implement create-order idempotency, server snapshots/amounts, stored-order signature check plus provider captured status/amount/currency/association, once-only transaction/application. Retire direct upgrade 410. Build checkout/pending/error/recovery and preserve role after purchase. Test retries, duplicate capture callbacks, mismatches, foreign order, DB failure, plan changes and unsettled deletion. No unapproved worker/webhook.
 Follow the common instruction and record actual verification evidence. Stop at this step.
 ```
@@ -167,6 +175,7 @@ Follow the common instruction and record actual verification evidence. Stop at t
 
 ```text
 Complete Step 14: Public form persistence.
+Normalize email/phone, store appointment date/time with explicit timezone, and require idempotency keys (D37). Resolve remaining Q11 normalization, date/time and rate-limit details.
 Resolve Q11. Implement existing enquiry/appointment/newsletter forms against approved new persistence routes with validation, property availability, idempotency and public write rate limits. Preserve date-only/local requested time; reject past appointments; normalize email and duplicate-safe success. Retain input on retry. Success means request received; no email/confirmed-slot promise, inbox or agent assignment.
 Follow the common instruction and record actual verification evidence. Stop at this step.
 ```

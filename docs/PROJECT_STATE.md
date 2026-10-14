@@ -8,40 +8,45 @@ Deployment configuration update (2026-10-14): Render is set to Singapore and dep
 
 Render plan update (2026-10-14): The `luxora-api` Blueprint web service now specifies `plan: free`. The Blueprint defines no Render database; hosted PostgreSQL remains assigned to Supabase. No provider resources or deployments were created.
 
+Schema decision update (2026-10-14): D32–D37 record approved refresh-session hashing, soft deletion/restrictive references, plan IDs and verified payment evidence, media/request records, and normalized/idempotent public forms. The repository contains the product audit and source register but no legacy project/source tree to extract missing property rules from. This update is documentation only; the applied initial migration and local database are unchanged.
+
+Account schema update (2026-10-14): `0001_melted_luckman.sql` adds nullable `users.deleted_at` and `refresh_sessions` with a unique token-hash primary key, restrictive user FK, user lookup index, and created/expiry/revocation timestamps. It was applied only to `luxora_estates_local`; the earlier `0000` migration was preserved. Auth transport, rotation, retention and permanent cleanup remain open.
+
 ## Status
-Steps 1 and 2 are complete within their scopes. Step 3 local preparation is recorded; GitHub push and cloud provisioning remain pending. Steps 4–20 remain pending. The product is still a skeleton; domain features are not implemented.
+Steps 1 and 2 are complete within their scopes. Step 3 local preparation is recorded; cloud provisioning remains pending. Step 4 has a locally applied and verified foundational schema, with domain coverage partial while policy gates remain open. Steps 5–20 remain pending. The product is still a skeleton; domain features are not implemented.
 
 ## Current implementation
 One pnpm workspace with apps/web (Next App Router/TypeScript/Tailwind), apps/api (Nest TypeScript ESM) and packages/contracts (shared Zod schemas/types). Health is served at GET /api/v1/health. Minimal homepage uses the shared schema for its connection indicator. Root scripts support development, lint/type/format/test/build and runtime verification. Dependencies are pinned and lockfile installed successfully.
 
+Step 4 adds pinned Drizzle ORM/Kit and `pg` to the API, five foundational tables (`users`, `refresh_sessions`, `properties`, `property_media`, `favorites`), generated versioned migration files, and a localhost-only migration runner. Schema coverage and deferred decisions are in `STEP_4_SCHEMA.md`. No database-backed API route is added.
+
 ## Actual checks
 See STEP_2_VERIFICATION.md. Lint, types, formatting, four foundation tests, both production builds, frozen install and peer checks pass. Actual dev/prod startup, shared health response, frontend HTML/CSS/CORS/404 checks pass. No Chromium browser QA was run.
 
+Step 4 checks: Drizzle Kit generated and checked the initial migration; workspace lint, typecheck and production builds pass; four foundation tests pass outside the sandbox. After correcting the local credential, the guarded migration and read-only schema verification passed against `luxora_estates_local`: four tables, five foreign keys, three unique constraints and one journal entry. See `STEP_4_SCHEMA.md`.
+
+Account schema check: `0001_melted_luckman.sql` generated and passed Drizzle Kit check; local migration and schema verification passed with five tables, six foreign keys, five primary keys, three additional unique constraints and two journal entries. API lint/typecheck/build and formatting are checked for this change; no provider integration or auth behavior is claimed.
+
 ## Evidence boundaries
-- No PostgreSQL/Drizzle schema, connection or migration executed; implementation is Step 4.
+- Drizzle schema and initial migration were generated, applied and verified only on local PostgreSQL. The earlier `28P01` credential error was resolved. No hosted database was contacted.
 - No authentication/provider/API domain workflow/payment/chat/3D implementation.
-- Local `.git` initialized on empty `main`; `.git/index.lock` write was denied, so no files were staged or committed and `develop` was not created. No GitHub remote/repository or cloud resource created. Existing local `.env` files remain ignored.
+- Local `main` and GitHub remote exist; recent hosting configuration was pushed. No cloud resource was created. Existing local `.env` files remain ignored.
 - Step 3 adds Vercel monorepo build configuration, a single Render service blueprint and an actual/pending resource inventory. The latest repository configuration enables future Git deployment from `main` (Render after CI checks pass); no deployment was started.
 - No Vercel/Render/Supabase deployment, checkout or live payment.
 - Source audit stays unchanged. Concept boards are visual references, not inventory or GLB models.
 
 ## Remaining gates
-OPEN_QUESTIONS Q01–Q15 remain. Resolve applicable values before the relevant feature; do not pretend Step 2 settled session/logout, retention, property enums, price matching, upload limits or payment/chat parity.
+OPEN_QUESTIONS Q01–Q15 remain, with Q01/Q02/Q04/Q06/Q07/Q08/Q11 partially resolved by D32–D37. Exact auth transport/lifetime, retention durations, property enums/limits, normalized-price currency semantics, FREE/paid values, moderation transitions and payment recovery details remain gated. No question is fully closed by this documentation update.
 
 ## Step 3 outcome
 
 Partial. Local hosting configuration and single-environment inventory are ready. `develop` is no longer required for the initial release. Render's Singapore region and `free` web service plan are selected; Supabase region/plan, billing approval, secure secret entry, actual resource URLs and provisioning remain manual. Future automatic deployment from `main` is configured but cannot occur without provider resources and GitHub connection. No database tables, migrations, authentication policies or Step 4 work were started.
 
-## Next action — Step 4 only after Step 3 manual blockers are resolved
+## Next action — resolve Step 4 schema decisions
 ```text
-Read AGENTS.md and docs/PROJECT_STATE.md. Complete Step 3 from
-IMPLEMENTATION_PLAN.md: inspect Git/provider access, prepare the single
-repository on main and the single Vercel/Render/Supabase resource
-inventory. Preserve the working Step 2 code and documentation. Use authorized
-integrations when available and provide exact dashboard actions for missing
-access. Never invent resource IDs/URLs or commit secrets. Do not begin Step 4
-or deploy incomplete functionality to production. Update state and report
-actual results, manual actions and blockers.
+Resolve Q01/Q02/Q03/Q05 and other relevant domain gates before adding the
+deferred schema. The foundational local migration and verification passed.
+Do not connect to Supabase or begin Step 5 without a separate request.
 ```
 
 ## Manual work
@@ -53,4 +58,5 @@ If working locally, extract the latest Step 2 source ZIP, install Node 24/pnpm 1
 | 1 | Documentation complete | VALIDATION_REPORT.md |
 | 2 | Foundation complete | STEP_2_VERIFICATION.md |
 | 3 | Partial: single-environment local configuration complete; local Git write blocked | `docs/ENVIRONMENTS.md`, `render.yaml`, `apps/web/vercel.json`; stage/commit, provider provisioning and remote push pending |
-| 4–20 | Pending | No implementation/deployment evidence |
+| 4 | Partial schema coverage: account/session migration verified locally; policy gates open | `docs/STEP_4_SCHEMA.md`; five tables and two journal entries verified |
+| 5–20 | Pending | No implementation/deployment evidence |

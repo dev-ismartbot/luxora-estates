@@ -35,12 +35,20 @@ Status vocabulary: **CONFIRMED** = explicit visible user instruction; **RECOVERE
 | D29 | Restore bedroom URL filter and browser zoom; no theme toggle | WORKING_DESIGN approved-defect direction | S2/S5/S6 |
 | D30 | No vector search, external model tools, human handoff, email campaigns, inbox, calendar engine or role editor | Scope exclusion | S1/S2 |
 | D31 | Complete one numbered step and stop; report actual verification and manual tasks | CONFIRMED | S3: user requests next after each step |
+| D32 | Store opaque refresh sessions as hashes in the database; access tokens are short-lived. Soft-delete accounts and listings; use restrictive FKs for referenced records. No permanent record/file cleanup before retention rules are defined. Auth transport, exact token lifetime and retention remain open. | CONFIRMED | Current user schema decision; Q01/Q02 partially resolved |
+| D33 | Inspect available legacy source before selecting property enums, limits, formats or price/search rules. Do not invent missing values. Document currency semantics for any normalized numeric search price. | CONFIRMED | Current user schema decision; Q03/Q04 remain open where source is missing |
+| D34 | Reference plans by stable IDs; store immutable purchase snapshots; verified provider events are payment authority; reject zero-price checkout. Do not seed or invent FREE allowance, paid terms or currency. | CONFIRMED | Current user schema decision; Q05/Q08 partially resolved |
+| D35 | Track media ownership and upload status; retain unreferenced files until a retention period is defined. Store edit/deletion requests separately with requester, target, prior state and request status. Concurrent transitions remain open where unspecified. | CONFIRMED | Current user schema decision; Q02/Q06/Q07 partially resolved |
+| D36 | Pending or failed replacement payment preserves current entitlement; process payment callbacks idempotently; reconcile uncertainty against verified provider records and never grant without verified success. | CONFIRMED | Current user schema decision; Q08 partially resolved |
+| D37 | Normalize email and phone for saved public forms; store appointment date/time with explicit timezone; require an idempotency key against duplicate submissions. | CONFIRMED | Current user schema decision; Q11 partially resolved |
 
 ## Approval boundary
 “Use all recommendations” covers the earlier recovered recommendation list, not every later assistant-generated detail. Step 1 documentation does not grant blanket approval to payment edge policies, cookie topology or unrecovered retention DDL. Technical implementation choices can use engineering judgment within confirmed constraints, but changed user-visible policies must remain identifiable.
 
 ## Missing exact A–D deliverables
-Do not label any table definition here “the approved D SQL.” Exact DDL, retention durations, complete FK actions, cookie attributes/endpoints and some supporting-library choices were not recovered verbatim. Step 4 must reconcile them; Step 6 must settle Q01. No SQL has been executed.
+Do not label any table definition here “the approved D SQL.” Exact DDL, retention durations, complete FK actions, cookie attributes/endpoints and some supporting-library choices were not recovered verbatim. Step 4 must reconcile them; Step 6 must settle Q01. No recovered A–D SQL was executed.
+
+The current user decisions D32–D37 supersede conflicting working proposals only for the matters they explicitly settle. They do not approve the remaining cookie transport, payment replacement/proration, retention duration, moderation concurrency or legacy constants. The initial four-table Drizzle migration was later applied only to local PostgreSQL; preserve it and use a new migration for future schema changes.
 
 ## Step 2 engineering selections (implemented, not product-scope additions)
 - Node 24 / pnpm 11, native ESM API/shared package, dependency-ordered builds.

@@ -10,6 +10,7 @@ Based on S1 and the supplied E–F proposal (S2). This is a consolidated contrac
 - Validate supported fields and enums; reject unknown mutation fields. Serialize explicit allowlists; never expose secrets/hashes/refresh credentials/private chat state.
 - Statuses: 200 read/update/replay; 201 create; 202 verification pending; 204 delete; 400 invalid; 401 missing/expired auth; 403 forbidden; 404 missing/unavailable/other-owner resource; 409 duplicate/invalid transition/quota/idempotency conflict; 410 retired upgrade; 413 too large; 415 unsupported media; 429 throttled; 502/503 dependency failure.
 - One shared refresh attempt for simultaneous 401s, one request retry, clear auth and redirect `/login` if it fails. Cookie/bearer transport and revocation remain Q01.
+- Approved schema direction: persist only hashes of opaque refresh sessions; access tokens are short-lived. Account and listing deletion is soft, referenced rows use restrictive FKs, and no permanent cleanup occurs before retention is defined. Exact transport, lifetime and retention remain Q01/Q02.
 - Idempotency-Key applies to create-order and new persisted public forms; scope, payload fingerprint, TTL and concurrent replay behavior need executable definition.
 - Transactions/locks enforce allowance, request resolution and once-only payments. Public visibility is always approved, undeleted, nonrevision, not deletion-pending.
 
@@ -124,6 +125,8 @@ Unique(userId,propertyId). UI optimistic update, rollback on failure, refresh co
 
 Nonempty unique name, nonnegative precision-valid price/integer allowance, positive integer duration for paid purchase, boolean active, reject unsupported keys. Price currency authority and zero-price non-FREE path Q05/Q08. Stable IDs. Name/allowance changes affect subscribed-user view; price/duration changes affect future purchases. Deactivation blocks new orders but existing entitlement persists. No invented purchasable fallback IDs. Expiry uses server time; over-limit original listings remain.
 
+Approved: reference plans by stable IDs, reject zero-price checkout, and leave actual FREE/paid values and currency unseeded until provided. Other plan edge behavior above remains subject to Q05/Q08.
+
 ## Payments
 ### POST /subscription/create-order
 Authenticated, Idempotency-Key, body {planId}. Never trust amount/name supplied by client. Lock checkout coordination, validate active purchasable plan and not current unexpired plan, snapshot terms, create/recover provider order and store reference.
@@ -136,6 +139,8 @@ Authenticated owner. Checkout body {orderId,razorpayOrderId,razorpayPaymentId,ra
 Validate signature against stored provider order; verify capture/completion state, amount, currency and association. Authorized-only remains pending. Applied 200: {orderId,status:applied,alreadyApplied,subscription:{planId,propertyLimit,expiresAt}}. Pending 202: {orderId,status:pending,retryable:true}.
 
 Transaction: lock order/entitlement; return original application if present; record verified transaction; assign plan/calculated expiry; insert unique application; mark applied; commit. Unique provider payment and order application prevent double extension.
+
+Approved: store immutable purchase snapshots; use verified provider events as payment authority; handle callbacks idempotently; reconcile uncertainty against verified provider records; never grant without verified success. Pending/failed replacement payment leaves the existing entitlement intact. Snapshot field details and replacement timing remain Q08.
 
 ### POST /subscription/upgrade
 410 DIRECT_UPGRADE_DISABLED, message to complete verification. Never mutates paid entitlement.
@@ -167,8 +172,12 @@ Transaction: lock order/entitlement; return original application if present; rec
 
 No webhook/worker added under current scope. An abandoned captured payment can remain unapplied until user return/operator reconciliation. This limitation must remain visible in release documentation.
 
+The working proposals in this section do not override approved D34/D36. In particular, zero-price checkout is rejected, and pending/failed replacement cannot remove current entitlement. Callback idempotency is approved; whether a webhook endpoint is part of the eventual transport remains a separate Q08 contract decision.
+
 ## Upload
 POST `/api/upload`, authenticated multipart {file,purpose:profile-photo|property-media}. Proposed response {data:{mediaId,url,kind,sizeBytes}}. Profile purpose allowed for own account; authoring permission for property purpose. Validate byte signature/format and size; server-selected path; owned media record; safe compensation for unreferenced new files. Never delete shared referenced media during rollback. 15-item cap is also enforced at attachment, not just upload. Nest forwarding route and hosting large-file transport remain Q09.
+
+Approved: persist media owner and upload status. Do not delete unreferenced files until retention is defined; the earlier compensation/cleanup proposal is not approval to delete them immediately (D35/Q02).
 
 ## Approved form completion — proposed new routes
 | Method/path | Input | Response |
@@ -178,6 +187,8 @@ POST `/api/upload`, authenticated multipart {file,purpose:profile-photo|property
 | POST /newsletter/subscriptions | email | public/idempotent; 201 new, 200 normalized duplicate, same nonrevealing success |
 
 Recheck property public availability. Viewing name/phone/email/date required and valid email. Appointment name/phone/date required, reject past date; local date/time not confirmed slot. Newsletter stores once and does not send mail. Rate limits/field lengths/timezone Q11. Exact visitType wire strings are proposed schema values, not legacy-proven constants.
+
+Approved: normalize email and phone, store appointment date/time with an explicit timezone, and require an idempotency key for duplicate prevention. Exact normalization, date/time interpretation, key scope/lifetime and rate limits remain Q11.
 
 ## Chat
 POST `/rag/recommend`, JSON {message,sessionToken?}, Accept text/event-stream. Login optional. Invalid explicitly supplied authentication -> 401; missing authentication -> visitor. Signed context token bound to server-derived owner; do not trust client owner/history/filters. Reject tampering; expired context starts clean.
