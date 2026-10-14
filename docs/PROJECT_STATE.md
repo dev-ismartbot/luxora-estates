@@ -1,6 +1,6 @@
 # Project state
 
-Updated: 2026-10-14. Latest completed task: **Step 2 — monorepo initialization**.
+Updated: 2026-10-15. Latest completed task: **Step 2 — monorepo initialization**.
 
 Hosting decision (2026-10-14): Initial release uses `main`, one Vercel frontend project, one Render NestJS service and one Supabase project. A second hosted environment is deferred until after project completion. Local development remains supported; existing `APP_ENV` values remain valid. Hosted release values are `APP_ENV=prod` and `NODE_ENV=production`.
 
@@ -20,13 +20,15 @@ Media schema update (2026-10-14): `0004_fixed_rhino.sql` adds nullable text `pro
 
 Moderation-request schema update (2026-10-14): D39 and `0005_large_captain_flint.sql` add separate property edit/deletion request tables with UUID request IDs, restrictive requester/property FKs, full-property JSONB prior-state snapshots, unconstrained text statuses, and edit proposal/deletion reason fields. Applied only to `luxora_estates_local`; no request workflow or automatic state change is implemented.
 
+Plan/settings schema update (2026-10-15): D40 and `0006_aromatic_gideon.sql` add unseeded `subscription_plans` and `system_settings` foundations. Plan duration uses a unit-neutral PostgreSQL interval; plan currency/price semantics, FREE allowance and paid values remain open. Applied only to `luxora_estates_local`; no payment, purchase or entitlement schema was added.
+
 ## Status
 Steps 1 and 2 are complete within their scopes. Step 3 local preparation is recorded; cloud provisioning remains pending. Step 4 has a locally applied and verified foundational schema, with domain coverage partial while policy gates remain open. Steps 5–20 remain pending. The product is still a skeleton; domain features are not implemented.
 
 ## Current implementation
 One pnpm workspace with apps/web (Next App Router/TypeScript/Tailwind), apps/api (Nest TypeScript ESM) and packages/contracts (shared Zod schemas/types). Health is served at GET /api/v1/health. Minimal homepage uses the shared schema for its connection indicator. Root scripts support development, lint/type/format/test/build and runtime verification. Dependencies are pinned and lockfile installed successfully.
 
-Step 4 adds pinned Drizzle ORM/Kit and `pg` to the API, seven partial-domain tables (`users`, `refresh_sessions`, `properties`, `property_media`, `favorites`, `property_edit_requests`, `property_deletion_requests`), generated versioned migration files, and a localhost-only migration runner. Schema coverage and deferred decisions are in `STEP_4_SCHEMA.md`. No database-backed API route is added.
+Step 4 adds pinned Drizzle ORM/Kit and `pg` to the API, nine partial-domain tables (`users`, `refresh_sessions`, `properties`, `property_media`, `favorites`, `property_edit_requests`, `property_deletion_requests`, `subscription_plans`, `system_settings`), generated versioned migration files, and a localhost-only migration runner. Schema coverage and deferred decisions are in `STEP_4_SCHEMA.md`. No database-backed API route is added.
 
 ## Actual checks
 See STEP_2_VERIFICATION.md. Lint, types, formatting, four foundation tests, both production builds, frozen install and peer checks pass. Actual dev/prod startup, shared health response, frontend HTML/CSS/CORS/404 checks pass. No Chromium browser QA was run.
@@ -43,6 +45,8 @@ Media schema check: `0004_fixed_rhino.sql` generated; local migration and verifi
 
 Moderation-request schema check: `0005_large_captain_flint.sql` generated; local migration and verification passed with seven tables, ten restrictive FKs and six journal entries. API and formatting results are in the completion report.
 
+Plan/settings schema check: `0006_aromatic_gideon.sql` generated; local migration and verification passed with nine tables and seven journal entries. API and formatting results are in the completion report.
+
 ## Evidence boundaries
 - Drizzle schema and initial migration were generated, applied and verified only on local PostgreSQL. The earlier `28P01` credential error was resolved. No hosted database was contacted.
 - No authentication/provider/API domain workflow/payment/chat/3D implementation.
@@ -52,7 +56,7 @@ Moderation-request schema check: `0005_large_captain_flint.sql` generated; local
 - Source audit stays unchanged. Concept boards are visual references, not inventory or GLB models.
 
 ## Remaining gates
-OPEN_QUESTIONS Q01–Q15 remain, with Q01/Q02/Q03/Q04/Q06/Q07/Q08/Q11 partially resolved by D32–D39. Exact auth transport/lifetime, retention durations, unproven property values/limits, cross-currency search/sort semantics, FREE/paid values, moderation transitions and payment recovery details remain gated. No question is fully closed by this schema update.
+OPEN_QUESTIONS Q01–Q15 remain, with Q01/Q02/Q03/Q04/Q05/Q06/Q07/Q08/Q11 partially resolved by D32–D40. Exact auth transport/lifetime, retention durations, unproven property values/limits, cross-currency search/sort semantics, FREE/paid values and currency, moderation transitions and payment recovery details remain gated. No question is fully closed by this schema update.
 
 ## Step 3 outcome
 
@@ -74,5 +78,5 @@ If working locally, extract the latest Step 2 source ZIP, install Node 24/pnpm 1
 | 1 | Documentation complete | VALIDATION_REPORT.md |
 | 2 | Foundation complete | STEP_2_VERIFICATION.md |
 | 3 | Partial: single-environment local configuration complete; local Git write blocked | `docs/ENVIRONMENTS.md`, `render.yaml`, `apps/web/vercel.json`; stage/commit, provider provisioning and remote push pending |
-| 4 | Partial schema coverage: account/session, listing soft-delete, property/price, media-status and moderation-request migrations verified locally; policy gates open | `docs/STEP_4_SCHEMA.md`; seven tables and six journal entries verified |
+| 4 | Partial schema coverage: account/session, listing soft-delete, property/price, media-status, moderation-request and plan/settings migrations verified locally; policy gates open | `docs/STEP_4_SCHEMA.md`; nine tables and seven journal entries verified |
 | 5–20 | Pending | No implementation/deployment evidence |

@@ -40,6 +40,8 @@ try {
         'refresh_sessions',
         'property_edit_requests',
         'property_deletion_requests',
+        'subscription_plans',
+        'system_settings',
       ],
     ],
   );
@@ -54,6 +56,8 @@ try {
         'refresh_sessions',
         'property_edit_requests',
         'property_deletion_requests',
+        'subscription_plans',
+        'system_settings',
       ],
     ],
   );
@@ -69,7 +73,7 @@ try {
     numeric_scale: number | null;
     column_default: string | null;
   }>(
-    "select table_name, column_name, is_nullable, data_type, numeric_precision, numeric_scale, column_default from information_schema.columns where table_schema = 'public' and (table_name in ('refresh_sessions', 'property_edit_requests', 'property_deletion_requests') or (table_name in ('users', 'properties') and column_name = 'deleted_at') or (table_name = 'properties' and column_name = any($1)) or (table_name = 'property_media' and column_name in ('upload_status', 'owner_id')))",
+    "select table_name, column_name, is_nullable, data_type, numeric_precision, numeric_scale, column_default from information_schema.columns where table_schema = 'public' and (table_name in ('refresh_sessions', 'property_edit_requests', 'property_deletion_requests', 'subscription_plans', 'system_settings') or (table_name in ('users', 'properties') and column_name = 'deleted_at') or (table_name = 'properties' and column_name = any($1)) or (table_name = 'property_media' and column_name in ('upload_status', 'owner_id')))",
     [
       [
         'latitude',
@@ -115,6 +119,8 @@ try {
   const sessionColumns = columns.rows.filter((row) => row.table_name === 'refresh_sessions');
   const propertyColumns = columns.rows.filter((row) => row.table_name === 'properties');
   const requestTables = ['property_edit_requests', 'property_deletion_requests'];
+  const planColumns = columns.rows.filter((row) => row.table_name === 'subscription_plans');
+  const settingColumns = columns.rows.filter((row) => row.table_name === 'system_settings');
   const requiredPropertyChecks = [
     'properties_coordinates_pair',
     'properties_latitude_range',
@@ -128,8 +134,37 @@ try {
   ];
   if (
     names.join(',') !==
-      'favorites,properties,property_deletion_requests,property_edit_requests,property_media,refresh_sessions,users' ||
-    journal.rows[0]?.total !== 6 ||
+      'favorites,properties,property_deletion_requests,property_edit_requests,property_media,refresh_sessions,subscription_plans,system_settings,users' ||
+    journal.rows[0]?.total !== 7 ||
+    planColumns
+      .map((row) => row.column_name)
+      .sort()
+      .join(',') !== 'active,created_at,duration,id,name,price,property_limit' ||
+    planColumns.some((row) => row.is_nullable !== 'NO' || row.column_default !== null) ||
+    ![
+      ['active', 'boolean'],
+      ['created_at', 'timestamp with time zone'],
+      ['duration', 'interval'],
+      ['id', 'uuid'],
+      ['name', 'text'],
+      ['price', 'numeric'],
+      ['property_limit', 'integer'],
+    ].every(
+      ([name, type]) => planColumns.find((row) => row.column_name === name)?.data_type === type,
+    ) ||
+    planColumns.find((row) => row.column_name === 'price')?.numeric_precision !== null ||
+    settingColumns
+      .map((row) => row.column_name)
+      .sort()
+      .join(',') !== 'created_at,key,value' ||
+    settingColumns.some((row) => row.is_nullable !== 'NO' || row.column_default !== null) ||
+    ![
+      ['created_at', 'timestamp with time zone'],
+      ['key', 'text'],
+      ['value', 'jsonb'],
+    ].every(
+      ([name, type]) => settingColumns.find((row) => row.column_name === name)?.data_type === type,
+    ) ||
     !requestTables.every((tableName) => {
       const requestColumns = columns.rows.filter((row) => row.table_name === tableName);
       const expected =

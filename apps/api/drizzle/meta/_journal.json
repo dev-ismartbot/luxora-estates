@@ -43,6 +43,13 @@
       "when": 1792001873394,
       "tag": "0005_large_captain_flint",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1792002462209,
+      "tag": "0006_aromatic_gideon",
+      "breakpoints": true
     }
   ]
 }

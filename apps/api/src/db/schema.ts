@@ -1,8 +1,10 @@
 import { sql } from 'drizzle-orm';
 import {
   check,
+  boolean,
   index,
   integer,
+  interval,
   jsonb,
   numeric,
   pgTable,
@@ -173,6 +175,22 @@ export const propertyDeletionRequests = pgTable(
     index('property_deletion_requests_requester_id_idx').on(table.requesterId),
   ],
 );
+
+export const subscriptionPlans = pgTable('subscription_plans', {
+  id: uuid('id').primaryKey(),
+  name: text('name').notNull(),
+  price: numeric('price').notNull(),
+  propertyLimit: integer('property_limit').notNull(),
+  duration: interval('duration').notNull(),
+  active: boolean('active').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+});
+
+export const systemSettings = pgTable('system_settings', {
+  key: text('key').primaryKey(),
+  value: jsonb('value').$type<unknown>().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+});
 
 export const favorites = pgTable(
   'favorites',
