@@ -24,13 +24,15 @@ Plan/settings schema update (2026-10-15): D40 and `0006_aromatic_gideon.sql` add
 
 Payment schema update (2026-10-15): D41 and `0007_luxuriant_bedlam.sql` add required plan currency, immutable full-plan/charged-term order snapshots, verified provider-event evidence and entitlement history linked to successful events. Local plans had zero rows before the migration, so no currency backfill was needed. Applied only to `luxora_estates_local`; no provider integration, endpoint or checkout was added.
 
+Public-form schema update (2026-10-15): D42 and `0008_nervous_maddog.sql` add viewing requests, appointments and newsletter subscriptions with normalized-value checks and unique idempotency keys. Required appointment DATE and optional TIME are stored without timezone conversion; interpretation remains open. Applied and verified only in `luxora_estates_local`; no API/UI workflow or cleanup was added.
+
 ## Status
 Steps 1 and 2 are complete within their scopes. Step 3 local preparation is recorded; cloud provisioning remains pending. Step 4 has a locally applied and verified foundational schema, with domain coverage partial while policy gates remain open. Steps 5–20 remain pending. The product is still a skeleton; domain features are not implemented.
 
 ## Current implementation
 One pnpm workspace with apps/web (Next App Router/TypeScript/Tailwind), apps/api (Nest TypeScript ESM) and packages/contracts (shared Zod schemas/types). Health is served at GET /api/v1/health. Minimal homepage uses the shared schema for its connection indicator. Root scripts support development, lint/type/format/test/build and runtime verification. Dependencies are pinned and lockfile installed successfully.
 
-Step 4 adds pinned Drizzle ORM/Kit and `pg` to the API, twelve partial-domain tables, generated versioned migration files, and a localhost-only migration runner. Schema coverage and deferred decisions are in `STEP_4_SCHEMA.md`. No database-backed API route is added.
+Step 4 adds pinned Drizzle ORM/Kit and `pg` to the API, fifteen partial-domain tables, generated versioned migration files, and a localhost-only migration runner. Schema coverage and deferred decisions are in `STEP_4_SCHEMA.md`. No database-backed API route is added.
 
 ## Actual checks
 See STEP_2_VERIFICATION.md. Lint, types, formatting, four foundation tests, both production builds, frozen install and peer checks pass. Actual dev/prod startup, shared health response, frontend HTML/CSS/CORS/404 checks pass. No Chromium browser QA was run.
@@ -51,6 +53,8 @@ Plan/settings schema check: `0006_aromatic_gideon.sql` generated; local migratio
 
 Payment schema check: `0007_luxuriant_bedlam.sql` generated; local migration and verification passed with twelve tables, fifteen restrictive FKs and eight journal entries. API and formatting results are in the completion report.
 
+Public-form schema check: `0008_nervous_maddog.sql` generated; local migration and verification passed with fifteen tables, seventeen restrictive FKs and nine journal entries. API and formatting results are in the completion report.
+
 ## Evidence boundaries
 - Drizzle schema and initial migration were generated, applied and verified only on local PostgreSQL. The earlier `28P01` credential error was resolved. No hosted database was contacted.
 - No authentication/provider/API domain workflow/payment/chat/3D implementation.
@@ -60,7 +64,7 @@ Payment schema check: `0007_luxuriant_bedlam.sql` generated; local migration and
 - Source audit stays unchanged. Concept boards are visual references, not inventory or GLB models.
 
 ## Remaining gates
-OPEN_QUESTIONS Q01–Q15 remain, with Q01/Q02/Q03/Q04/Q05/Q06/Q07/Q08/Q11 partially resolved by D32–D41. Exact auth transport/lifetime, retention durations, unproven property values/limits, cross-currency property search, FREE/paid values and duration units, moderation transitions and provider recovery details remain gated. No question is fully closed by this schema update.
+OPEN_QUESTIONS Q01–Q15 remain, with Q01/Q02/Q03/Q04/Q05/Q06/Q07/Q08/Q11 partially resolved by D32–D42. Exact auth transport/lifetime, retention durations, unproven property values/limits, cross-currency property search, FREE/paid values and duration units, moderation transitions, provider recovery and appointment timezone interpretation remain gated. No question is fully closed by this schema update.
 
 ## Step 3 outcome
 
@@ -82,5 +86,5 @@ If working locally, extract the latest Step 2 source ZIP, install Node 24/pnpm 1
 | 1 | Documentation complete | VALIDATION_REPORT.md |
 | 2 | Foundation complete | STEP_2_VERIFICATION.md |
 | 3 | Partial: single-environment local configuration complete; local Git write blocked | `docs/ENVIRONMENTS.md`, `render.yaml`, `apps/web/vercel.json`; stage/commit, provider provisioning and remote push pending |
-| 4 | Partial schema coverage: account/session, property/media/moderation, plan/settings and payment/entitlement migrations verified locally; policy gates open | `docs/STEP_4_SCHEMA.md`; twelve tables and eight journal entries verified |
+| 4 | Partial schema coverage: account/session, property/media/moderation, plan/settings, payment/entitlement and public-form migrations verified locally; policy gates open | `docs/STEP_4_SCHEMA.md`; fifteen tables and nine journal entries verified |
 | 5–20 | Pending | No implementation/deployment evidence |

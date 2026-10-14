@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import {
   check,
+  date,
   foreignKey,
   boolean,
   index,
@@ -10,6 +11,7 @@ import {
   numeric,
   pgTable,
   text,
+  time,
   timestamp,
   unique,
   uuid,
@@ -300,4 +302,73 @@ export const favorites = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [unique('favorites_user_property_unique').on(table.userId, table.propertyId)],
+);
+
+export const enquiries = pgTable(
+  'enquiries',
+  {
+    id: uuid('id').primaryKey(),
+    propertyId: uuid('property_id')
+      .notNull()
+      .references(() => properties.id),
+    name: text('name').notNull(),
+    phone: text('phone').notNull(),
+    email: text('email').notNull(),
+    preferredDate: date('preferred_date', { mode: 'string' }).notNull(),
+    message: text('message'),
+    idempotencyKey: text('idempotency_key').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique('enquiries_idempotency_key_unique').on(table.idempotencyKey),
+    index('enquiries_property_id_idx').on(table.propertyId),
+    check('enquiries_email_normalized', sql`${table.email} = lower(btrim(${table.email}))`),
+    check('enquiries_phone_normalized', sql`${table.phone} ~ '^[+]?[0-9]+$'`),
+  ],
+);
+
+export const appointments = pgTable(
+  'appointments',
+  {
+    id: uuid('id').primaryKey(),
+    propertyId: uuid('property_id')
+      .notNull()
+      .references(() => properties.id),
+    visitType: text('visit_type'),
+    date: date('date', { mode: 'string' }).notNull(),
+    time: time('time'),
+    name: text('name').notNull(),
+    phone: text('phone').notNull(),
+    email: text('email'),
+    notes: text('notes'),
+    idempotencyKey: text('idempotency_key').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique('appointments_idempotency_key_unique').on(table.idempotencyKey),
+    index('appointments_property_id_idx').on(table.propertyId),
+    check(
+      'appointments_email_normalized',
+      sql`${table.email} is null or ${table.email} = lower(btrim(${table.email}))`,
+    ),
+    check('appointments_phone_normalized', sql`${table.phone} ~ '^[+]?[0-9]+$'`),
+  ],
+);
+
+export const newsletterSubscriptions = pgTable(
+  'newsletter_subscriptions',
+  {
+    id: uuid('id').primaryKey(),
+    email: text('email').notNull(),
+    idempotencyKey: text('idempotency_key').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique('newsletter_subscriptions_email_unique').on(table.email),
+    unique('newsletter_subscriptions_idempotency_key_unique').on(table.idempotencyKey),
+    check(
+      'newsletter_subscriptions_email_normalized',
+      sql`${table.email} = lower(btrim(${table.email}))`,
+    ),
+  ],
 );

@@ -255,6 +255,6 @@ Use NOT IMPLEMENTED, IN PROGRESS, IMPLEMENTED (UNVERIFIED), VERIFIED or BLOCKED 
 | ID | Scope | Status | Evidence |
 |---|---|---|---|
 | FOUND-01 | Workspace imports, config validation, lint/types/builds, dev/prod local startup and health response | VERIFIED LOCALLY | STEP_2_VERIFICATION.md |
-| FOUND-02 | Twelve Drizzle tables across eight applied local migrations, including account/listing soft deletion, property/media/moderation, unseeded plans/settings, payment orders, verified events and entitlement history; domain workflows remain incomplete | VERIFIED LOCALLY | STEP_4_SCHEMA.md; twelve tables, fifteen FKs, eight migration journal entries |
+| FOUND-02 | Fifteen Drizzle tables across nine applied local migrations, including account/listing soft deletion, property/media/moderation, unseeded plans/settings, payment/entitlement and public-form persistence; domain workflows remain incomplete | VERIFIED LOCALLY | STEP_4_SCHEMA.md; fifteen tables, seventeen FKs, nine migration journal entries |
 
 No domain feature row is marked complete based solely on these checks. Browser rendering and deployment remain unverified.

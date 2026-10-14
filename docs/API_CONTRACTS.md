@@ -190,7 +190,7 @@ Approved: persist media owner and upload status. Do not delete unreferenced file
 
 Recheck property public availability. Viewing name/phone/email/date required and valid email. Appointment name/phone/date required, reject past date; local date/time not confirmed slot. Newsletter stores once and does not send mail. Rate limits/field lengths/timezone Q11. Exact visitType wire strings are proposed schema values, not legacy-proven constants.
 
-Approved: normalize email and phone, store appointment date/time with an explicit timezone, and require an idempotency key for duplicate prevention. Exact normalization, date/time interpretation, key scope/lifetime and rate limits remain Q11.
+Approved (D42 supersedes the earlier timezone clause): trim/lowercase email and remove phone formatting separators while preserving country-code digits and any leading `+`, without inferring a country code. Store required appointment date as DATE and optional time as nullable TIME, without requiring an IANA timezone or converting to an instant. Require a unique idempotency key for duplicate prevention. Timezone interpretation, key scope/lifetime and rate limits remain Q11.
 
 ## Chat
 POST `/rag/recommend`, JSON {message,sessionToken?}, Accept text/event-stream. Login optional. Invalid explicitly supplied authentication -> 401; missing authentication -> visitor. Signed context token bound to server-derived owner; do not trust client owner/history/filters. Reject tampering; expired context starts clean.

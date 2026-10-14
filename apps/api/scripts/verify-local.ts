@@ -45,6 +45,9 @@ try {
         'payment_orders',
         'verified_payment_events',
         'entitlement_history',
+        'enquiries',
+        'appointments',
+        'newsletter_subscriptions',
       ],
     ],
   );
@@ -64,6 +67,9 @@ try {
         'payment_orders',
         'verified_payment_events',
         'entitlement_history',
+        'enquiries',
+        'appointments',
+        'newsletter_subscriptions',
       ],
     ],
   );
@@ -79,7 +85,7 @@ try {
     numeric_scale: number | null;
     column_default: string | null;
   }>(
-    "select table_name, column_name, is_nullable, data_type, numeric_precision, numeric_scale, column_default from information_schema.columns where table_schema = 'public' and (table_name in ('refresh_sessions', 'property_edit_requests', 'property_deletion_requests', 'subscription_plans', 'system_settings', 'payment_orders', 'verified_payment_events', 'entitlement_history') or (table_name in ('users', 'properties') and column_name = 'deleted_at') or (table_name = 'properties' and column_name = any($1)) or (table_name = 'property_media' and column_name in ('upload_status', 'owner_id')))",
+    "select table_name, column_name, is_nullable, data_type, numeric_precision, numeric_scale, column_default from information_schema.columns where table_schema = 'public' and (table_name in ('refresh_sessions', 'property_edit_requests', 'property_deletion_requests', 'subscription_plans', 'system_settings', 'payment_orders', 'verified_payment_events', 'entitlement_history', 'enquiries', 'appointments', 'newsletter_subscriptions') or (table_name in ('users', 'properties') and column_name = 'deleted_at') or (table_name = 'properties' and column_name = any($1)) or (table_name = 'property_media' and column_name in ('upload_status', 'owner_id')))",
     [
       [
         'latitude',
@@ -140,8 +146,8 @@ try {
   ];
   if (
     names.join(',') !==
-      'entitlement_history,favorites,payment_orders,properties,property_deletion_requests,property_edit_requests,property_media,refresh_sessions,subscription_plans,system_settings,users,verified_payment_events' ||
-    journal.rows[0]?.total !== 8 ||
+      'appointments,enquiries,entitlement_history,favorites,newsletter_subscriptions,payment_orders,properties,property_deletion_requests,property_edit_requests,property_media,refresh_sessions,subscription_plans,system_settings,users,verified_payment_events' ||
+    journal.rows[0]?.total !== 9 ||
     planColumns
       .map((row) => row.column_name)
       .sort()
@@ -357,6 +363,77 @@ try {
     orderTrigger.rows.length !== 1
   ) {
     throw new Error('Payment schema or order immutability is incomplete');
+  }
+  const formColumns: [string, string, string, string][] = [
+    ['enquiries', 'property_id', 'uuid', 'NO'],
+    ['enquiries', 'name', 'text', 'NO'],
+    ['enquiries', 'phone', 'text', 'NO'],
+    ['enquiries', 'email', 'text', 'NO'],
+    ['enquiries', 'preferred_date', 'date', 'NO'],
+    ['enquiries', 'message', 'text', 'YES'],
+    ['enquiries', 'idempotency_key', 'text', 'NO'],
+    ['appointments', 'property_id', 'uuid', 'NO'],
+    ['appointments', 'visit_type', 'text', 'YES'],
+    ['appointments', 'date', 'date', 'NO'],
+    ['appointments', 'time', 'time without time zone', 'YES'],
+    ['appointments', 'name', 'text', 'NO'],
+    ['appointments', 'phone', 'text', 'NO'],
+    ['appointments', 'email', 'text', 'YES'],
+    ['appointments', 'notes', 'text', 'YES'],
+    ['appointments', 'idempotency_key', 'text', 'NO'],
+    ['newsletter_subscriptions', 'email', 'text', 'NO'],
+    ['newsletter_subscriptions', 'idempotency_key', 'text', 'NO'],
+  ];
+  const formConstraints = await client.query<{
+    conname: string;
+    contype: string;
+    confdeltype: string;
+    confupdtype: string;
+  }>(
+    "select conname, contype, confdeltype, confupdtype from pg_constraint where conrelid in ('public.enquiries'::regclass, 'public.appointments'::regclass, 'public.newsletter_subscriptions'::regclass)",
+  );
+  const formIndexes = await client.query<{ indexname: string }>(
+    "select indexname from pg_indexes where schemaname = 'public' and tablename in ('enquiries', 'appointments')",
+  );
+  if (
+    !formColumns.every(([tableName, columnName, dataType, nullable]) =>
+      columns.rows.some(
+        (row) =>
+          row.table_name === tableName &&
+          row.column_name === columnName &&
+          row.data_type === dataType &&
+          row.is_nullable === nullable,
+      ),
+    ) ||
+    !['appointments', 'enquiries', 'newsletter_subscriptions'].every((tableName) =>
+      formConstraints.rows.some(
+        (row) => row.conname === `${tableName}_idempotency_key_unique` && row.contype === 'u',
+      ),
+    ) ||
+    !formConstraints.rows.some(
+      (row) => row.conname === 'newsletter_subscriptions_email_unique' && row.contype === 'u',
+    ) ||
+    !['appointments', 'enquiries'].every(
+      (tableName) =>
+        formConstraints.rows.some(
+          (row) =>
+            row.conname === `${tableName}_property_id_properties_id_fk` &&
+            row.contype === 'f' &&
+            row.confdeltype === 'a' &&
+            row.confupdtype === 'a',
+        ) && formIndexes.rows.some((row) => row.indexname === `${tableName}_property_id_idx`),
+    ) ||
+    ![
+      'appointments_email_normalized',
+      'appointments_phone_normalized',
+      'enquiries_email_normalized',
+      'enquiries_phone_normalized',
+      'newsletter_subscriptions_email_normalized',
+    ].every((name) =>
+      formConstraints.rows.some((row) => row.conname === name && row.contype === 'c'),
+    )
+  ) {
+    throw new Error('Public form schema is incomplete');
   }
   process.stdout.write(
     `Local schema verified: ${names.join(', ')}; constraints ${JSON.stringify(constraints.rows)}; migrations ${journal.rows[0].total}.\n`,
