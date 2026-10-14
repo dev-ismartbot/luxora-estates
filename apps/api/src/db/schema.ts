@@ -372,3 +372,67 @@ export const newsletterSubscriptions = pgTable(
     ),
   ],
 );
+
+type ChatFilters = {
+  country?: string;
+  city?: string;
+  propertyType?: string;
+  minBedrooms?: number;
+  maxPriceInr?: string;
+  coordinates?: { latitude: number; longitude: number };
+};
+
+type ChatMessage = {
+  role: 'user' | 'assistant';
+  content: string;
+  createdAt: string;
+};
+
+type ChatResultTurn = { propertyIds: string[] };
+
+export const chatFilterState = pgTable(
+  'chat_filter_state',
+  {
+    conversationId: uuid('conversation_id').primaryKey(),
+    userId: uuid('user_id').references(() => users.id),
+    visitorSessionHash: text('visitor_session_hash'),
+    filters: jsonb('filters').$type<ChatFilters>().notNull(),
+    messages: jsonb('messages').$type<ChatMessage[]>().notNull(),
+    resultHistory: jsonb('result_history').$type<ChatResultTurn[]>().notNull(),
+    focusIds: jsonb('focus_ids').$type<string[]>().notNull(),
+    locality: jsonb('locality').$type<{ city: string | null; country: string | null }>().notNull(),
+    contextExpiresAt: timestamp('context_expires_at', { withTimezone: true }).notNull(),
+    turnLockToken: uuid('turn_lock_token'),
+    turnLockExpiresAt: timestamp('turn_lock_expires_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      'chat_filter_state_one_owner',
+      sql`(${table.userId} is null) <> (${table.visitorSessionHash} is null)`,
+    ),
+    check(
+      'chat_filter_state_lock_pair',
+      sql`(${table.turnLockToken} is null) = (${table.turnLockExpiresAt} is null)`,
+    ),
+    check(
+      'chat_filter_state_messages_cap',
+      sql`jsonb_typeof(${table.messages}) = 'array' and jsonb_array_length(${table.messages}) <= 12`,
+    ),
+    check(
+      'chat_filter_state_result_history_cap',
+      sql`jsonb_typeof(${table.resultHistory}) = 'array' and jsonb_array_length(${table.resultHistory}) <= 4`,
+    ),
+    check(
+      'chat_filter_state_result_ids_cap',
+      sql`not jsonb_path_exists(${table.resultHistory}, '$[*].propertyIds ? (@.size() > 8)')`,
+    ),
+    check(
+      'chat_filter_state_focus_ids_cap',
+      sql`jsonb_typeof(${table.focusIds}) = 'array' and jsonb_array_length(${table.focusIds}) <= 2`,
+    ),
+    index('chat_filter_state_user_id_idx').on(table.userId),
+    index('chat_filter_state_visitor_session_hash_idx').on(table.visitorSessionHash),
+    index('chat_filter_state_context_expires_at_idx').on(table.contextExpiresAt),
+  ],
+);

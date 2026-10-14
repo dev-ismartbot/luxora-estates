@@ -48,6 +48,7 @@ try {
         'enquiries',
         'appointments',
         'newsletter_subscriptions',
+        'chat_filter_state',
       ],
     ],
   );
@@ -70,6 +71,7 @@ try {
         'enquiries',
         'appointments',
         'newsletter_subscriptions',
+        'chat_filter_state',
       ],
     ],
   );
@@ -85,7 +87,7 @@ try {
     numeric_scale: number | null;
     column_default: string | null;
   }>(
-    "select table_name, column_name, is_nullable, data_type, numeric_precision, numeric_scale, column_default from information_schema.columns where table_schema = 'public' and (table_name in ('refresh_sessions', 'property_edit_requests', 'property_deletion_requests', 'subscription_plans', 'system_settings', 'payment_orders', 'verified_payment_events', 'entitlement_history', 'enquiries', 'appointments', 'newsletter_subscriptions') or (table_name in ('users', 'properties') and column_name = 'deleted_at') or (table_name = 'properties' and column_name = any($1)) or (table_name = 'property_media' and column_name in ('upload_status', 'owner_id')))",
+    "select table_name, column_name, is_nullable, data_type, numeric_precision, numeric_scale, column_default from information_schema.columns where table_schema = 'public' and (table_name in ('refresh_sessions', 'property_edit_requests', 'property_deletion_requests', 'subscription_plans', 'system_settings', 'payment_orders', 'verified_payment_events', 'entitlement_history', 'enquiries', 'appointments', 'newsletter_subscriptions', 'chat_filter_state') or (table_name in ('users', 'properties') and column_name = 'deleted_at') or (table_name = 'properties' and column_name = any($1)) or (table_name = 'property_media' and column_name in ('upload_status', 'owner_id')))",
     [
       [
         'latitude',
@@ -146,8 +148,8 @@ try {
   ];
   if (
     names.join(',') !==
-      'appointments,enquiries,entitlement_history,favorites,newsletter_subscriptions,payment_orders,properties,property_deletion_requests,property_edit_requests,property_media,refresh_sessions,subscription_plans,system_settings,users,verified_payment_events' ||
-    journal.rows[0]?.total !== 9 ||
+      'appointments,chat_filter_state,enquiries,entitlement_history,favorites,newsletter_subscriptions,payment_orders,properties,property_deletion_requests,property_edit_requests,property_media,refresh_sessions,subscription_plans,system_settings,users,verified_payment_events' ||
+    journal.rows[0]?.total !== 10 ||
     planColumns
       .map((row) => row.column_name)
       .sort()
@@ -434,6 +436,69 @@ try {
     )
   ) {
     throw new Error('Public form schema is incomplete');
+  }
+  const chatColumns: [string, string, string][] = [
+    ['conversation_id', 'uuid', 'NO'],
+    ['user_id', 'uuid', 'YES'],
+    ['visitor_session_hash', 'text', 'YES'],
+    ['filters', 'jsonb', 'NO'],
+    ['messages', 'jsonb', 'NO'],
+    ['result_history', 'jsonb', 'NO'],
+    ['focus_ids', 'jsonb', 'NO'],
+    ['locality', 'jsonb', 'NO'],
+    ['context_expires_at', 'timestamp with time zone', 'NO'],
+    ['turn_lock_token', 'uuid', 'YES'],
+    ['turn_lock_expires_at', 'timestamp with time zone', 'YES'],
+    ['created_at', 'timestamp with time zone', 'NO'],
+  ];
+  const chatConstraints = await client.query<{
+    conname: string;
+    contype: string;
+    confdeltype: string;
+    confupdtype: string;
+  }>(
+    "select conname, contype, confdeltype, confupdtype from pg_constraint where conrelid = 'public.chat_filter_state'::regclass",
+  );
+  const chatIndexes = await client.query<{ indexname: string }>(
+    "select indexname from pg_indexes where schemaname = 'public' and tablename = 'chat_filter_state'",
+  );
+  if (
+    !chatColumns.every(([name, type, nullable]) =>
+      columns.rows.some(
+        (row) =>
+          row.table_name === 'chat_filter_state' &&
+          row.column_name === name &&
+          row.data_type === type &&
+          row.is_nullable === nullable,
+      ),
+    ) ||
+    !chatConstraints.rows.some(
+      (row) => row.conname === 'chat_filter_state_pkey' && row.contype === 'p',
+    ) ||
+    !chatConstraints.rows.some(
+      (row) =>
+        row.conname === 'chat_filter_state_user_id_users_id_fk' &&
+        row.contype === 'f' &&
+        row.confdeltype === 'a' &&
+        row.confupdtype === 'a',
+    ) ||
+    ![
+      'one_owner',
+      'lock_pair',
+      'messages_cap',
+      'result_history_cap',
+      'result_ids_cap',
+      'focus_ids_cap',
+    ].every((suffix) =>
+      chatConstraints.rows.some(
+        (row) => row.conname === `chat_filter_state_${suffix}` && row.contype === 'c',
+      ),
+    ) ||
+    !['user_id', 'visitor_session_hash', 'context_expires_at'].every((column) =>
+      chatIndexes.rows.some((row) => row.indexname === `chat_filter_state_${column}_idx`),
+    )
+  ) {
+    throw new Error('Chat context schema is incomplete');
   }
   process.stdout.write(
     `Local schema verified: ${names.join(', ')}; constraints ${JSON.stringify(constraints.rows)}; migrations ${journal.rows[0].total}.\n`,
