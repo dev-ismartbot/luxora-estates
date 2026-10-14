@@ -4,6 +4,8 @@ Updated: 2026-10-14. Latest completed task: **Step 2 — monorepo initialization
 
 Hosting decision (2026-10-14): Initial release uses `main`, one Vercel frontend project, one Render NestJS service and one Supabase project. A second hosted environment is deferred until after project completion. Local development remains supported; existing `APP_ENV` values remain valid. Hosted release values are `APP_ENV=prod` and `NODE_ENV=production`.
 
+Deployment configuration update (2026-10-14): Render is set to Singapore and deploys `main` after CI checks pass once connected. Vercel Git deployments are enabled for `main` only; its Production branch must be set to `main` in project settings. Local development continues on `localhost` with local PostgreSQL when database access is implemented. No provider resources or database connections were created by this change.
+
 ## Status
 Steps 1 and 2 are complete within their scopes. Step 3 local preparation is recorded; GitHub push and cloud provisioning remain pending. Steps 4–20 remain pending. The product is still a skeleton; domain features are not implemented.
 
@@ -17,7 +19,7 @@ See STEP_2_VERIFICATION.md. Lint, types, formatting, four foundation tests, both
 - No PostgreSQL/Drizzle schema, connection or migration executed; implementation is Step 4.
 - No authentication/provider/API domain workflow/payment/chat/3D implementation.
 - Local `.git` initialized on empty `main`; `.git/index.lock` write was denied, so no files were staged or committed and `develop` was not created. No GitHub remote/repository or cloud resource created. Existing local `.env` files remain ignored.
-- Step 3 adds Vercel monorepo build configuration, a single Render service blueprint with deploy triggers off, and an actual/pending resource inventory. No deployment was started. `apps/web/vercel.json` keeps Git deployment disabled.
+- Step 3 adds Vercel monorepo build configuration, a single Render service blueprint and an actual/pending resource inventory. The latest repository configuration enables future Git deployment from `main` (Render after CI checks pass); no deployment was started.
 - No Vercel/Render/Supabase deployment, checkout or live payment.
 - Source audit stays unchanged. Concept boards are visual references, not inventory or GLB models.
 
@@ -26,7 +28,7 @@ OPEN_QUESTIONS Q01–Q15 remain. Resolve applicable values before the relevant f
 
 ## Step 3 outcome
 
-Partial. Local hosting configuration and single-environment inventory are ready. Git staging/commit remain blocked because this session previously could not write `.git`; local GitHub CLI authentication was invalid, and the connected GitHub integration had no repository-creation operation. `develop` is no longer required for the initial release. Vercel, Render and Supabase accounts/CLIs are unavailable here; region/plan choices, billing approval, secure secret entry, actual resource URLs and provisioning remain manual. Automatic deployment is disabled in repository config. No database tables, migrations, authentication policies or Step 4 work were started.
+Partial. Local hosting configuration and single-environment inventory are ready. Git staging/commit remain blocked because this session previously could not write `.git`; local GitHub CLI authentication was invalid, and the connected GitHub integration had no repository-creation operation. `develop` is no longer required for the initial release. Render's Singapore region is selected; Supabase region, hosting plans, billing approval, secure secret entry, actual resource URLs and provisioning remain manual. Future automatic deployment from `main` is configured but cannot occur without provider resources and GitHub connection. No database tables, migrations, authentication policies or Step 4 work were started.
 
 ## Next action — Step 4 only after Step 3 manual blockers are resolved
 ```text

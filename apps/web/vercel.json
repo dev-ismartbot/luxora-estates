@@ -1,7 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "git": {
-    "deploymentEnabled": false
+    "deploymentEnabled": {
+      "main": true,
+      "*": false
+    }
   },
   "installCommand": "corepack pnpm@11.25.0 install --frozen-lockfile",
   "buildCommand": "corepack pnpm@11.25.0 --filter @luxora/contracts build && corepack pnpm@11.25.0 --filter @luxora/web build"

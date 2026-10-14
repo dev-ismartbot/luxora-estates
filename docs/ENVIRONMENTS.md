@@ -2,24 +2,24 @@
 
 Decision (2026-10-14): The initial release uses one hosted environment from `main`: one Vercel frontend project, one Render NestJS service, and one Supabase project for PostgreSQL and Storage. A second hosted environment is deferred until after project completion. Local development remains available with `APP_ENV=local` and `NODE_ENV=development`; the existing `APP_ENV` values remain supported. The eventual hosted release uses `APP_ENV=prod` and `NODE_ENV=production`.
 
-No cloud resources, URLs, IDs, regions, plans, credentials, or deployments are verified. Names below are proposals, not provisioned resources. Automatic Git deployment stays disabled until the deployment step.
+No cloud resources, URLs, IDs, credentials, or deployments are verified. Names below are proposals, not provisioned resources. Render's service region is selected as Singapore; the Supabase region and hosting plans remain pending. Automatic Git deployment is configured for future use after successful provider setup and GitHub connection; nothing has been provisioned or deployed.
 
 | Resource | Initial release | Status |
 |---|---|---|
 | Git branch | `main` | Local empty `main`; staging/commit previously blocked by `.git` write denial. Remote and push pending. |
 | GitHub repository | One private repository | Pending creation; URL pending. |
-| Vercel project | `luxora-web` | Proposed; not created. Root `apps/web`; `apps/web/vercel.json` disables Git deployments. URL pending. |
-| Render service | `luxora-api` | Proposed; not created. Repository-root build context; `render.yaml` uses `main` and `autoDeployTrigger: off`. URL pending. |
-| Supabase project | `luxora` | Proposed; not created. Region, project ref, database/storage URLs and credentials pending. |
+| Vercel project | `luxora-web` | Proposed; not created. Root `apps/web`; Git deployments enabled for `main` only in `apps/web/vercel.json`. Set Production branch to `main` in Vercel project settings after connection. URL pending. |
+| Render service | `luxora-api` | Proposed; not created. Region `singapore`, repository-root build context, branch `main`, `autoDeployTrigger: checksPass`. URL pending. |
+| Supabase project | `luxora` | Proposed; not created. Region still to be chosen, project ref, database/storage URLs and credentials pending. |
 | Runtime | `APP_ENV=prod`, `NODE_ENV=production` | Render blueprint sets both; set `APP_ENV=prod` in Vercel. Vercel manages `NODE_ENV=production` for hosted builds. |
 | Frontend/API origins | Exact HTTPS URLs after provisioning | Set Render `FRONTEND_URL` and API CORS origins to the Vercel origin; set Vercel `NEXT_PUBLIC_API_URL` to the Render HTTPS `/api/v1` base. |
 
 ## Hosting configuration
 
-- Vercel Root Directory is `apps/web`; include source files outside that root for workspace package access. Install: `corepack pnpm@11.25.0 install --frozen-lockfile`. Build: `corepack pnpm@11.25.0 --filter @luxora/contracts build && corepack pnpm@11.25.0 --filter @luxora/web build`. Keep `git.deploymentEnabled: false` until the deployment step.
-- Render builds from the repository root using `render.yaml`, starts `pnpm --filter @luxora/api start`, and checks `/api/v1/health`. Keep `autoDeployTrigger: off` until the deployment step. The blueprint omits region and plan pending account/billing choice; select and record them before applying it.
+- Vercel Root Directory is `apps/web`; include source files outside that root for workspace package access. Install: `corepack pnpm@11.25.0 install --frozen-lockfile`. Build: `corepack pnpm@11.25.0 --filter @luxora/contracts build && corepack pnpm@11.25.0 --filter @luxora/web build`. The Git rule enables `main` and disables other branches. Set the project's Production branch to `main` in Vercel's Production environment Branch Tracking; `vercel.json` does not select the Production branch. Once connected, pushes to `main` create production deployments.
+- Render builds from the repository root in Singapore using `render.yaml`, starts `pnpm --filter @luxora/api start`, and checks `/api/v1/health`. After the service is connected to GitHub `main`, `autoDeployTrigger: checksPass` deploys commits only after CI checks pass. The plan remains pending account/billing choice. Select it before applying the blueprint.
 - Supabase provides PostgreSQL and Storage. Nest owns application authentication and database access. Store database and service credentials in backend secrets only; never in Vercel public variables or Git.
-- Do not connect a provider in a way that starts an initial deployment during setup. The first hosted rollout belongs to Step 20 after explicit release authorization. Step 19 performs release readiness and acceptance locally or with approved nonproduction fixtures; it does not create a second hosted environment.
+- Provider connection may trigger an initial deployment; review the provider setup flow and release readiness before connecting. This task changes repository configuration only. Step 19 performs release readiness and acceptance locally or with approved nonproduction fixtures; Step 20 owns provider setup and the first hosted rollout after explicit release authorization.
 
 ## Configuration ownership
 
@@ -28,15 +28,15 @@ No cloud resources, URLs, IDs, regions, plans, credentials, or deployments are v
 | Vercel (public) | `APP_ENV=prod`, `NEXT_PUBLIC_API_URL=<Render HTTPS URL>/api/v1`; platform `NODE_ENV=production`. |
 | Render (server) | `APP_ENV=prod`, `NODE_ENV=production`, `HOST=0.0.0.0`, exact `FRONTEND_URL`, and backend-only secrets as features land. |
 | Supabase | One project ref, database connection and storage credentials, held in the corresponding backend secret store. |
-| Local development | Existing `.env.example` defaults and local scripts; no hosted credentials required for the skeleton. |
+| Local development | `APP_ENV=local`, local Next/Nest URLs on `localhost`, and local PostgreSQL when Step 4 adds database access. Keep local database credentials out of Git; no hosted credentials required for the skeleton. |
 
 `NEXT_PUBLIC_API_URL` contains no credentials. Never put database URLs, Supabase service-role keys, JWT/OAuth/payment secrets, or storage service keys in public frontend variables, browser code, examples, logs, or Git. Do not point local development or previews at release data by default. The runtime secret set will be finalized as features land.
 
 ## Ordered manual actions
 
 1. Create one private GitHub repository without generated starter files. From a shell with `.git` write access, review and commit on `main`, add the remote, and push `main`.
-2. Select provider regions, plans, billing and domains. Confirm actual hosting limits, availability, CORS origins and callback URLs before provisioning.
-3. At the authorized deployment step, create one Vercel project, one Render service and one Supabase project. Disable automatic and initial deployments until the coordinated release is ready; enter secrets through provider controls.
+2. Use Singapore for Render. Select the Supabase region, hosting plans, billing and domains. Confirm actual hosting limits, availability, CORS origins and callback URLs before provisioning.
+3. At the authorized deployment step, create one Vercel project, one Render service and one Supabase project. Set Vercel's Production branch to `main`; connect Render to GitHub `main` with checks-pass deployment. Review initial-deployment behavior before connecting and enter secrets through provider controls.
 4. Record actual resource IDs, URLs, regions, plans and status here. Apply reviewed migrations once through a controlled, environment-verified process; coordinate backend/frontend release and smoke checks.
 5. Revisit a second hosted environment only after project completion. Design its isolation, credentials, storage and branch flow then; no second resource is approved or required for the initial release.
 
