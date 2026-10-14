@@ -68,17 +68,19 @@ Chat-context schema check: `0009_bent_microbe.sql` generated; local migration an
 - Source audit stays unchanged. Concept boards are visual references, not inventory or GLB models.
 
 ## Remaining gates
-OPEN_QUESTIONS Q01–Q15 remain, with Q01/Q02/Q03/Q04/Q05/Q06/Q07/Q08/Q10/Q11 partially resolved by D32–D43. Exact auth transport/lifetime, retention durations, unproven property values/limits, cross-currency property search, FREE/paid values and duration units, moderation transitions, provider recovery, chat lease/token/expiry behavior and appointment timezone interpretation remain gated. No question is fully closed by this schema update.
+Phase 1 documentation pass (2026-10-15): D44–D52 select reversible technical defaults for search conversion, plan validation, Razorpay recovery, moderation conflicts, media lifecycle, literal form dates, auth transport, chat token/lock/expiry and no destructive cleanup. Q01/Q04/Q06/Q07/Q08/Q10/Q11 are resolved for implementation, not declared legacy parity. Q03 remains an evidence gap; Q09 and Q12–Q15 require feature/deployment checks. Business inputs are actual FREE/paid plan values and a retention/anonymization schedule; authorized Razorpay test-account access is needed for provider verification. No code, migration, database, resource or provider setting changed in this pass.
+
+Documentation checks for this pass: `pnpm format:check` and `git diff --check` pass. No tests, migrations, provider calls or deployment were run for this documentation-only update.
 
 ## Step 3 outcome
 
 Partial. Local hosting configuration and single-environment inventory are ready. `develop` is no longer required for the initial release. Render's Singapore region and `free` web service plan are selected; Supabase region/plan, billing approval, secure secret entry, actual resource URLs and provisioning remain manual. Future automatic deployment from `main` is configured but cannot occur without provider resources and GitHub connection. No database tables, migrations, authentication policies or Step 4 work were started.
 
-## Next action — resolve Step 4 schema decisions
+## Next action — Step 5 on separate request
 ```text
-Resolve Q01/Q02/Q03/Q04/Q05 and other relevant domain gates before adding the
-deferred schema. The foundational local migration and verification passed.
-Do not connect to Supabase or begin Step 5 without a separate request.
+Apply D32–D52 in the relevant later steps, using local or mocked evidence until
+provider accounts and business values are supplied. Do not connect to Supabase,
+deploy, or begin Step 5 without a separate request.
 ```
 
 ## Manual work

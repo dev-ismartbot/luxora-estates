@@ -9,9 +9,9 @@ Based on S1 and the supplied E–F proposal (S2). This is a consolidated contrac
 - Proposed success `{data: ...}` and optional pagination `meta`; failure `{error:{code,message,fields?},requestId}`. 204 has no body. OAuth redirects and streaming are exceptions.
 - Validate supported fields and enums; reject unknown mutation fields. Serialize explicit allowlists; never expose secrets/hashes/refresh credentials/private chat state.
 - Statuses: 200 read/update/replay; 201 create; 202 verification pending; 204 delete; 400 invalid; 401 missing/expired auth; 403 forbidden; 404 missing/unavailable/other-owner resource; 409 duplicate/invalid transition/quota/idempotency conflict; 410 retired upgrade; 413 too large; 415 unsupported media; 429 throttled; 502/503 dependency failure.
-- One shared refresh attempt for simultaneous 401s, one request retry, clear auth and redirect `/login` if it fails. Cookie/bearer transport and revocation remain Q01.
-- Approved schema direction: persist only hashes of opaque refresh sessions; access tokens are short-lived. Account and listing deletion is soft, referenced rows use restrictive FKs, and no permanent cleanup occurs before retention is defined. Exact transport, lifetime and retention remain Q01/Q02.
-- Idempotency-Key applies to create-order and new persisted public forms; scope, payload fingerprint, TTL and concurrent replay behavior need executable definition.
+- One shared refresh attempt for simultaneous 401s, one request retry, clear auth and redirect `/login` if it fails. D50 selects transport and server revocation; hosted cookie attributes require origin testing.
+- Approved schema direction: persist only hashes of opaque refresh sessions; access tokens are short-lived. Account and listing deletion is soft, referenced rows use restrictive FKs, and no permanent cleanup occurs before retention is defined. D50 selects initial configurable token lifetimes; Q02 retains the business retention gate.
+- Idempotency-Key applies to create-order and persisted public forms: scope per endpoint, compare canonical payload on replay, return the same result for the same payload and 409 for a changed payload; retain keys with their records until Q02 permits cleanup (D46/D49).
 - Transactions/locks enforce allowance, request resolution and once-only payments. Public visibility is always approved, undeleted, nonrevision, not deletion-pending.
 
 ## Shared DTOs (proposed names)
@@ -32,13 +32,14 @@ Based on S1 and the supplied E–F proposal (S2). This is a consolidated contrac
 |---|---|---|
 | POST /auth/register | public; name,email,password,role | 201 session + OwnProfile; role individual/builder only; name >=2 chars, valid normalized email, password >=8 incl uppercase and number; duplicate name/email 409; reject role escalation/plan/allowance fields |
 | POST /auth/login | public; email,password | 200 session/profile, update lastLogin; generic invalid-credentials message |
-| POST /auth/refresh-token | refresh credential only | 200 renewed session or 401; transport/rotation Q01 |
+| POST /auth/refresh-token | HttpOnly refresh cookie with CSRF/Origin checks | 200 rotated session or 401; revoked-token reuse revokes that user's sessions (D50) |
+| POST /auth/logout | authenticated refresh session | revoke server session, clear refresh cookie and client-visible auth; 204 (D50 technical route) |
 | GET /auth/google | public, optional signup role | provider redirect; validate role intent through OAuth state |
 | GET /auth/google/callback | validated provider callback | frontend /auth/callback flow; match email using verified identity, preserve existing role; bad data toast/login redirect |
 | GET /auth/linkedin | public, optional signup role | API-only equivalent provider start |
 | GET /auth/linkedin/callback | validated callback | API-only equivalent callback |
 
-No public admin registration. Token payloads cannot enter logs. C–D proposed safer server exchange instead of URL tokens; E–F retained callback flow but not exact transport. **Do not implement frontend-only cookie clearing as server revocation.** A server logout route may be required; exact addition is Q01, not a silently invented source endpoint.
+No public admin registration. Token payloads cannot enter logs. D50 selects bearer access in memory, hashed opaque refresh in an HttpOnly Secure cookie, one-use OAuth server exchange instead of URL credentials, and server logout. Use exact-origin credentialed CORS and CSRF/Origin protection for cookie-bearing mutations. Select SameSite/domain only after real hosted-origin testing; no frontend-only cookie clearing substitutes for revocation.
 
 ## Users and agencies
 | Method/path | Access/request | Response / behavior |
@@ -65,7 +66,7 @@ No PATCH /users/:id role-update contract. Remove dead client call. Profile photo
 | GET /properties/stats | none | existing public counts; exact field names Q15 |
 | GET /properties/:id | property UUID | PropertyDetail or 404 including deletion-pending direct ID |
 
-Validate finite valid coordinates as a pair, supported filters and budget. Deterministic ordering required; exact legacy matching/sorting Q04. No matches is empty data. Backend budget comparison remains INR; frontend selected currency does not alter stored values. Existing UI does local newest/converted-price sort. No catalog pagination control is added.
+Validate finite valid coordinates as a pair, supported filters and budget. D44 selects on-demand INR conversion for budget matching, converted lower-bound price sort with unpriced last, and newest/ID default order; fail explicitly if a required rate is unavailable. This is a technical default, not a recovered legacy algorithm. Frontend selected currency does not alter stored values. Existing UI does local newest/converted-price sort. No catalog pagination control is added.
 
 ## Listing authoring
 Proposed PropertyInput: title, description, propertyType, listingType (sale/rent), bedrooms, bathrooms, address {street,city,country,zip,latitude,longitude}, features[], price, mediaIds[]. Exact enum, optional fields, numeric/length ceilings remain Q03.
@@ -84,9 +85,9 @@ Currencies INR/USD/EUR/GBP/AED. Positive amounts, <=2 decimals, maximum >= minim
 | PATCH /properties/request-edit/:id | owner; editable proposal | 201 {requestId,propertyId,status:pending}; one unresolved proposal, original reference; reject deletion-pending; original stays unchanged |
 | POST /properties/request-delete/:id | owner; optional reason | 201 receipt + updated state; persist reason/prior status, hide publicly, still counts until deleted |
 
-Approved schema: edit and deletion requests have separate UUID request IDs. Deletion routes continue to take the target property ID. Both records capture a JSONB snapshot of the full `properties` row at request creation, including moderation status but excluding related media/user records. Edit requests also retain the proposed property copy; deletion requests retain the optional reason. Request status values/transitions and conflicting requests remain Q07, not database defaults or constraints.
+Approved schema: edit and deletion requests have separate UUID request IDs. Deletion routes continue to take the target property ID. Both records capture a JSONB snapshot of the full `properties` row at request creation, including moderation status but excluding related media/user records. Edit requests also retain the proposed property copy; deletion requests retain the optional reason. D47 selects application transitions/conflict handling; no database defaults or allowlists are added.
 
-E–F proposed rejecting deletion with a pending edit (409 PENDING_EDIT_EXISTS), Q07. Duplicate pending edit/delete is conflict. New media <=30 MB under unified proposal; total count still 15. Use my-properties or a documented owner-authorized contract to populate private edit form; never fall back to public detail to access private originals.
+D47 selects rejecting deletion with a pending edit (409 PENDING_EDIT_EXISTS); duplicate pending edit/delete is a conflict. D48 selects <=30 MB for new property media, subject to host transport tests; total count remains 15. Use my-properties or an owner-authorized contract to populate private edit form; never fall back to public detail to access private originals.
 
 ## Moderation (all admin)
 | Method/path | Behavior |
@@ -103,7 +104,7 @@ E–F proposed rejecting deletion with a pending edit (409 PENDING_EDIT_EXISTS),
 | DELETE /properties/admin/direct-delete/:id | delete original/resolve associated requests, 204 |
 | GET /properties/admin/stats | existing counts, normalized fixed-price portfolio value, six newest registrations |
 
-Lock original/request and resolve only once. Invalid/stale/conflicting transitions 409. Deletion releases allowance. Revision cleanup cannot remove original/shared referenced media. Do not assign invented value to range/contact price. Active admin tab can use existing available-listing endpoint. Exact pending/rejected edit-approval status restoration is Q07.
+Lock original/request and resolve only once. Invalid/stale/conflicting transitions 409. Soft deletion releases allowance; D47 preserves original moderation status on edit approval and restores prior state on deletion rejection. No referenced media cleanup occurs before Q02. Do not assign invented value to range/contact price. Active admin tab can use existing available-listing endpoint.
 
 ## Favorites
 | Method/path | Result |
@@ -125,9 +126,9 @@ Unique(userId,propertyId). UI optimistic update, rollback on failure, refresh co
 | GET /subscription/admin/settings | admin existing settings |
 | POST /subscription/admin/settings | admin {key:FREE_PROPERTY_LIMIT,value:number} |
 
-Nonempty unique name, nonnegative precision-valid price/integer allowance, positive integer duration for paid purchase, boolean active, reject unsupported keys. Price currency authority and zero-price non-FREE path Q05/Q08. Stable IDs. Name/allowance changes affect subscribed-user view; price/duration changes affect future purchases. Deactivation blocks new orders but existing entitlement persists. No invented purchasable fallback IDs. Expiry uses server time; over-limit original listings remain.
+Nonempty unique name, nonnegative price/integer allowance, positive integer `durationDays` mapped to the stored interval for paid purchase, boolean active, reject unsupported keys. D45 treats price as major currency units and rejects an unrepresentable provider minor-unit amount rather than rounding; zero-price checkout remains forbidden. Stable IDs. Name/allowance changes affect subscribed-user view; price/duration changes affect future purchases. Deactivation blocks new orders but existing entitlement persists; admin deletion retains referenced history and applies configured FREE effective access after unsettled-order guards. No invented purchasable fallback IDs. Expiry uses server time; over-limit originals remain.
 
-Approved: reference plans by stable IDs, require an explicitly configured plan currency, charge in that currency without FX, reject zero-price checkout, and leave actual FREE/paid values and currency choices unseeded until provided. Other plan edge behavior above remains subject to Q05/Q08.
+Approved: reference plans by stable IDs, require an explicitly configured plan currency, charge in that currency without FX, reject zero-price checkout, and leave actual FREE/paid values and currency choices unseeded until provided. D45/D46 select the implementation edge defaults; Q05 still requires actual business configuration.
 
 ## Payments
 ### POST /subscription/create-order
@@ -142,7 +143,10 @@ Validate signature against stored provider order; verify capture/completion stat
 
 Transaction: lock order/entitlement; return original application if present; record verified transaction; assign plan/calculated expiry; insert unique application; mark applied; commit. Unique provider payment and order application prevent double extension.
 
-Approved: each order immutably snapshots the full plan row at checkout and exact charged numeric amount/currency. Verified provider events are payment authority; callbacks deduplicate by `(provider, provider_event_id)` and retain `provider_payment_id` to correlate distinct events. Never grant without verified success. Pending/failed replacement leaves the existing entitlement intact; a successful replacement starts at verification, ends the prior entitlement then, and carries no unused time. Provider transport and recovery details remain Q08.
+Approved: each order immutably snapshots the full plan row at checkout and exact charged numeric amount/currency. Verified provider events are payment authority; callbacks deduplicate by `(provider, provider_event_id)` and retain `provider_payment_id` to correlate distinct events. Never grant without verified success. Pending/failed replacement leaves the existing entitlement intact; a successful replacement starts at verification, ends the prior entitlement then, and carries no unused time. D46 selects the audited Razorpay verification/recovery path; actual provider evidence is still required.
+
+### GET /subscription/orders/unresolved — D46 recovery support
+Authenticated owner only; return identifiers/status for their own unresolved stored orders, without provider secrets. Retry `POST /subscription/verify` using that order ID; the server checks Razorpay records before any entitlement or repeat charge. An unknowable provider-create outcome remains pending for operator reconciliation, not a fabricated failure or new order. This is a technical recovery route, not a new purchase product.
 
 ### POST /subscription/upgrade
 410 DIRECT_UPGRADE_DISABLED, message to complete verification. Never mutates paid entitlement.
@@ -160,7 +164,7 @@ Approved: each order immutably snapshots the full plan row at checkout and exact
 | different plan during active paid term | replace immediately; expiry = application time + purchased duration |
 | unused old days | no carryover/stacking/proration; disclose before checkout |
 | captured payment but DB failure | retry same application, never ask for repeat payment |
-| closed browser | keep unresolved order and reconcile on return; discovery contract missing Q08 |
+| closed browser | D46 selects owner-only unresolved-order discovery and reconcile on return |
 | ambiguous create timeout | unknown outcome; reconcile before a new provider order |
 | price/duration edit during checkout | honor order snapshot |
 | allowance edit during checkout | latest allowance, refresh display |
@@ -172,12 +176,12 @@ Approved: each order immutably snapshots the full plan row at checkout and exact
 | amount/currency mismatch | record mismatch, no entitlement |
 | refund/dispute | provider-side operational handling; no new refund/dispute product |
 
-No webhook/worker added under current scope. An abandoned captured payment can remain unapplied until user return/operator reconciliation. This limitation must remain visible in release documentation.
+No webhook/worker is added under D46. An abandoned captured payment can remain unapplied until user return/operator reconciliation; this limitation must remain visible in release documentation.
 
-The working proposals in this section do not override approved D34/D36. In particular, zero-price checkout is rejected, and pending/failed replacement cannot remove current entitlement. Callback idempotency is approved; whether a webhook endpoint is part of the eventual transport remains a separate Q08 contract decision.
+The remaining working proposals in this section do not override D34/D36/D41 or selected D45/D46. Zero-price checkout is rejected; pending/failed replacement cannot remove current entitlement. Callback idempotency is approved, but D46 adds no webhook/worker under current scope.
 
 ## Upload
-POST `/api/upload`, authenticated multipart {file,purpose:profile-photo|property-media}. Proposed response {data:{mediaId,url,kind,sizeBytes}}. Profile purpose allowed for own account; authoring permission for property purpose. Validate byte signature/format and size; server-selected path; owned media record; safe compensation for unreferenced new files. Never delete shared referenced media during rollback. 15-item cap is also enforced at attachment, not just upload. Nest forwarding route and hosting large-file transport remain Q09.
+POST `/api/upload`, authenticated multipart {file,purpose:profile-photo|property-media}. Proposed response {data:{mediaId,url,kind,sizeBytes}}. Profile purpose allowed for own account; authoring permission for property purpose. Validate byte signature/format and size; server-selected path; owned media record. Do not delete unreferenced or shared referenced files during rollback before Q02 retention approval. 15-item cap is also enforced at attachment, not just upload. Nest forwarding route and hosting large-file transport require Q09 testing.
 
 Approved: persist media owner and upload status. Do not delete unreferenced files until retention is defined; the earlier compensation/cleanup proposal is not approval to delete them immediately (D35/Q02).
 
@@ -188,9 +192,9 @@ Approved: persist media owner and upload status. Do not delete unreferenced file
 | POST /appointments | propertyId,visitType,date,time?,name,phone,email?,notes? | public/idempotent; 201 saved site-visit/video-tour Receipt |
 | POST /newsletter/subscriptions | email | public/idempotent; 201 new, 200 normalized duplicate, same nonrevealing success |
 
-Recheck property public availability. Viewing name/phone/email/date required and valid email. Appointment name/phone/date required, reject past date; local date/time not confirmed slot. Newsletter stores once and does not send mail. Rate limits/field lengths/timezone Q11. Exact visitType wire strings are proposed schema values, not legacy-proven constants.
+Recheck property public availability. Viewing name/phone/email/date required and valid email. Appointment name/phone/date required, reject past date against the server UTC calendar date; local date/time is not a confirmed slot or converted instant. Newsletter stores once and does not send mail. Rate-limit values are configurable; no unproven field lengths or visitType strings are claimed as legacy constants.
 
-Approved (D42 supersedes the earlier timezone clause): trim/lowercase email and remove phone formatting separators while preserving country-code digits and any leading `+`, without inferring a country code. Store required appointment date as DATE and optional time as nullable TIME, without requiring an IANA timezone or converting to an instant. Require a unique idempotency key for duplicate prevention. Timezone interpretation, key scope/lifetime and rate limits remain Q11.
+Approved (D42 supersedes the earlier timezone clause): trim/lowercase email and remove phone formatting separators while preserving country-code digits and any leading `+`, without inferring a country code. Store required appointment date as DATE and optional time as nullable TIME, without requiring an IANA timezone or converting to an instant. Require a unique idempotency key for duplicate prevention. D49 selects replay/conflict, UTC-date check and configurable rate limits; timezone interpretation is unnecessary for a preference-only request.
 
 ## Chat
 POST `/rag/recommend`, JSON {message,sessionToken?}, Accept text/event-stream. Login optional. Invalid explicitly supplied authentication -> 401; missing authentication -> visitor. Signed context token bound to server-derived owner; do not trust client owner/history/filters. Reject tampering; expired context starts clean.
@@ -205,11 +209,11 @@ POST `/rag/recommend`, JSON {message,sessionToken?}, Accept text/event-stream. L
 | error | code,message,retryable |
 | done | outcome:success|error |
 
-Before stream start return normal HTTP error; afterward error event and consistent completion. Cancel downstream work/release turn locks on timeout/disconnect where supported.
+Before stream start return normal HTTP error; afterward error event and consistent completion. D51 uses a token-matched 100-second recoverable lease; cancel downstream work/release turn locks on timeout/disconnect where supported.
 
-Limits: message 500 chars; client timeout 100s; server 90s; signed token 24h; context 30m; 12 recent server messages; four result-history turns; eight IDs/turn; two focus IDs; <=8 returned properties; expired-session cleanup every 50 chat turns. Preserve all configured visitor/user/IP request/burst/model/concurrency limits (unknown numbers Q10).
+Limits: message 500 chars; client timeout 100s; server 90s; signed token 24h; sliding context 30m; 12 recent server messages; four result-history turns; eight IDs/turn; two focus IDs; <=8 returned properties. The audit's every-50-turn expired-row cleanup is deferred under D32/D52 until retention is approved; expired context is inaccessible meanwhile. Request/burst/model/concurrency limits are configurable; exact legacy numbers are not claimed.
 
 GET `/rag/ready`: public readiness/nonsecret provider/model configuration only. Never secrets, private URLs, internal prompts or session data. GET `/health`: proposed 200 {data:{status:ok}} without environment dump; precise liveness/readiness distinction Q14.
 
 ## Contract completeness gate
-Before generating executable schemas/OpenAPI: settle Q01/Q03/Q04/Q06/Q07/Q08/Q09/Q10/Q11/Q15 as relevant; map IDs to final Drizzle tables; add owned recovery discovery and any required server logout route explicitly. The source endpoint inventory is exhaustively cross-referenced in PARITY_MATRIX.md; proposed additions are separately labeled.
+Before generating executable schemas/OpenAPI: apply D44–D52, reconcile Q03/Q15 evidence where available, verify Q09 host transport and map IDs to final Drizzle tables. The technical logout and owned-recovery routes are now explicit. The source endpoint inventory is cross-referenced in PARITY_MATRIX.md; these supporting routes are labeled as technical additions, not legacy endpoints.
