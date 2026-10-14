@@ -1,0 +1,15 @@
+import type { NextConfig } from 'next';
+import { WebEnvironmentSchema, formatEnvironmentError } from '@luxora/contracts';
+
+const result = WebEnvironmentSchema.safeParse(process.env);
+if (!result.success) {
+  throw new Error(`Invalid web configuration: ${formatEnvironmentError(result.error.issues)}`);
+}
+
+const config: NextConfig = {
+  transpilePackages: ['@luxora/contracts'],
+  poweredByHeader: false,
+  env: { NEXT_PUBLIC_API_URL: result.data.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1' },
+};
+
+export default config;

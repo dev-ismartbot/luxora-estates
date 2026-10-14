@@ -1,0 +1,202 @@
+# Rebuild API contracts — Step 1 working baseline
+
+Based on S1 and the supplied E–F proposal (S2). This is a consolidated contract, **not generated OpenAPI, implemented endpoints or recovered legacy DTOs**. Exact schema/transport conflicts in OPEN_QUESTIONS.md must be settled before implementation. Backend prefix is `/api/v1`; `/api/upload` remains the Next.js exception.
+
+## Shared conventions
+- JSON except multipart upload/provider callbacks/SSE. UUID application IDs; string provider IDs.
+- ISO 8601 UTC timestamps; date-only appointments remain `YYYY-MM-DD` with a requested local time if supplied.
+- Listing money uses decimal strings; payment order amounts use integer minor units. Never use a invented zero amount for contact pricing.
+- Proposed success `{data: ...}` and optional pagination `meta`; failure `{error:{code,message,fields?},requestId}`. 204 has no body. OAuth redirects and streaming are exceptions.
+- Validate supported fields and enums; reject unknown mutation fields. Serialize explicit allowlists; never expose secrets/hashes/refresh credentials/private chat state.
+- Statuses: 200 read/update/replay; 201 create; 202 verification pending; 204 delete; 400 invalid; 401 missing/expired auth; 403 forbidden; 404 missing/unavailable/other-owner resource; 409 duplicate/invalid transition/quota/idempotency conflict; 410 retired upgrade; 413 too large; 415 unsupported media; 429 throttled; 502/503 dependency failure.
+- One shared refresh attempt for simultaneous 401s, one request retry, clear auth and redirect `/login` if it fails. Cookie/bearer transport and revocation remain Q01.
+- Idempotency-Key applies to create-order and new persisted public forms; scope, payload fingerprint, TTL and concurrent replay behavior need executable definition.
+- Transactions/locks enforce allowance, request resolution and once-only payments. Public visibility is always approved, undeleted, nonrevision, not deletion-pending.
+
+## Shared DTOs (proposed names)
+| DTO | Contents |
+|---|---|
+| PublicBuilder | id, name, photoUrl, bio, allowlisted public contact fields, company, specializations, createdAt |
+| OwnProfile | public profile plus email, role, effective plan, propertyLimit, postedCount, remainingAllowance, planExpiresAt |
+| Plan | id, name, price, currency, propertyLimit, durationDays, active |
+| Media | id, url, kind, roomType, thumbnailUrl, displayOrder |
+| PropertyCard | id, title, propertyType, listingType, location summary, bedroom/bathroom counts, structured price, legacy text-price fallback, cover media, public builder summary, createdAt |
+| PropertyDetail | card plus description, full public location, features, ordered media and public builder |
+| OwnedProperty | detail plus moderation status, request summary, deletion reason and submission/update dates |
+| Favorite | id, propertyId, createdAt, visible card or unavailable marker |
+| Receipt | id, status, createdAt; means request saved, not appointment confirmed |
+
+## Auth
+| Method/path | Request / access | Result and rules |
+|---|---|---|
+| POST /auth/register | public; name,email,password,role | 201 session + OwnProfile; role individual/builder only; name >=2 chars, valid normalized email, password >=8 incl uppercase and number; duplicate name/email 409; reject role escalation/plan/allowance fields |
+| POST /auth/login | public; email,password | 200 session/profile, update lastLogin; generic invalid-credentials message |
+| POST /auth/refresh-token | refresh credential only | 200 renewed session or 401; transport/rotation Q01 |
+| GET /auth/google | public, optional signup role | provider redirect; validate role intent through OAuth state |
+| GET /auth/google/callback | validated provider callback | frontend /auth/callback flow; match email using verified identity, preserve existing role; bad data toast/login redirect |
+| GET /auth/linkedin | public, optional signup role | API-only equivalent provider start |
+| GET /auth/linkedin/callback | validated callback | API-only equivalent callback |
+
+No public admin registration. Token payloads cannot enter logs. C–D proposed safer server exchange instead of URL tokens; E–F retained callback flow but not exact transport. **Do not implement frontend-only cookie clearing as server revocation.** A server logout route may be required; exact addition is Q01, not a silently invented source endpoint.
+
+## Users and agencies
+| Method/path | Access/request | Response / behavior |
+|---|---|---|
+| GET /users/builders | public | PublicBuilder[], newest first |
+| GET /users/builders/:id | public | builder + visible original listings |
+| GET /users/profile | authenticated | effective OwnProfile including expiry |
+| PATCH /users/profile | authenticated; name,phone,bio,photoMediaId,company,specializations | updated profile; bio <=500; preserve unique name; builder fields as applicable; reject role/plan/count/allowance |
+| DELETE /users/profile | authenticated, API-only | 204 via shared account-deletion service; revoke access/public exposure; retention Q02; pending-payment protection Q08 |
+| GET /users | admin | administrative summaries |
+| GET /users/:id | admin | allowlisted admin user detail |
+| DELETE /users/:id | admin | same deletion/retention/payment coordination rules |
+
+No PATCH /users/:id role-update contract. Remove dead client call. Profile photo is strictly under 5 MB.
+
+## Discovery
+| Method/path | Input | Output |
+|---|---|---|
+| GET /properties | none | visible PropertyCard[] |
+| GET /properties/search | country,city,propertyType,maxPriceInr,minBedrooms,latitude,longitude,radiusKm,page,limit | cards; pagination metadata only when both page and limit supplied |
+| GET /properties/max-price | relevant country/city/type | {maxPriceInr: decimal string or null} |
+| GET /properties/cities | optional country | distinct available cities |
+| GET /properties/countries | none | distinct available countries |
+| GET /properties/stats | none | existing public counts; exact field names Q15 |
+| GET /properties/:id | property UUID | PropertyDetail or 404 including deletion-pending direct ID |
+
+Validate finite valid coordinates as a pair, supported filters and budget. Deterministic ordering required; exact legacy matching/sorting Q04. No matches is empty data. Backend budget comparison remains INR; frontend selected currency does not alter stored values. Existing UI does local newest/converted-price sort. No catalog pagination control is added.
+
+## Listing authoring
+Proposed PropertyInput: title, description, propertyType, listingType (sale/rent), bedrooms, bathrooms, address {street,city,country,zip,latitude,longitude}, features[], price, mediaIds[]. Exact enum, optional fields, numeric/length ceilings remain Q03.
+
+Price union:
+- fixed/starting: kind, currency, amount
+- range: kind, currency, minimum, maximum
+- contact: kind, currency only
+
+Currencies INR/USD/EUR/GBP/AED. Positive amounts, <=2 decimals, maximum >= minimum. Required details/address, finite bedroom/bathroom values under domain rules; <=15 media with >=1 image. References belong to caller or existing property; no client ownership/status/revision linkage. Sale form sends sale; supported backend listing type persists.
+
+| Method/path | Access/input | Result / behavior |
+|---|---|---|
+| POST /properties | builder; PropertyInput | 201 pending OwnedProperty; transaction locks allowance, resolves expiry, counts undeleted originals, checks owned media, creates and attaches once |
+| GET /properties/my-properties | authenticated | own originals including pending/rejected/deletion states and request summaries |
+| PATCH /properties/request-edit/:id | owner; editable proposal | 201 {requestId,propertyId,status:pending}; one unresolved proposal, original reference; reject deletion-pending; original stays unchanged |
+| POST /properties/request-delete/:id | owner; optional reason | 201 receipt + updated state; persist reason/prior status, hide publicly, still counts until deleted |
+
+E–F proposed rejecting deletion with a pending edit (409 PENDING_EDIT_EXISTS), Q07. Duplicate pending edit/delete is conflict. New media <=30 MB under unified proposal; total count still 15. Use my-properties or a documented owner-authorized contract to populate private edit form; never fall back to public detail to access private originals.
+
+## Moderation (all admin)
+| Method/path | Behavior |
+|---|---|
+| GET /properties/admin/pending | pending original submissions |
+| GET /properties/admin/pending-requests | {editRequests,deletionRequests} |
+| PATCH /properties/admin/approve/:id | pending original -> available |
+| PATCH /properties/admin/reject/:id | pending original -> rejected |
+| PATCH /properties/admin/approve-edit/:id | edit-request identifier; apply valid proposal atomically to original |
+| DELETE /properties/admin/reject-edit/:id | discard proposal, leave original unchanged, 204 |
+| DELETE /properties/admin/approve-delete/:id | original ID; delete original/resolve request, 204 |
+| PATCH /properties/admin/reject-delete/:id | original ID; restore saved prior state |
+| PATCH /properties/admin/direct-update/:id | partial editable fields; API-only; reject conflicting pending request under proposal |
+| DELETE /properties/admin/direct-delete/:id | delete original/resolve associated requests, 204 |
+| GET /properties/admin/stats | existing counts, normalized fixed-price portfolio value, six newest registrations |
+
+Lock original/request and resolve only once. Invalid/stale/conflicting transitions 409. Deletion releases allowance. Revision cleanup cannot remove original/shared referenced media. Do not assign invented value to range/contact price. Active admin tab can use existing available-listing endpoint. Exact pending/rejected edit-approval status restoration is Q07.
+
+## Favorites
+| Method/path | Result |
+|---|---|
+| GET /favorites | own collection with hidden listings reduced to unavailable markers |
+| POST /favorites/:propertyId | available property; 201 new or 200 existing |
+| DELETE /favorites/:propertyId | 204 removed or 404 FAVORITE_NOT_FOUND |
+
+Unique(userId,propertyId). UI optimistic update, rollback on failure, refresh collection; visitor login prompt.
+
+## Plans/settings
+| Method/path | Access/input / behavior |
+|---|---|
+| GET /subscription/plans | public active Plan[] |
+| GET /subscription/admin/plans | admin all plans |
+| POST /subscription/admin/plans | admin name,price,propertyLimit,durationDays,active; 201 |
+| PATCH /subscription/admin/plans/:id | admin partial fields; updated plan |
+| DELETE /subscription/admin/plans/:id | admin; 204 unless unsettled orders; configured FREE fallback |
+| GET /subscription/admin/settings | admin existing settings |
+| POST /subscription/admin/settings | admin {key:FREE_PROPERTY_LIMIT,value:number} |
+
+Nonempty unique name, nonnegative precision-valid price/integer allowance, positive integer duration for paid purchase, boolean active, reject unsupported keys. Price currency authority and zero-price non-FREE path Q05/Q08. Stable IDs. Name/allowance changes affect subscribed-user view; price/duration changes affect future purchases. Deactivation blocks new orders but existing entitlement persists. No invented purchasable fallback IDs. Expiry uses server time; over-limit original listings remain.
+
+## Payments
+### POST /subscription/create-order
+Authenticated, Idempotency-Key, body {planId}. Never trust amount/name supplied by client. Lock checkout coordination, validate active purchasable plan and not current unexpired plan, snapshot terms, create/recover provider order and store reference.
+
+201 created (or 200 replay) data: orderId, providerOrderId, keyId (public), amountMinor, currency, plan {id,name,propertyLimit,durationDays}, status. An illustrative response price is never a production plan.
+
+### POST /subscription/verify
+Authenticated owner. Checkout body {orderId,razorpayOrderId,razorpayPaymentId,razorpaySignature}; recovery body {orderId}. The latter performs server-provider verification, not bypass.
+
+Validate signature against stored provider order; verify capture/completion state, amount, currency and association. Authorized-only remains pending. Applied 200: {orderId,status:applied,alreadyApplied,subscription:{planId,propertyLimit,expiresAt}}. Pending 202: {orderId,status:pending,retryable:true}.
+
+Transaction: lock order/entitlement; return original application if present; record verified transaction; assign plan/calculated expiry; insert unique application; mark applied; commit. Unique provider payment and order application prevent double extension.
+
+### POST /subscription/upgrade
+410 DIRECT_UPGRADE_DISABLED, message to complete verification. Never mutates paid entitlement.
+
+### E–F payment edge policies — working proposals, Q08
+| Case | Proposed resolution |
+|---|---|
+| verification retry | same original result; no additional expiry |
+| same key / same create payload | recover same order |
+| same key / different plan | 409 IDEMPOTENCY_CONFLICT |
+| double click | reuse unresolved checkout |
+| different plan while unresolved | 409 CHECKOUT_IN_PROGRESS |
+| same currently active plan | reject; disabled button |
+| repurchase after expiry | begin on application time |
+| different plan during active paid term | replace immediately; expiry = application time + purchased duration |
+| unused old days | no carryover/stacking/proration; disclose before checkout |
+| captured payment but DB failure | retry same application, never ask for repeat payment |
+| closed browser | keep unresolved order and reconcile on return; discovery contract missing Q08 |
+| ambiguous create timeout | unknown outcome; reconcile before a new provider order |
+| price/duration edit during checkout | honor order snapshot |
+| allowance edit during checkout | latest allowance, refresh display |
+| plan deactivation | no new orders; honor legitimate existing order |
+| plan deletion or account deletion with unresolved order | 409 until reconciliation; terminal-state/unblocking policy required |
+| plan deletion after purchase | FREE per accepted deletion behavior; preserve payment evidence |
+| expiry/reduced allowance | FREE or reduced allowance; preserve listings; block extra submissions |
+| foreign order/payment | reject, mutate neither account |
+| amount/currency mismatch | record mismatch, no entitlement |
+| refund/dispute | provider-side operational handling; no new refund/dispute product |
+
+No webhook/worker added under current scope. An abandoned captured payment can remain unapplied until user return/operator reconciliation. This limitation must remain visible in release documentation.
+
+## Upload
+POST `/api/upload`, authenticated multipart {file,purpose:profile-photo|property-media}. Proposed response {data:{mediaId,url,kind,sizeBytes}}. Profile purpose allowed for own account; authoring permission for property purpose. Validate byte signature/format and size; server-selected path; owned media record; safe compensation for unreferenced new files. Never delete shared referenced media during rollback. 15-item cap is also enforced at attachment, not just upload. Nest forwarding route and hosting large-file transport remain Q09.
+
+## Approved form completion — proposed new routes
+| Method/path | Input | Response |
+|---|---|---|
+| POST /enquiries | propertyId,name,phone,email,preferredDate,message? | public/idempotent; 201 saved private-viewing Receipt |
+| POST /appointments | propertyId,visitType,date,time?,name,phone,email?,notes? | public/idempotent; 201 saved site-visit/video-tour Receipt |
+| POST /newsletter/subscriptions | email | public/idempotent; 201 new, 200 normalized duplicate, same nonrevealing success |
+
+Recheck property public availability. Viewing name/phone/email/date required and valid email. Appointment name/phone/date required, reject past date; local date/time not confirmed slot. Newsletter stores once and does not send mail. Rate limits/field lengths/timezone Q11. Exact visitType wire strings are proposed schema values, not legacy-proven constants.
+
+## Chat
+POST `/rag/recommend`, JSON {message,sessionToken?}, Accept text/event-stream. Login optional. Invalid explicitly supplied authentication -> 401; missing authentication -> visitor. Signed context token bound to server-derived owner; do not trust client owner/history/filters. Reject tampering; expired context starts clean.
+
+| SSE event | Proposed payload |
+|---|---|
+| session | sessionToken,contextExpiresAt |
+| status | code,message |
+| properties | items:PropertyCard[] |
+| delta | text |
+| suggestions | items:string[] |
+| error | code,message,retryable |
+| done | outcome:success|error |
+
+Before stream start return normal HTTP error; afterward error event and consistent completion. Cancel downstream work/release turn locks on timeout/disconnect where supported.
+
+Limits: message 500 chars; client timeout 100s; server 90s; signed token 24h; context 30m; 12 recent server messages; four result-history turns; eight IDs/turn; two focus IDs; <=8 returned properties; expired-session cleanup every 50 chat turns. Preserve all configured visitor/user/IP request/burst/model/concurrency limits (unknown numbers Q10).
+
+GET `/rag/ready`: public readiness/nonsecret provider/model configuration only. Never secrets, private URLs, internal prompts or session data. GET `/health`: proposed 200 {data:{status:ok}} without environment dump; precise liveness/readiness distinction Q14.
+
+## Contract completeness gate
+Before generating executable schemas/OpenAPI: settle Q01/Q03/Q04/Q06/Q07/Q08/Q09/Q10/Q11/Q15 as relevant; map IDs to final Drizzle tables; add owned recovery discovery and any required server logout route explicitly. The source endpoint inventory is exhaustively cross-referenced in PARITY_MATRIX.md; proposed additions are separately labeled.

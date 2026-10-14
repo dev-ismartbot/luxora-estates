@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: luxora-api
+    runtime: node
+    branch: main
+    rootDir: .
+    buildCommand: corepack enable && corepack prepare pnpm@11.25.0 --activate && pnpm install --frozen-lockfile && pnpm --filter @luxora/contracts build && pnpm --filter @luxora/api build
+    startCommand: pnpm --filter @luxora/api start
+    healthCheckPath: /api/v1/health
+    autoDeployTrigger: off
+    envVars:
+      - key: APP_ENV
+        value: prod
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: FRONTEND_URL
+        sync: false

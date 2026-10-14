@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  ApiEnvironmentSchema,
+  WebEnvironmentSchema,
+  HealthResponseSchema,
+  formatEnvironmentError,
+} from '@luxora/contracts';
+
+test('health is a nonsecret, strict shared envelope', () => {
+  assert.deepEqual(HealthResponseSchema.parse({ data: { status: 'ok' } }), {
+    data: { status: 'ok' },
+  });
+  assert.equal(
+    HealthResponseSchema.safeParse({ data: { status: 'ok', DATABASE_URL: 'secret' } }).success,
+    false,
+  );
+});
+test('local skeleton starts without provider credentials', () => {
+  const env = ApiEnvironmentSchema.parse({});
+  assert.equal(env.APP_ENV, 'local');
+  assert.equal(env.PORT, 4000);
+  assert.equal(env.DATABASE_URL, undefined);
+});
+test('hosted environments reject implicit localhost and development builds', () => {
+  assert.equal(ApiEnvironmentSchema.safeParse({ APP_ENV: 'prod' }).success, false);
+  assert.equal(
+    WebEnvironmentSchema.safeParse({ APP_ENV: 'dev', NODE_ENV: 'production' }).success,
+    false,
+  );
+  assert.equal(
+    ApiEnvironmentSchema.safeParse({
+      APP_ENV: 'dev',
+      NODE_ENV: 'production',
+      FRONTEND_URL: 'https://web.example.com',
+    }).success,
+    true,
+  );
+  assert.equal(
+    WebEnvironmentSchema.safeParse({
+      APP_ENV: 'prod',
+      NODE_ENV: 'production',
+      NEXT_PUBLIC_API_URL: 'https://api.example.com/api/v1',
+    }).success,
+    true,
+  );
+});
+test('invalid ports, non-origins and malformed DB URL fail without reflecting secret values', () => {
+  assert.equal(ApiEnvironmentSchema.safeParse({ PORT: 'bad' }).success, false);
+  assert.equal(ApiEnvironmentSchema.safeParse({ PORT: 70000 }).success, false);
+  assert.equal(
+    ApiEnvironmentSchema.safeParse({ FRONTEND_URL: 'http://localhost:3000/path' }).success,
+    false,
+  );
+  assert.equal(ApiEnvironmentSchema.safeParse({ FRONTEND_URL: 'not-a-url' }).success, false);
+  assert.equal(WebEnvironmentSchema.safeParse({ NEXT_PUBLIC_API_URL: 'not-a-url' }).success, false);
+  const result = ApiEnvironmentSchema.safeParse({ DATABASE_URL: 'secret-value' });
+  assert.equal(result.success, false);
+  if (!result.success)
+    assert.ok(!formatEnvironmentError(result.error.issues).includes('secret-value'));
+});

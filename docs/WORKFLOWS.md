@@ -1,0 +1,85 @@
+# E–F workflow handoff
+
+These sequences consolidate the supplied proposal. Apply decision-status precedence; do not treat unresolved edge policies as executed behavior.
+
+## F1 Registration, login and session recovery
+1. Visitor chooses individual/builder; registration validates and assigns configured FREE allowance.
+2. Authenticate with the single transport resolved under Q01. Individual -> home; builder -> /sell; admin login -> existing admin destination.
+3. Google redirect -> /auth/callback authenticating state -> role redirect. Malformed/missing callback -> toast and /login. LinkedIn remains API-only.
+4. Simultaneous 401s share one refresh; retry each eligible request once; failure clears visible auth and redirects login.
+5. Logout clears user-visible auth and owner-specific chat; server revocation/cookie clearance must match Q01. Preserve spinners and dismissible errors.
+
+## F2 Home discovery
+1. Reuse browser location only within seven days, otherwise request location; denial must not block browsing.
+2. Reverse geocode when possible, search within 250km; city then general fallback.
+3. Load stats, listings and builders independently; independent loading/failure/empty states.
+4. Search controls navigate to /just-for-you with supported URL filters. Preserve existing testimonials, newsletter and browse/list CTAs.
+
+## F3 Catalog/currency
+1. Restore URL filters including corrected bedroom restoration. Load country/city choices and price ceiling.
+2. Validate controls and search; show skeletons then cards or no-match state.
+3. Local newest/converted-price sort; update URL on filter changes. No pagination controls.
+4. Persist INR/USD/EUR/GBP/AED display choice; refresh hourly while mounted, retain configured fallback.
+5. Prices preserve fixed/starting/range/contact wording and legacy text fallback. Backend budget remains INR.
+
+## F4 Property and agency detail
+1. Load detail -> loading or 404/unavailable; display ordered image/video gallery, thumbnails, facts, description, amenities and builder.
+2. Same-type similar-property results use public visibility. Save, agency navigation, WhatsApp, viewing, Share and Print work.
+3. Viewing modal validates, submits and rechecks availability; receipt means saved request, not confirmed appointment.
+4. Agency directory loads newest first, name-filter locally; profile shows approved visible originals. Distinguish fetch error/no agencies/no match/missing agency/no listings.
+
+## F5 Account and favorites
+1. Load profile, favorites and role-appropriate owned listings independently; errors stay local.
+2. Validate/upload optional profile photo, save allowed fields, update local account only after success; success/error toasts.
+3. Favorite toggles optimistic then rollback on failure/refresh; hidden properties show removable unavailable markers.
+4. Account deletion remains API-only, subject to resolved retention and unsettled payment rules.
+
+## F6 New listing
+1. Require builder, load effective allowance, collect required fields, normalize lakh/crore and structured money.
+2. Validate media and address; geocode; actionable error stops submission if failed.
+3. Upload with progress; server transaction validates media/allowance, creates pending original once.
+4. Success toast -> /profile pending listing. If creation fails after uploads, preserve retryable form and safely clean unreferenced abandoned media.
+5. Concurrent submissions cannot exceed allowance. Rental authoring UI is not added.
+
+## F7 Edit/deletion/moderation
+1. Owner-authorized edit loads original/request state; block deletion-pending and duplicate proposal.
+2. Upload changes and submit linked proposal; public original unchanged until admin approval. Approval atomically applies, rejection discards proposal.
+3. Deletion dialog collects optional reason; persist prior state and hide everywhere. Pending deletion still counts.
+4. Approval deletes original and releases slot; rejection restores prior state. Pending-edit vs delete conflict follows Q07.
+5. Admin new-listing preview/approve/reject checks still pending; stale action 409, refresh UI. Request resolution locks original and request; shared media retained.
+
+## F8 Purchase/recovery
+1. Load plans/current effective entitlement; FREE/current disabled; login required to buy; all registered roles may purchase.
+2. Display selected terms plus replacement/no-carryover disclosure if Q08 adopted; submit only planId and idempotency key.
+3. Open Razorpay with server order, send completion data, verify server-side status/amount/currency/order/capture.
+4. Pending -> “Payment is being verified”; captured valid payment -> once-only entitlement, refresh profile, redirect /sell.
+5. Individual purchaser retains role and can encounter builder-only /sell guard. No automatic role conversion.
+6. After interruption discover owned unresolved order (Q08 gap), reconcile and reuse original application; never prompt another charge while outcome uncertain.
+7. No automatic background recovery; operator/user return needed for abandoned purchase. Refund/dispute ops not a new product UI.
+
+## F9 Plan admin/expiry
+1. Load settings/plans, validate create/edit. Name/allowance edits update subscriber behavior; future purchases use updated price/duration.
+2. Deactivate blocks new checkout, deletion checks unsettled orders then FREE fallback.
+3. FREE limit applies to existing effective-free users. Resolve expiry at sensitive reads/writes with server time; no cron dependency.
+4. Existing over-limit listings stay; block further creation until usage below allowance.
+
+## F10 Saved public submissions
+1. Viewing: open form, required contact/date, validate, save, receipt, retain input on retry.
+2. Appointment: existing chat card form, site visit/video tour, contacts/date/time/notes, required name/phone/date and no past appointment date; save receipt.
+3. Newsletter: home/footer email -> normalize/validate -> duplicate-safe persistence -> nonrevealing success. No email-sent claim or campaign added.
+
+## F11 Advisor
+1. Mount floating or /chat, never duplicate floating instance on /chat; owner-scoped visible history from session storage or welcome/quick prompts.
+2. Validate <=500 characters and send with session token/login transport. Server resolves owner/expiry/rate/turn lock.
+3. Handle reset/attacks/greeting/unrelated/unclear fixed rules; general real-estate question uses bounded LLM history.
+4. Parse/merge intent, city/location, ranges, amenities, exclusions, required/preferred. Clarify unknown/ambiguous locations, contradictions or unverifiable required facts.
+5. Structured SQL -> <=8 eligible results -> required amenities/rerank -> references/comparisons/details/similar -> availability recheck.
+6. Cards stream first, grounded answer then suggestions; no-result explains mismatch and may offer executable alternate-city searches.
+7. Bound stored filters/messages/references/focus, release locks, every-50-turn expired context cleanup. Cancel on disconnect/deadline where supported.
+8. UI shows truthful search progress, partial replies, retry/errors, 100-second client timeout. No attachment upload, vector search, external tools, autonomous lead write or agent handoff.
+
+## F12 Admin users/legal/shared UI
+1. Dashboard shows specified counts/value/six new registrations, no invented analytics.
+2. Users filters name/email, confirmation before deletion, pending-payment and retention coordination, refresh/toasts.
+3. Terms/privacy retain same static content; standalone /notfound retained; automatic framework 404 is a separate implementation choice to document.
+4. Responsive menu/filter drawers, modal focus, toasts, skeletons, body zoom and currency preference apply consistently.
