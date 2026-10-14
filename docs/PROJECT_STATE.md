@@ -12,6 +12,8 @@ Schema decision update (2026-10-14): D32–D37 record approved refresh-session h
 
 Account schema update (2026-10-14): `0001_melted_luckman.sql` adds nullable `users.deleted_at` and `refresh_sessions` with a unique token-hash primary key, restrictive user FK, user lookup index, and created/expiry/revocation timestamps. It was applied only to `luxora_estates_local`; the earlier `0000` migration was preserved. Auth transport, rotation, retention and permanent cleanup remain open.
 
+Listing schema update (2026-10-14): `0002_complex_radioactive_man.sql` adds nullable `properties.deleted_at`. It was applied and verified only in `luxora_estates_local`; migrations `0000` and `0001` remain unchanged. Public visibility filtering, permanent deletion, retention and file cleanup are not implemented.
+
 ## Status
 Steps 1 and 2 are complete within their scopes. Step 3 local preparation is recorded; cloud provisioning remains pending. Step 4 has a locally applied and verified foundational schema, with domain coverage partial while policy gates remain open. Steps 5–20 remain pending. The product is still a skeleton; domain features are not implemented.
 
@@ -26,6 +28,8 @@ See STEP_2_VERIFICATION.md. Lint, types, formatting, four foundation tests, both
 Step 4 checks: Drizzle Kit generated and checked the initial migration; workspace lint, typecheck and production builds pass; four foundation tests pass outside the sandbox. After correcting the local credential, the guarded migration and read-only schema verification passed against `luxora_estates_local`: four tables, five foreign keys, three unique constraints and one journal entry. See `STEP_4_SCHEMA.md`.
 
 Account schema check: `0001_melted_luckman.sql` generated and passed Drizzle Kit check; local migration and schema verification passed with five tables, six foreign keys, five primary keys, three additional unique constraints and two journal entries. API lint/typecheck/build and formatting are checked for this change; no provider integration or auth behavior is claimed.
+
+Listing schema check: `0002_complex_radioactive_man.sql` generated and passed Drizzle Kit check; local migration and schema verification passed with nullable `properties.deleted_at` and three journal entries. API lint, typecheck and build, four foundation tests, formatting and `git diff --check` pass. The first test attempt hit a sandbox `tsx` system error; the rerun outside the sandbox passed.
 
 ## Evidence boundaries
 - Drizzle schema and initial migration were generated, applied and verified only on local PostgreSQL. The earlier `28P01` credential error was resolved. No hosted database was contacted.
@@ -58,5 +62,5 @@ If working locally, extract the latest Step 2 source ZIP, install Node 24/pnpm 1
 | 1 | Documentation complete | VALIDATION_REPORT.md |
 | 2 | Foundation complete | STEP_2_VERIFICATION.md |
 | 3 | Partial: single-environment local configuration complete; local Git write blocked | `docs/ENVIRONMENTS.md`, `render.yaml`, `apps/web/vercel.json`; stage/commit, provider provisioning and remote push pending |
-| 4 | Partial schema coverage: account/session migration verified locally; policy gates open | `docs/STEP_4_SCHEMA.md`; five tables and two journal entries verified |
+| 4 | Partial schema coverage: account/session and listing soft-delete migrations verified locally; policy gates open | `docs/STEP_4_SCHEMA.md`; five tables and three journal entries verified |
 | 5–20 | Pending | No implementation/deployment evidence |

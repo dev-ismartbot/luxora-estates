@@ -45,7 +45,7 @@ try {
     column_name: string;
     is_nullable: string;
   }>(
-    "select table_name, column_name, is_nullable from information_schema.columns where table_schema = 'public' and (table_name = 'refresh_sessions' or (table_name = 'users' and column_name = 'deleted_at'))",
+    "select table_name, column_name, is_nullable from information_schema.columns where table_schema = 'public' and (table_name = 'refresh_sessions' or (table_name in ('users', 'properties') and column_name = 'deleted_at'))",
   );
   const indexes = await client.query<{ indexname: string }>(
     "select indexname from pg_indexes where schemaname = 'public' and tablename = 'refresh_sessions'",
@@ -57,8 +57,10 @@ try {
   const sessionColumns = columns.rows.filter((row) => row.table_name === 'refresh_sessions');
   if (
     names.join(',') !== 'favorites,properties,property_media,refresh_sessions,users' ||
-    journal.rows[0]?.total !== 2 ||
+    journal.rows[0]?.total !== 3 ||
     columns.rows.find((row) => row.table_name === 'users' && row.column_name === 'deleted_at')
+      ?.is_nullable !== 'YES' ||
+    columns.rows.find((row) => row.table_name === 'properties' && row.column_name === 'deleted_at')
       ?.is_nullable !== 'YES' ||
     sessionColumns
       .map((row) => row.column_name)

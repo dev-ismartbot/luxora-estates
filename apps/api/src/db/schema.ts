@@ -53,6 +53,7 @@ export const properties = pgTable('properties', {
   bathrooms: integer('bathrooms').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
 });
 
 export const propertyMedia = pgTable('property_media', {
