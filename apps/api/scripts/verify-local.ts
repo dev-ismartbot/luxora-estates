@@ -42,6 +42,9 @@ try {
         'property_deletion_requests',
         'subscription_plans',
         'system_settings',
+        'payment_orders',
+        'verified_payment_events',
+        'entitlement_history',
       ],
     ],
   );
@@ -58,6 +61,9 @@ try {
         'property_deletion_requests',
         'subscription_plans',
         'system_settings',
+        'payment_orders',
+        'verified_payment_events',
+        'entitlement_history',
       ],
     ],
   );
@@ -73,7 +79,7 @@ try {
     numeric_scale: number | null;
     column_default: string | null;
   }>(
-    "select table_name, column_name, is_nullable, data_type, numeric_precision, numeric_scale, column_default from information_schema.columns where table_schema = 'public' and (table_name in ('refresh_sessions', 'property_edit_requests', 'property_deletion_requests', 'subscription_plans', 'system_settings') or (table_name in ('users', 'properties') and column_name = 'deleted_at') or (table_name = 'properties' and column_name = any($1)) or (table_name = 'property_media' and column_name in ('upload_status', 'owner_id')))",
+    "select table_name, column_name, is_nullable, data_type, numeric_precision, numeric_scale, column_default from information_schema.columns where table_schema = 'public' and (table_name in ('refresh_sessions', 'property_edit_requests', 'property_deletion_requests', 'subscription_plans', 'system_settings', 'payment_orders', 'verified_payment_events', 'entitlement_history') or (table_name in ('users', 'properties') and column_name = 'deleted_at') or (table_name = 'properties' and column_name = any($1)) or (table_name = 'property_media' and column_name in ('upload_status', 'owner_id')))",
     [
       [
         'latitude',
@@ -134,16 +140,17 @@ try {
   ];
   if (
     names.join(',') !==
-      'favorites,properties,property_deletion_requests,property_edit_requests,property_media,refresh_sessions,subscription_plans,system_settings,users' ||
-    journal.rows[0]?.total !== 7 ||
+      'entitlement_history,favorites,payment_orders,properties,property_deletion_requests,property_edit_requests,property_media,refresh_sessions,subscription_plans,system_settings,users,verified_payment_events' ||
+    journal.rows[0]?.total !== 8 ||
     planColumns
       .map((row) => row.column_name)
       .sort()
-      .join(',') !== 'active,created_at,duration,id,name,price,property_limit' ||
+      .join(',') !== 'active,created_at,currency,duration,id,name,price,property_limit' ||
     planColumns.some((row) => row.is_nullable !== 'NO' || row.column_default !== null) ||
     ![
       ['active', 'boolean'],
       ['created_at', 'timestamp with time zone'],
+      ['currency', 'text'],
       ['duration', 'interval'],
       ['id', 'uuid'],
       ['name', 'text'],
@@ -260,6 +267,96 @@ try {
     !requiredPropertyChecks.every((name) => propertyChecks.rows.some((row) => row.conname === name))
   ) {
     throw new Error('Schema or migration journal is incomplete');
+  }
+  const paymentTables = ['payment_orders', 'verified_payment_events', 'entitlement_history'];
+  const paymentColumns = columns.rows.filter((row) => paymentTables.includes(row.table_name));
+  const paymentConstraints = await client.query<{
+    conname: string;
+    contype: string;
+    confdeltype: string;
+    confupdtype: string;
+  }>(
+    "select conname, contype, confdeltype, confupdtype from pg_constraint where conrelid in ('public.payment_orders'::regclass, 'public.verified_payment_events'::regclass, 'public.entitlement_history'::regclass)",
+  );
+  const paymentIndexes = await client.query<{ tablename: string; indexname: string }>(
+    "select tablename, indexname from pg_indexes where schemaname = 'public' and tablename in ('payment_orders', 'verified_payment_events', 'entitlement_history')",
+  );
+  const orderTrigger = await client.query<{ tgname: string }>(
+    "select tgname from pg_trigger where tgrelid = 'public.payment_orders'::regclass and not tgisinternal and tgname = 'payment_orders_preserve_terms_before_update'",
+  );
+  const requiredPaymentColumns: [string, string, string, string][] = [
+    ['payment_orders', 'plan_snapshot', 'jsonb', 'NO'],
+    ['payment_orders', 'charged_amount', 'numeric', 'NO'],
+    ['payment_orders', 'charged_currency', 'text', 'NO'],
+    ['payment_orders', 'status', 'text', 'NO'],
+    ['verified_payment_events', 'provider', 'text', 'NO'],
+    ['verified_payment_events', 'provider_event_id', 'text', 'NO'],
+    ['verified_payment_events', 'provider_payment_id', 'text', 'NO'],
+    ['verified_payment_events', 'event_type', 'text', 'NO'],
+    ['verified_payment_events', 'successful', 'boolean', 'NO'],
+    ['verified_payment_events', 'received_at', 'timestamp with time zone', 'NO'],
+    ['verified_payment_events', 'verified_at', 'timestamp with time zone', 'NO'],
+    ['entitlement_history', 'source_event_id', 'uuid', 'NO'],
+    ['entitlement_history', 'source_event_successful', 'boolean', 'NO'],
+    ['entitlement_history', 'started_at', 'timestamp with time zone', 'NO'],
+    ['entitlement_history', 'ended_at', 'timestamp with time zone', 'YES'],
+    ['entitlement_history', 'status', 'text', 'NO'],
+  ];
+  const requiredPaymentConstraints = [
+    'payment_orders_positive_charge',
+    'payment_orders_id_user_plan_unique',
+    'verified_payment_events_provider_event_unique',
+    'verified_payment_events_id_order_successful_unique',
+    'entitlement_history_source_event_unique',
+    'entitlement_history_success_required',
+  ];
+  const requiredPaymentForeignKeys = [
+    'payment_orders_user_id_users_id_fk',
+    'payment_orders_plan_id_subscription_plans_id_fk',
+    'verified_payment_events_order_id_payment_orders_id_fk',
+    'entitlement_history_verified_success_fk',
+    'entitlement_history_order_owner_plan_fk',
+  ];
+  const requiredPaymentIndexes = [
+    'payment_orders_user_id_idx',
+    'payment_orders_plan_id_idx',
+    'verified_payment_events_order_id_idx',
+    'verified_payment_events_provider_payment_idx',
+    'entitlement_history_user_id_idx',
+    'entitlement_history_plan_id_idx',
+    'entitlement_history_source_order_id_idx',
+  ];
+  if (
+    !requiredPaymentColumns.every(([tableName, columnName, dataType, nullable]) =>
+      paymentColumns.some(
+        (row) =>
+          row.table_name === tableName &&
+          row.column_name === columnName &&
+          row.data_type === dataType &&
+          row.is_nullable === nullable,
+      ),
+    ) ||
+    paymentColumns.find(
+      (row) => row.table_name === 'payment_orders' && row.column_name === 'charged_amount',
+    )?.numeric_precision !== null ||
+    !requiredPaymentConstraints.every((name) =>
+      paymentConstraints.rows.some((row) => row.conname === name),
+    ) ||
+    !requiredPaymentForeignKeys.every((name) =>
+      paymentConstraints.rows.some(
+        (row) =>
+          row.conname === name &&
+          row.contype === 'f' &&
+          row.confdeltype === 'a' &&
+          row.confupdtype === 'a',
+      ),
+    ) ||
+    !requiredPaymentIndexes.every((name) =>
+      paymentIndexes.rows.some((row) => row.indexname === name),
+    ) ||
+    orderTrigger.rows.length !== 1
+  ) {
+    throw new Error('Payment schema or order immutability is incomplete');
   }
   process.stdout.write(
     `Local schema verified: ${names.join(', ')}; constraints ${JSON.stringify(constraints.rows)}; migrations ${journal.rows[0].total}.\n`,

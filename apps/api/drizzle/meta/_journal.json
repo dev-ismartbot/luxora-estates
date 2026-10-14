@@ -50,6 +50,13 @@
       "when": 1792002462209,
       "tag": "0006_aromatic_gideon",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1792003324417,
+      "tag": "0007_luxuriant_bedlam",
+      "breakpoints": true
     }
   ]
 }

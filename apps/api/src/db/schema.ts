@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import {
   check,
+  foreignKey,
   boolean,
   index,
   integer,
@@ -180,11 +181,105 @@ export const subscriptionPlans = pgTable('subscription_plans', {
   id: uuid('id').primaryKey(),
   name: text('name').notNull(),
   price: numeric('price').notNull(),
+  currency: text('currency').notNull(),
   propertyLimit: integer('property_limit').notNull(),
   duration: interval('duration').notNull(),
   active: boolean('active').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
 });
+
+export const paymentOrders = pgTable(
+  'payment_orders',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    planId: uuid('plan_id')
+      .notNull()
+      .references(() => subscriptionPlans.id),
+    planSnapshot: jsonb('plan_snapshot').$type<Record<string, unknown>>().notNull(),
+    chargedAmount: numeric('charged_amount').notNull(),
+    chargedCurrency: text('charged_currency').notNull(),
+    status: text('status').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    check('payment_orders_positive_charge', sql`${table.chargedAmount} > 0`),
+    unique('payment_orders_id_user_plan_unique').on(table.id, table.userId, table.planId),
+    index('payment_orders_user_id_idx').on(table.userId),
+    index('payment_orders_plan_id_idx').on(table.planId),
+  ],
+);
+
+export const verifiedPaymentEvents = pgTable(
+  'verified_payment_events',
+  {
+    id: uuid('id').primaryKey(),
+    orderId: uuid('order_id')
+      .notNull()
+      .references(() => paymentOrders.id),
+    provider: text('provider').notNull(),
+    providerEventId: text('provider_event_id').notNull(),
+    providerPaymentId: text('provider_payment_id').notNull(),
+    eventType: text('event_type').notNull(),
+    successful: boolean('successful').notNull(),
+    receivedAt: timestamp('received_at', { withTimezone: true }).notNull(),
+    verifiedAt: timestamp('verified_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    unique('verified_payment_events_provider_event_unique').on(
+      table.provider,
+      table.providerEventId,
+    ),
+    unique('verified_payment_events_id_order_successful_unique').on(
+      table.id,
+      table.orderId,
+      table.successful,
+    ),
+    index('verified_payment_events_order_id_idx').on(table.orderId),
+    index('verified_payment_events_provider_payment_idx').on(
+      table.provider,
+      table.providerPaymentId,
+    ),
+  ],
+);
+
+export const entitlementHistory = pgTable(
+  'entitlement_history',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id').notNull(),
+    planId: uuid('plan_id').notNull(),
+    sourceOrderId: uuid('source_order_id').notNull(),
+    sourceEventId: uuid('source_event_id').notNull(),
+    sourceEventSuccessful: boolean('source_event_successful').notNull(),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
+    endedAt: timestamp('ended_at', { withTimezone: true }),
+    status: text('status').notNull(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.sourceEventId, table.sourceOrderId, table.sourceEventSuccessful],
+      foreignColumns: [
+        verifiedPaymentEvents.id,
+        verifiedPaymentEvents.orderId,
+        verifiedPaymentEvents.successful,
+      ],
+      name: 'entitlement_history_verified_success_fk',
+    }),
+    foreignKey({
+      columns: [table.sourceOrderId, table.userId, table.planId],
+      foreignColumns: [paymentOrders.id, paymentOrders.userId, paymentOrders.planId],
+      name: 'entitlement_history_order_owner_plan_fk',
+    }),
+    check('entitlement_history_success_required', sql`${table.sourceEventSuccessful} = true`),
+    unique('entitlement_history_source_event_unique').on(table.sourceEventId),
+    index('entitlement_history_user_id_idx').on(table.userId),
+    index('entitlement_history_plan_id_idx').on(table.planId),
+    index('entitlement_history_source_order_id_idx').on(table.sourceOrderId),
+  ],
+);
 
 export const systemSettings = pgTable('system_settings', {
   key: text('key').primaryKey(),

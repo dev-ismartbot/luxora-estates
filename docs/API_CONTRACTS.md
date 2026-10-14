@@ -127,7 +127,7 @@ Unique(userId,propertyId). UI optimistic update, rollback on failure, refresh co
 
 Nonempty unique name, nonnegative precision-valid price/integer allowance, positive integer duration for paid purchase, boolean active, reject unsupported keys. Price currency authority and zero-price non-FREE path Q05/Q08. Stable IDs. Name/allowance changes affect subscribed-user view; price/duration changes affect future purchases. Deactivation blocks new orders but existing entitlement persists. No invented purchasable fallback IDs. Expiry uses server time; over-limit original listings remain.
 
-Approved: reference plans by stable IDs, reject zero-price checkout, and leave actual FREE/paid values and currency unseeded until provided. Other plan edge behavior above remains subject to Q05/Q08.
+Approved: reference plans by stable IDs, require an explicitly configured plan currency, charge in that currency without FX, reject zero-price checkout, and leave actual FREE/paid values and currency choices unseeded until provided. Other plan edge behavior above remains subject to Q05/Q08.
 
 ## Payments
 ### POST /subscription/create-order
@@ -142,7 +142,7 @@ Validate signature against stored provider order; verify capture/completion stat
 
 Transaction: lock order/entitlement; return original application if present; record verified transaction; assign plan/calculated expiry; insert unique application; mark applied; commit. Unique provider payment and order application prevent double extension.
 
-Approved: store immutable purchase snapshots; use verified provider events as payment authority; handle callbacks idempotently; reconcile uncertainty against verified provider records; never grant without verified success. Pending/failed replacement payment leaves the existing entitlement intact. Snapshot field details and replacement timing remain Q08.
+Approved: each order immutably snapshots the full plan row at checkout and exact charged numeric amount/currency. Verified provider events are payment authority; callbacks deduplicate by `(provider, provider_event_id)` and retain `provider_payment_id` to correlate distinct events. Never grant without verified success. Pending/failed replacement leaves the existing entitlement intact; a successful replacement starts at verification, ends the prior entitlement then, and carries no unused time. Provider transport and recovery details remain Q08.
 
 ### POST /subscription/upgrade
 410 DIRECT_UPGRADE_DISABLED, message to complete verification. Never mutates paid entitlement.
