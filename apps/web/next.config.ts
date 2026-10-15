@@ -7,6 +7,7 @@ if (!result.success) {
 }
 
 const config: NextConfig = {
+  distDir: process.env.LUXORA_AUTH_PREVIEW === 'true' ? '.next-auth-preview' : '.next',
   transpilePackages: ['@luxora/contracts'],
   poweredByHeader: false,
   env: { NEXT_PUBLIC_API_URL: result.data.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1' },

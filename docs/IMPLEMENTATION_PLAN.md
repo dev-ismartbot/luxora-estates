@@ -1,6 +1,14 @@
 # Implementation plan — sequential 20 steps
 
-Current request: Step 1 only. Complete one step and report results before continuing. Prompts below are ready to paste into Codex with the project folder open.
+Baseline locked 2026-10-15. Complete one numbered step at a time and report results before continuing. Steps 3–4 have sufficient local preparation for the later backend steps, with their remaining hosted and domain checks assigned to the relevant later gates. Current completion and next-step status are in PROJECT_STATE.md. Prompts below define scope and acceptance, not permission to start a later step.
+
+## Plan change control
+
+The 20-step sequence, product scope and architecture are the project baseline. Do not add a new phase, move unfinished work to an ever-growing prerequisite, or rewrite completed-step history to make a later step appear blocked. At each review/commit checkpoint, record actual evidence and carry a specific remaining check to its existing feature or release gate.
+
+Change this plan only when the user explicitly changes scope, or when implementation evidence shows a concrete security, correctness or provider constraint that the current step cannot safely handle. In the latter case, document the evidence and smallest proposed adjustment, then obtain the user's decision before changing the numbered scope or sequence. Routine implementation choices delegated by the user belong in the relevant step and decision record; they do not create new phases. Documentation status updates and corrections of stale facts may continue without changing the baseline.
+
+The user reports deployed Vercel and Render services and a created Supabase project. Treat that as user-reported, not independently verified. Later hosted checks should inspect existing resources when authorized; do not create duplicates. Do not deploy, connect to hosted services or mutate production data without the applicable authorization.
 
 ## Common instruction (use once in a new Codex session)
 ```text
@@ -35,7 +43,7 @@ Follow the common instruction and record actual verification evidence. Stop at t
 
 ```text
 Complete Step 3: Git and infrastructure inventory.
-Inspect before creating resources. Prepare one repository on main and inventory one Vercel frontend project, one Render NestJS service and one Supabase project in ENVIRONMENTS. Record actual IDs/URLs only when created. Configure secrets ownership and preview isolation without committing credentials. Keep automatic deployment disabled. Defer a second hosted environment until after project completion; do not provision or deploy in this preparation step.
+Inspect before creating resources. Prepare one repository on main and inventory one Vercel frontend project, one Render NestJS service and one Supabase project in ENVIRONMENTS. Record actual IDs/URLs only when verified. Configure secrets ownership and preview isolation without committing credentials. Document actual Git deployment behavior rather than assuming it from repository configuration. Defer a second hosted environment until after project completion; do not provision or deploy in this preparation step.
 Follow the common instruction and record actual verification evidence. Stop at this step.
 ```
 
@@ -103,7 +111,7 @@ Follow the common instruction and record actual verification evidence. Stop at t
 
 **Acceptance:** Profiles and real upload integration verified; retention/payment guards cannot silently be bypassed.
 
-**Manual work:** Supabase buckets/storage credentials and actual hosting upload-transport resolution.
+**Manual work:** Review `/profile` locally after restarting `pnpm dev`. Before hosted uploads, configure a private Supabase bucket and backend-only service key, then verify the actual Vercel/Render 30 MiB transport. Hosted checks do not block local Step 9 work.
 
 ## Step 9 — Listings and moderation
 
@@ -231,7 +239,7 @@ Follow the common instruction and record actual verification evidence. Stop at t
 
 ```text
 Complete Step 19: Release readiness and acceptance.
-Prepare the main-branch release for one Vercel frontend project, one Render NestJS service and one Supabase project. Add CI for lint/types/builds and critical integration/browser flows. Test auth, max uploads, listing lifecycle, test payments/recovery, chat stream/deadline and mobile using local or approved nonproduction fixtures. Review secure origins/callbacks/env/storage, controlled migration, provider hosting limits and rollout order. Record check evidence and unresolved live-provider gates. Do not provision or deploy the hosted release in this step.
+Prepare the main-branch release for the existing user-reported Vercel frontend project, Render NestJS service and Supabase project after their identities are verified. Add CI for lint/types/builds and critical integration/browser flows. Test auth, max uploads, listing lifecycle, test payments/recovery, chat stream/deadline and mobile using local or approved nonproduction fixtures. Review secure origins/callbacks/env/storage, controlled migration, provider hosting limits and rollout order. Record check evidence and unresolved live-provider gates. Do not provision or deploy the hosted release in this step.
 Follow the common instruction and record actual verification evidence. Stop at this step.
 ```
 
@@ -243,7 +251,7 @@ Follow the common instruction and record actual verification evidence. Stop at t
 
 ```text
 Complete Step 20: Production release and operations.
-Run release/parity checks and report blockers. Review the main commit, backward-compatible migrations, coordinated backend/frontend rollout, backup/recovery/rollback and ops runbook. Validate release data/storage/secrets, plans/content/OAuth/live-payment readiness. After explicit release authorization, provision the single Vercel/Render/Supabase set, configure APP_ENV=prod and NODE_ENV=production, perform one controlled migration, deploy and smoke-test. Keep automatic deployment disabled until this step authorizes its configuration. Obtain separate approval for real-money testing. Document on-demand payment recovery and operator ownership. Defer a second hosted environment until after project completion.
+Run release/parity checks and report blockers. Review the main commit, backward-compatible migrations, coordinated backend/frontend rollout, backup/recovery/rollback and ops runbook. Validate release data/storage/secrets, plans/content/OAuth/live-payment readiness. After explicit release authorization, verify and use the existing user-reported Vercel/Render/Supabase resources, configure APP_ENV=prod and NODE_ENV=production as needed, perform one controlled migration, deploy and smoke-test. Review and control actual automatic-deployment behavior before release. Obtain separate approval for real-money testing. Document on-demand payment recovery and operator ownership. Defer a second hosted environment until after project completion.
 Follow the common instruction and record actual verification evidence. Stop at this step.
 ```
 

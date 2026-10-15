@@ -33,6 +33,10 @@ test('hosted environments reject implicit localhost and development builds', () 
       APP_ENV: 'dev',
       NODE_ENV: 'production',
       FRONTEND_URL: 'https://web.example.com',
+      MEDIA_STORAGE_DRIVER: 'supabase',
+      SUPABASE_URL: 'https://project.supabase.co',
+      SUPABASE_SERVICE_ROLE_KEY: 'test-only-server-key',
+      SUPABASE_MEDIA_BUCKET: 'test-media',
     }).success,
     true,
   );

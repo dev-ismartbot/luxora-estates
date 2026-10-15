@@ -103,6 +103,8 @@ WCAG AA target: 4.5 normal text, 3 large text, 3 essential nontext contrast; 44p
 Revised boards are available in the conversation/Library as “Luxora property UI with pavilion.png” and “Luxora property platform UI concept board.png”. They show key viewports, not full production page/state coverage. Generated captions occasionally contradict domain rules; this document/API spec wins. No image files are reconstructed or recopied just to save/display them in this package.
 
 ## Research references (design/implementation, not runtime benchmarks)
+
+Step 7 implementation reference: `STEP_7_VERIFICATION.md` maps tokens/fonts, reusable primitives, responsive shells, static artwork and price formatting to source files and actual QA. The internal component route is available only in development. Live pavilion, inventory, gallery/search/content workflows and measured performance remain their assigned later steps. Human visual and screen-reader review remain external checks; token contrast alone is not full accessibility certification.
 - https://www.porsche.com/international/mission-x/ — material/silhouette-focused presentation.
 - https://lusion.co/ and project pages /projects/of_the_oak/ and /projects/porsche_dream_machine/ — cinematic 3D art direction.
 - https://r3f.docs.pmnd.rs/advanced/scaling-performance — on-demand/adaptive rendering.

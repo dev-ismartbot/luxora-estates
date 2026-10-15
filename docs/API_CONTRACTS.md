@@ -14,6 +14,8 @@ Based on S1 and the supplied E–F proposal (S2). This is a consolidated contrac
 - Idempotency-Key applies to create-order and persisted public forms: scope per endpoint, compare canonical payload on replay, return the same result for the same payload and 409 for a changed payload; retain keys with their records until Q02 permits cleanup (D46/D49).
 - Transactions/locks enforce allowance, request resolution and once-only payments. Public visibility is always approved, undeleted, nonrevision, not deletion-pending.
 
+Step 5 implements the shared envelope/error, strict-validation pipe, explicit serializer and default-deny guard infrastructure; domain DTOs/endpoints remain pending. `GET /health/ready` is a technical connectivity probe: 200 `{data:{status:"ready"}}` after `SELECT 1`, or generic 503. Liveness at `GET /health` remains independent of the database. Both paths use `/api/v1`; readiness does not verify migrations or providers. See `STEP_5_VERIFICATION.md` for local checks and operational defaults.
+
 ## Shared DTOs (proposed names)
 | DTO | Contents |
 |---|---|
@@ -42,12 +44,16 @@ Based on S1 and the supplied E–F proposal (S2). This is a consolidated contrac
 No public admin registration. Token payloads cannot enter logs. D50 selects bearer access in memory, hashed opaque refresh in an HttpOnly Secure cookie, one-use OAuth server exchange instead of URL credentials, and server logout. Use exact-origin credentialed CORS and CSRF/Origin protection for cookie-bearing mutations. Select SameSite/domain only after real hosted-origin testing; no frontend-only cookie clearing substitutes for revocation.
 
 ## Users and agencies
+
+Step 6 auth implementation note: session data is `{accessToken,expiresAt,user:{id,name,email,role}}`; profile fields are implemented in Step 8 and entitlement fields are added in Step 12. Technical support routes are `GET /auth/csrf`, `GET /auth/providers` (Google availability), protected `GET /auth/session` and `POST /auth/oauth/exchange`. All cookie-bearing writes require exact Origin plus `X-CSRF-Token`; refresh/logout take `{}`. Callback URLs carry only a short-lived browser-bound one-use code in the fragment. Local HTTP uses host-only Lax cookies without Secure; hosted cookies require Secure/`__Host-` and an explicit verified SameSite policy. Details and external gates are in `STEP_6_VERIFICATION.md`.
+
+Step 8 implements the base profile fields and API serializers. The effective plan/allowance fields in `OwnProfile` are added with Step 12. `GET /users/builders/:id` currently returns the explicit public profile; visible listings are added with Steps 9–10.
 | Method/path | Access/request | Response / behavior |
 |---|---|---|
 | GET /users/builders | public | PublicBuilder[], newest first |
-| GET /users/builders/:id | public | builder + visible original listings |
-| GET /users/profile | authenticated | effective OwnProfile including expiry |
-| PATCH /users/profile | authenticated; name,phone,bio,photoMediaId,company,specializations | updated profile; bio <=500; preserve unique name; builder fields as applicable; reject role/plan/count/allowance |
+| GET /users/builders/:id | public | Step 8 profile; visible original listings are added with Steps 9–10 |
+| GET /users/profile | authenticated | profile identity, contact, photo and builder fields; entitlement fields are added in Step 12 |
+| PATCH /users/profile | authenticated; name,phone,bio,photoMediaId,company,specializations | updated profile; bio <=500; personal names may be shared; builder company is unique after trim/case-fold among active builder accounts (D53); reject role/plan/count/allowance |
 | DELETE /users/profile | authenticated, API-only | 204 via shared account-deletion service; revoke access/public exposure; retention Q02; pending-payment protection Q08 |
 | GET /users | admin | administrative summaries |
 | GET /users/:id | admin | allowlisted admin user detail |
@@ -181,7 +187,7 @@ No webhook/worker is added under D46. An abandoned captured payment can remain u
 The remaining working proposals in this section do not override D34/D36/D41 or selected D45/D46. Zero-price checkout is rejected; pending/failed replacement cannot remove current entitlement. Callback idempotency is approved, but D46 adds no webhook/worker under current scope.
 
 ## Upload
-POST `/api/upload`, authenticated multipart {file,purpose:profile-photo|property-media}. Proposed response {data:{mediaId,url,kind,sizeBytes}}. Profile purpose allowed for own account; authoring permission for property purpose. Validate byte signature/format and size; server-selected path; owned media record. Do not delete unreferenced or shared referenced files during rollback before Q02 retention approval. 15-item cap is also enforced at attachment, not just upload. Nest forwarding route and hosting large-file transport require Q09 testing.
+POST `/api/upload`, authenticated multipart {file,purpose:profile-photo|property-media}. Response {data:{mediaId,url,kind,contentType,sizeBytes,uploadStatus}}. Profile purpose is allowed for the owner's own account and must be an image under 5 MB; property purpose requires a builder account and allows a supported image/video up to 30 MB. Validate byte signatures/format and size; use a server-selected storage path and owned media record. Do not delete unreferenced or shared referenced files during failure recovery before Q02 retention approval. The 15-item/image requirement is enforced when media is attached to a listing in Step 9. Nest owns storage; the Next.js `/api/upload` handler streams to it. Actual provider transport limits remain under Q09.
 
 Approved: persist media owner and upload status. Do not delete unreferenced files until retention is defined; the earlier compensation/cleanup proposal is not approval to delete them immediately (D35/Q02).
 

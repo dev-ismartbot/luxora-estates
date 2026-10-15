@@ -2,15 +2,15 @@
 
 Decision (2026-10-14): The initial release uses one hosted environment from `main`: one Vercel frontend project, one Render NestJS service, and one Supabase project for PostgreSQL and Storage. A second hosted environment is deferred until after project completion. Local development remains available with `APP_ENV=local` and `NODE_ENV=development`; the existing `APP_ENV` values remain supported. The eventual hosted release uses `APP_ENV=prod` and `NODE_ENV=production`.
 
-No cloud resources, URLs, IDs, credentials, or deployments are verified. Names below are proposals, not provisioned resources. Render's service region is Singapore and its web service plan is `free`; the Supabase region and plan remain pending. Automatic Git deployment is configured for future use after successful provider setup and GitHub connection; nothing has been provisioned or deployed.
+No cloud resources, URLs, IDs, credentials, or deployments have been independently verified from this repository. The user confirms that the frontend and backend were deployed and a Supabase project was created using the documented guidance. Their exact identities, URLs, configuration, runtime health and database migration state remain unverified here. Names below are configuration proposals until matched to actual resources. Render's configured region is Singapore and its web service plan is `free`; the Supabase region and plan are not recorded. Repository configuration permits automatic Git deployment after provider connection; do not infer its current behavior from these files.
 
 | Resource | Initial release | Status |
 |---|---|---|
-| Git branch | `main` | Local empty `main`; staging/commit previously blocked by `.git` write denial. Remote and push pending. |
-| GitHub repository | One private repository | Pending creation; URL pending. |
-| Vercel project | `luxora-web` | Proposed; not created. Root `apps/web`; Git deployments enabled for `main` only in `apps/web/vercel.json`. Set Production branch to `main` in Vercel project settings after connection. URL pending. |
-| Render service | `luxora-api` | Proposed; not created. Plan `free`, region `singapore`, repository-root build context, branch `main`, `autoDeployTrigger: checksPass`. URL pending. |
-| Supabase project | `luxora` | Proposed; not created. Region still to be chosen, project ref, database/storage URLs and credentials pending. |
+| Git branch | `main` | Local worktree was clean on `main` at `4b56e64` before this documentation update; it tracked `origin/main`. Remote state was not queried. |
+| GitHub repository | One private repository | Local `origin` is configured as `https://github.com/dev-ismartbot/luxora-estates.git`; repository visibility and current remote state were not queried. |
+| Vercel project | `luxora-web` | User confirms frontend deployment; actual project identity, URL, Production branch and runtime health are unverified. Repository config sets root `apps/web` and enables Git deployments for `main` only. |
+| Render service | `luxora-api` | User confirms backend deployment; actual identity, URL, connection and runtime health are unverified. Blueprint specifies `free`, `singapore`, branch `main` and `autoDeployTrigger: checksPass`. |
+| Supabase project | `luxora` | User confirms creation; actual project ref, region, plan, database/storage configuration, credentials and migration state are unverified. |
 | Runtime | `APP_ENV=prod`, `NODE_ENV=production` | Render blueprint sets both; set `APP_ENV=prod` in Vercel. Vercel manages `NODE_ENV=production` for hosted builds. |
 | Frontend/API origins | Exact HTTPS URLs after provisioning | Set Render `FRONTEND_URL` and API CORS origins to the Vercel origin; set Vercel `NEXT_PUBLIC_API_URL` to the Render HTTPS `/api/v1` base. |
 
@@ -34,9 +34,9 @@ No cloud resources, URLs, IDs, credentials, or deployments are verified. Names b
 
 ## Ordered manual actions
 
-1. Create one private GitHub repository without generated starter files. From a shell with `.git` write access, review and commit on `main`, add the remote, and push `main`.
-2. Use Singapore and the `free` web service plan for Render. Select the Supabase region/plan, billing and domains. Confirm actual hosting limits, availability, CORS origins and callback URLs before provisioning.
-3. At the authorized deployment step, create one Vercel project, one Render service and one Supabase project. Set Vercel's Production branch to `main`; connect Render to GitHub `main` with checks-pass deployment. Review initial-deployment behavior before connecting and enter secrets through provider controls.
+1. Git `main` and `origin` exist locally. Before release, verify remote repository access, visibility and the intended release commit.
+2. When hosted verification is authorized, match the user-reported Vercel, Render and Supabase resources to actual project IDs, URLs, regions and plans. Confirm hosting limits, CORS origins, callback URLs and billing. Avoid creating duplicates.
+3. At the authorized deployment step, verify Vercel's Production branch is `main` and Render's Git connection/checks-pass behavior. Review deployment behavior before changing connections or settings; enter secrets through provider controls.
 4. Record actual resource IDs, URLs, regions, plans and status here. Apply reviewed migrations once through a controlled, environment-verified process; coordinate backend/frontend release and smoke checks.
 5. Revisit a second hosted environment only after project completion. Design its isolation, credentials, storage and branch flow then; no second resource is approved or required for the initial release.
 
@@ -58,7 +58,7 @@ No cloud resources, URLs, IDs, credentials, or deployments are verified. Names b
 | Nest auth | `JWT_SECRET`, `JWT_REFRESH_SECRET`, expiration values; session/CSRF design Q01 |
 | Nest OAuth | Google and LinkedIn client IDs/secrets/callback URLs |
 | Nest payments | Razorpay key ID/secret; environment-validated mode |
-| Nest storage | Supabase project/storage config and server-only service credential |
+| Nest storage | `MEDIA_STORAGE_DRIVER=supabase`, `SUPABASE_URL`, private `SUPABASE_MEDIA_BUCKET`, server-only `SUPABASE_SERVICE_ROLE_KEY`; local uses ignored `.local-media` |
 | Geocoding/chat/currency | Provider settings and documented fallback overrides from the source inventory |
 | Deployment | `APP_ENV`, `NODE_ENV`, `PORT`, `FRONTEND_URL`, exact allowed origins |
 

@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "users_builder_company_unique" ON "users" USING btree (lower(btrim("company"))) WHERE "users"."role" = 'builder' and "users"."company" is not null and "users"."deleted_at" is null;

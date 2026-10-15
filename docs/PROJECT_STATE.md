@@ -1,6 +1,6 @@
 # Project state
 
-Updated: 2026-10-15. Latest completed task: **Step 2 — monorepo initialization**.
+Updated: 2026-10-16. Latest implemented numbered step: **Step 8 — profile and media**, feature implementation complete locally; runtime verification is partial because Next.js Turbopack's CSS worker exits during production build. User decisions D53 allow duplicate personal names and require one active builder account per normalized company name; append-only migrations 0012–0013 implement these rules locally. User review/commit checkpoint remains open. Real OAuth, hosted cookies, Supabase Storage and hosted upload transport remain unverified external gates.
 
 Hosting decision (2026-10-14): Initial release uses `main`, one Vercel frontend project, one Render NestJS service and one Supabase project. A second hosted environment is deferred until after project completion. Local development remains supported; existing `APP_ENV` values remain valid. Hosted release values are `APP_ENV=prod` and `NODE_ENV=production`.
 
@@ -29,14 +29,26 @@ Public-form schema update (2026-10-15): D42 and `0008_nervous_maddog.sql` add vi
 Chat-context schema update (2026-10-15): D43 and `0009_bent_microbe.sql` add owner-bound `chat_filter_state` with JSONB context, documented history caps, separate context expiry and paired expiring lock fields. Applied and verified only in `luxora_estates_local`; no chatbot endpoint, provider integration or cleanup behavior was added.
 
 ## Status
-Steps 1 and 2 are complete within their scopes. Step 3 local preparation is recorded; cloud provisioning remains pending. Step 4 has a locally applied and verified foundational schema, with domain coverage partial while policy gates remain open. Steps 5–20 remain pending. The product is still a skeleton; domain features are not implemented.
+Steps 1, 2, 5, 7 and 8 are complete within their local scopes. Step 6 email/password/session behavior is complete locally; OAuth is implemented with simulated-provider and cryptographic tests, but real provider and hosted-cookie verification remain pending. Step 3 local preparation is complete; the user confirms deployed frontend/backend and Supabase creation, while hosted configuration remains unverified here. Step 4 foundational schema is locally verified and extended by Step 6 migration 0010, Step 8 migration 0011 and user-approved account/company name rules in migrations 0012–0013. Steps 9–20 remain pending.
 
 ## Current implementation
-One pnpm workspace with apps/web (Next App Router/TypeScript/Tailwind), apps/api (Nest TypeScript ESM) and packages/contracts (shared Zod schemas/types). Health is served at GET /api/v1/health. Minimal homepage uses the shared schema for its connection indicator. Root scripts support development, lint/type/format/test/build and runtime verification. Dependencies are pinned and lockfile installed successfully.
+One pnpm workspace with apps/web (Next App Router/TypeScript/Tailwind), apps/api (Nest TypeScript ESM) and packages/contracts (shared Zod schemas/types). Health is served at GET /api/v1/health. Step 7 supplies the design system and Step 8 adds profile/media endpoints and profile UI. Root scripts support development, lint/type/format/test/build and runtime verification. Dependencies are pinned and lockfile is up to date.
 
-Step 4 adds pinned Drizzle ORM/Kit and `pg` to the API, sixteen partial-domain tables, generated versioned migration files, and a localhost-only migration runner. Schema coverage and deferred decisions are in `STEP_4_SCHEMA.md`. No database-backed API route is added.
+Step 4 established the Drizzle ORM/Kit and `pg` schema with sixteen partial-domain tables, generated versioned migration files and a localhost-only migration runner. Steps 6 and 8 added append-only auth/profile migrations. Schema coverage and deferred decisions are in `STEP_4_SCHEMA.md`.
+
+Step 5 adds immutable validated configuration, a managed lazy Drizzle/pg pool with transaction/shutdown support, a nonsecret database-connectivity readiness route, strict-validation and response-allowlist helpers, consistent safe errors/request-ID logs, default-deny authentication/role/ownership infrastructure, exact-origin credentialed CORS, JSON/request receive limits and bounded configurable process-local IP throttling. Production auth/owner adapters deny access until later feature modules supply real implementations. See `STEP_5_VERIFICATION.md` for defaults and reverse-proxy/distributed-limit boundaries.
+
+Step 6 adds strict registration/login, salted scrypt password storage, JOSE access JWTs, database-authoritative roles/session revocation, hashed opaque refresh rotation/reuse handling, CSRF/Origin protection, server logout and browser-bound OAuth state/identity/exchange infrastructure. Auth pages use memory-only tokens and coordinated refresh/retry; `/sell` and `/admin` contain minimal role landing shells only. Append-only 0010 adds unique session IDs, OAuth identities and one-use flows; eighteen tables/eleven journal entries are verified locally. No plan values were seeded. See `STEP_6_VERIFICATION.md`.
+
+Step 8 adds `/profile`, own-profile read/edit, builder company/specializations, explicit public-builder/admin-user serializers and API-only self/admin soft deletion through one service. Uploads use the authenticated Next `/api/upload` streaming adapter and Nest-owned multipart/signature/size/owner checks; local storage is ignored under `apps/api/.local-media`, while hosted configuration requires a private Supabase bucket and backend-only service key. Profile photos are strictly below 5 MiB; listing media accepts the selected JPEG/PNG/WebP/MP4/WebM signatures up to 30 MiB. No file cleanup runs. Append-only 0011 adds profile-photo media reference and specializations. User decisions D53 are applied through 0012 (reusable personal names) and 0013 (one active builder per normalized company name); fourteen journal entries verify locally. Real Supabase Storage and Vercel/Render transit remain unverified under Q09. See `STEP_8_VERIFICATION.md`.
 
 ## Actual checks
+
+Step 7: `pnpm check` passed lint/types/formatting and twenty-one tests; `pnpm verify:runtime --api-port=14001 --web-port=13001` passed both builds and local production/development HTTP checks, including preview exclusion in production. Actual desktop/tablet/mobile browser checks covered modal keyboard containment/return, drawer/menu, validation retention, toast dismissal, currency persistence and 320px reflow. Reduced-motion CSS was inspected; native preference/200% zoom and human screen-reader coverage remain release checks. See STEP_7_VERIFICATION.md. No migration, hosted call, deployment, commit or push was performed.
+
+Step 8: append-only `0011_known_mockingbird.sql` applied only to guarded local `luxora_estates_local`; read-only verifier passed with eighteen tables, nineteen foreign keys, twelve journal entries, `users.photo_media_id` and `users.specializations`. Final `pnpm check` passed lint, typechecks, formatting and 22 API/workspace tests. `pnpm --filter @luxora/api test:db` passed eight tests, including unauthenticated upload rejection, invalid signature, exact photo size limit, foreign media rejection, public serializer allowlists, profile edits, builder fields, pending-payment deletion protection, session revocation and retained orphan file after a simulated database failure. `git diff --check` passed. `pnpm verify:runtime --api-port=14001 --web-port=13001` built contracts/API but Next's Turbopack CSS worker exited before connecting during the web production build, including on an approved outside-sandbox retry; web runtime verification remains unconfirmed. Local filesystem storage and real PostgreSQL/HTTP were exercised; Supabase/host transit were not. See STEP_8_VERIFICATION.md.
+
+Step 6: `pnpm check` passed eighteen tests plus lint/types/formatting. `pnpm test:db` passed five local DB/HTTP tests. `pnpm verify:runtime --api-port=14001 --web-port=13001` passed both builds and dev/prod startup/HTTP checks. The local verifier passed eighteen tables, nineteen FKs and eleven journal entries after 0010. Browser QA passed signup/login/logout/reload, role redirects, error recovery, keyboard flow and mobile no-overflow checks using disposable accounts. OAuth evidence is simulated-provider/cryptographic only. Local auth was enabled with a generated or preserved secret in ignored configuration; restart the existing API to load it. No hosted deployment, commit or push was performed.
 See STEP_2_VERIFICATION.md. Lint, types, formatting, four foundation tests, both production builds, frozen install and peer checks pass. Actual dev/prod startup, shared health response, frontend HTML/CSS/CORS/404 checks pass. No Chromium browser QA was run.
 
 Step 4 checks: Drizzle Kit generated and checked the initial migration; workspace lint, typecheck and production builds pass; four foundation tests pass outside the sandbox. After correcting the local credential, the guarded migration and read-only schema verification passed against `luxora_estates_local`: four tables, five foreign keys, three unique constraints and one journal entry. See `STEP_4_SCHEMA.md`.
@@ -59,38 +71,67 @@ Public-form schema check: `0008_nervous_maddog.sql` generated; local migration a
 
 Chat-context schema check: `0009_bent_microbe.sql` generated; local migration and verification passed with sixteen tables, eighteen restrictive FKs and ten journal entries. API and formatting results are in the completion report.
 
+Pre-Step-5 check (2026-10-15): `git status --short --branch` showed a clean local `main` tracking `origin/main`; HEAD was `4b56e64fe9f8b0033e0e91f1c195ec70e314a187` (`docs: finalize phase one decisions`). The configured `origin` is `https://github.com/dev-ismartbot/luxora-estates.git`; no remote request was made. The guarded read-only `pnpm --filter @luxora/api db:verify:local` passed against `luxora_estates_local`, reporting sixteen expected tables, eighteen foreign keys, sixteen primary keys, eleven additional unique constraints and ten migration journal entries. No migrations were run.
+
+Step 5 checks: `pnpm check` passed (lint, types, formatting, eight backend tests plus four existing foundation tests). `pnpm test:db` passed two local PostgreSQL tests, including temporary-table commit/rollback, constraint rollback, statement timeout and real HTTP readiness. `pnpm verify:runtime` passed both production builds and dev/prod local startup/HTTP/CSS/CORS/404 checks. `git diff --check` passed. No migrations, permanent application-data changes, provider calls, deployment, commit or push were performed. Earlier uncommitted documentation edits were preserved.
+
 ## Evidence boundaries
 - Drizzle schema and initial migration were generated, applied and verified only on local PostgreSQL. The earlier `28P01` credential error was resolved. No hosted database was contacted.
-- No authentication/provider/API domain workflow/payment/chat/3D implementation.
-- Local `main` and GitHub remote exist; recent hosting configuration was pushed. No cloud resource was created. Existing local `.env` files remain ignored.
+- Authentication is implemented locally; real OAuth/hosted-cookie behavior remains unverified. Profile/listing/payment/chat/3D workflows remain pending.
+- Local `main` and a GitHub `origin` remote exist. This check did not query the remote or hosted providers. The user confirms frontend/backend deployment and Supabase project creation; their exact identities, settings, runtime health and hosted migration state are unverified here. Existing local `.env` files remain ignored.
 - Step 3 adds Vercel monorepo build configuration, a single Render service blueprint and an actual/pending resource inventory. The latest repository configuration enables future Git deployment from `main` (Render after CI checks pass); no deployment was started.
-- No Vercel/Render/Supabase deployment, checkout or live payment.
+- No Vercel/Render/Supabase runtime, checkout or live payment is independently verified by this repository review.
 - Source audit stays unchanged. Concept boards are visual references, not inventory or GLB models.
 
 ## Remaining gates
 Phase 1 documentation pass (2026-10-15): D44–D52 select reversible technical defaults for search conversion, plan validation, Razorpay recovery, moderation conflicts, media lifecycle, literal form dates, auth transport, chat token/lock/expiry and no destructive cleanup. Q01/Q04/Q06/Q07/Q08/Q10/Q11 are resolved for implementation, not declared legacy parity. Q03 remains an evidence gap; Q09 and Q12–Q15 require feature/deployment checks. Business inputs are actual FREE/paid plan values and a retention/anonymization schedule; authorized Razorpay test-account access is needed for provider verification. No code, migration, database, resource or provider setting changed in this pass.
 
+The user delegates remaining technical implementation choices to Codex and expects to adjust them later if needed. Use the documented reversible defaults and make module-specific choices with tests and explicit evidence; do not infer unknown legacy constants, seed commercial plan values, set a retention schedule, or claim hosted/provider behavior without verification. This delegation creates no new migration or prerequisite for Step 5.
+
+Plan baseline locked 2026-10-15 at twenty numbered steps. The user requests a review/commit checkpoint after each step. `IMPLEMENTATION_PLAN.md` defines change control: do not add phases or repeatedly move work into new prerequisites; numbered scope changes require an explicit user request or an evidenced constraint and user decision. Status corrections may continue. Step 8 was implemented within this sequence; the next implementation step is 9, after the Step 8 review/commit checkpoint.
+
 Documentation checks for this pass: `pnpm format:check` and `git diff --check` pass. No tests, migrations, provider calls or deployment were run for this documentation-only update.
 
 ## Step 3 outcome
 
-Partial. Local hosting configuration and single-environment inventory are ready. `develop` is no longer required for the initial release. Render's Singapore region and `free` web service plan are selected; Supabase region/plan, billing approval, secure secret entry, actual resource URLs and provisioning remain manual. Future automatic deployment from `main` is configured but cannot occur without provider resources and GitHub connection. No database tables, migrations, authentication policies or Step 4 work were started.
+Partial by verification evidence. Local hosting configuration and a single-environment inventory are ready. Git `main` and `origin` exist locally. `develop` is no longer required for the initial release. Render's Singapore region and `free` web service plan are specified in the Blueprint. The user confirms that frontend and backend were deployed and Supabase was created using the documented guidance. Actual project IDs/URLs, Supabase region/plan, runtime health, provider settings, database state and automatic-deployment behavior have not been independently checked. Step 3 itself did not implement domain features.
 
-## Next action — Step 5 on separate request
+## Next action — Step 9 after the Step 8 checkpoint
 ```text
-Apply D32–D52 in the relevant later steps, using local or mocked evidence until
-provider accounts and business values are supplied. Do not connect to Supabase,
-deploy, or begin Step 5 without a separate request.
+Review the profile screen and Step 8 verification evidence at the review/commit checkpoint.
+On a separate request, implement Step 9 listings and moderation. Before hosted upload
+verification, configure the user-owned private bucket and check actual Vercel/Render limits.
+Do not contact hosted services or deploy without explicit authorization.
 ```
 
 ## Manual work
-If working locally, extract the latest Step 2 source ZIP, install Node 24/pnpm 11.25.0, install frozen dependencies and follow GETTING_STARTED.md. No provider credentials are needed to run the skeleton. Step 3 requires GitHub/hosting account authorization and region/plan choices. A second hosted environment is deferred until after project completion.
+For local profile review, restart the API and web app with `pnpm dev`, then inspect `/profile` while signed in as an individual and builder. Before hosted use, create/configure a private Supabase Storage bucket with the selected MIME types and server-only service-role key, then verify the real Vercel/Render 30 MiB upload path. Hosted storage/transport checks do not block local Step 9 implementation. OAuth/cookie and other hosted identities/settings remain unverified. A second hosted environment is deferred until after project completion.
 
 ## Completion log
 | Step | Status | Evidence |
 |---|---|---|
 | 1 | Documentation complete | VALIDATION_REPORT.md |
 | 2 | Foundation complete | STEP_2_VERIFICATION.md |
-| 3 | Partial: single-environment local configuration complete; local Git write blocked | `docs/ENVIRONMENTS.md`, `render.yaml`, `apps/web/vercel.json`; stage/commit, provider provisioning and remote push pending |
+| 3 | Partial by verification: repository configuration present; user confirms frontend/backend deployment and Supabase creation; hosted identity/settings/runtime unverified | `docs/ENVIRONMENTS.md`, `render.yaml`, `apps/web/vercel.json`; local `main` at `4b56e64` with `origin` configured before this documentation update |
 | 4 | Partial schema coverage: account/session, property/media/moderation, plan/settings, payment/entitlement, public-form and chat-context migrations verified locally; policy gates open | `docs/STEP_4_SCHEMA.md`; sixteen tables and ten journal entries verified |
-| 5–20 | Pending | No implementation/deployment evidence |
+| 5 | Complete locally: reusable backend foundation | `docs/STEP_5_VERIFICATION.md`; HTTP/authorization/serialization tests, real local transaction/readiness checks, workspace/runtime checks |
+| 6 | Implemented and verified locally; real OAuth/hosted-cookie checks pending | `docs/STEP_6_VERIFICATION.md`; eighteen tests, five local DB tests, build/runtime and browser QA; 0010 local only |
+| 7 | Complete locally; user visual review at checkpoint | STEP_7_VERIFICATION.md; reusable components, local fonts, responsive shells, static hero, precise currency display, internal preview and visual/keyboard QA |
+| 8 | Implementation complete locally; runtime verification partial due to Turbopack CSS worker failure; hosted storage and large-upload transport unverified | `docs/STEP_8_VERIFICATION.md`; migration 0011 and local PostgreSQL/filesystem/HTTP checks |
+| 9–20 | Pending | No later domain implementation/deployment evidence |
+
+## Step 7 outcome
+
+UI_UX_SPEC tokens and self-hosted SIL OFL Space Grotesk/Geist fonts are implemented. Shared controls, cards, semantic statuses, responsive tables, native modal dialogs/drawers, dismissible live-announced toasts, skeletons and persistent empty/errors support later screens. Auth forms use shared fields/buttons. Public/mobile navigation/footer and account/admin shells expose current pages; later destinations are visibly unavailable. A static original SVG architectural study is clearly illustrative. Currency preference persists locally; decimal/BigInt presentation preserves amounts, labels and explicit unavailable rates. The development-only component preview returns 404 in production. Details, checks and limitations are in STEP_7_VERIFICATION.md.
+
+Manual work now: review the home, login/signup and internal component preview before the review/commit checkpoint. No font purchase, asset upload, secret entry, provider setup or migration is required for Step 7. Human screen-reader and release-browser checks remain before release. Existing OAuth/hosted-cookie gates do not block Step 8 implementation. No commit, push or deployment is performed by Step 7.
+
+## Step 8 outcome
+
+`/profile` now reads and edits name, phone and bio; builders can also edit company and specializations. Profile photo uploads go through the Next adapter to Nest, where the file signature, size, purpose and owner are checked before a media record is stored. Public builders and admin user details use explicit serializers. Self/admin deletion shares a transactionally guarded soft-delete service that blocks unknown/unsettled orders and revokes refresh sessions. Local media uses filesystem storage; hosted mode requires a private Supabase bucket and server-only service-role credentials. Unassigned/shared files remain retained.
+
+Manual work now: restart `pnpm dev`, sign in as individual and builder accounts, and review `/profile` before the checkpoint. Before hosted use, create/configure the private Supabase bucket for JPEG/PNG/WebP/MP4/WebM and set server-only credentials; verify real 30 MiB Vercel/Render upload transit. This hosted verification does not block Step 9 local implementation. No deployment, provider contact, commit or push was performed. OAuth and hosted-cookie checks remain open.
+
+## User correction — account names
+
+The user clarified that multiple people may share the same name. The initial schema's `users_name_unique` constraint was an inherited implementation mistake. Append-only migration `0012_flowery_zuras.sql` drops it; unique email remains. D53 also records that, for now, one active builder account may use a company name: migration `0013_heavy_ares.sql` creates a partial unique index over `lower(btrim(company))` for non-deleted builder accounts. A duplicate-company update returns a clear conflict; a soft-deleted builder releases the name. The local verifier checks the index and absence of the old constraint. Verification: migrations applied only to `luxora_estates_local`; schema verifier passed with eighteen tables, nineteen FKs, eleven unique constraints and fourteen journal entries; `pnpm --filter @luxora/api test:db` passed eight tests; `pnpm check`, `pnpm format:check` and `git diff --check` passed. Existing migrations were not edited. This correction does not change the numbered plan.

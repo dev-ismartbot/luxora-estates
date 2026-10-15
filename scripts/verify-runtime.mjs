@@ -2,14 +2,28 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { HealthResponseSchema } from '@luxora/contracts';
 
 const root = new URL('../', import.meta.url);
 const apiDirectory = fileURLToPath(new URL('apps/api/', root));
 const webDirectory = fileURLToPath(new URL('apps/web/', root));
 const next = createRequire(new URL('apps/web/package.json', root)).resolve('next/dist/bin/next');
-const apiUrl = 'http://127.0.0.1:4000/api/v1';
-const webUrl = 'http://localhost:3000';
+const { values } = parseArgs({
+  options: {
+    'api-port': { type: 'string', default: '4000' },
+    'web-port': { type: 'string', default: '3000' },
+  },
+});
+const apiPort = Number(values['api-port']);
+const webPort = Number(values['web-port']);
+if (
+  ![apiPort, webPort].every((port) => Number.isInteger(port) && port >= 1024 && port <= 65535) ||
+  apiPort === webPort
+)
+  throw new Error('Use two distinct valid local ports');
+const apiUrl = `http://127.0.0.1:${apiPort}/api/v1`;
+const webUrl = `http://localhost:${webPort}`;
 
 async function waitFor(url, child, logs, timeout = 25000) {
   const end = Date.now() + timeout;
@@ -32,7 +46,9 @@ async function verify(mode) {
     ...process.env,
     APP_ENV: 'local',
     NODE_ENV: mode === 'dev' ? 'development' : 'production',
-    PORT: '4000',
+    PORT: String(apiPort),
+    AUTH_ENABLED: 'false',
+    LUXORA_AUTH_PREVIEW: mode === 'dev' ? 'true' : 'false',
     FRONTEND_URL: webUrl,
     NEXT_PUBLIC_API_URL: `${apiUrl}`,
   };
@@ -44,7 +60,14 @@ async function verify(mode) {
     ),
     spawn(
       process.execPath,
-      [next, mode === 'dev' ? 'dev' : 'start', '--hostname', '127.0.0.1', '--port', '3000'],
+      [
+        next,
+        mode === 'dev' ? 'dev' : 'start',
+        '--hostname',
+        '127.0.0.1',
+        '--port',
+        String(webPort),
+      ],
       { cwd: webDirectory, env: environment, stdio: ['ignore', 'pipe', 'pipe'] },
     ),
   ];
@@ -66,7 +89,13 @@ async function verify(mode) {
     assert.ok(css, 'Next must emit a CSS asset');
     const stylesheet = await fetch(new URL(css[1].replaceAll('&amp;', '&'), webUrl));
     assert.equal(stylesheet.status, 200);
-    assert.match(await stylesheet.text(), /text-5xl/);
+    assert.match(await stylesheet.text(), /\.hero/);
+    const preview = await fetch(`${webUrl}/internal/design-system`);
+    assert.equal(
+      preview.status,
+      mode === 'dev' ? 200 : 404,
+      'component preview is development-only',
+    );
     const cors = await fetch(`${apiUrl}/health`, { headers: { Origin: webUrl } });
     assert.equal(cors.headers.get('access-control-allow-origin'), webUrl);
     const unknown = await fetch(`${apiUrl}/missing`);

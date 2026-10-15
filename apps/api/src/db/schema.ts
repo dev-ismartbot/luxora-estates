@@ -14,6 +14,8 @@ import {
   time,
   timestamp,
   unique,
+  uniqueIndex,
+  primaryKey,
   uuid,
 } from 'drizzle-orm/pg-core';
 
@@ -28,13 +30,22 @@ export const users = pgTable(
     phone: text('phone'),
     bio: text('bio'),
     company: text('company'),
+    photoMediaId: uuid('photo_media_id'),
+    specializations: jsonb('specializations')
+      .$type<string[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
   },
   (table) => [
     unique('users_email_unique').on(table.email),
-    unique('users_name_unique').on(table.name),
+    uniqueIndex('users_builder_company_unique')
+      .on(sql`lower(btrim(${table.company}))`)
+      .where(
+        sql`${table.role} = 'builder' and ${table.company} is not null and ${table.deletedAt} is null`,
+      ),
   ],
 );
 
@@ -42,6 +53,7 @@ export const refreshSessions = pgTable(
   'refresh_sessions',
   {
     tokenHash: text('token_hash').primaryKey(),
+    sessionId: uuid('session_id').notNull().defaultRandom().unique(),
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id),
@@ -50,6 +62,36 @@ export const refreshSessions = pgTable(
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
   },
   (table) => [index('refresh_sessions_user_id_idx').on(table.userId)],
+);
+
+export const oauthIdentities = pgTable(
+  'oauth_identities',
+  {
+    provider: text('provider').notNull(),
+    subject: text('subject').notNull(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.provider, table.subject] }),
+    index('oauth_identities_user_id_idx').on(table.userId),
+  ],
+);
+
+export const authFlows = pgTable(
+  'auth_flows',
+  {
+    tokenHash: text('token_hash').primaryKey(),
+    kind: text('kind').notNull(),
+    browserHash: text('browser_hash').notNull(),
+    payload: jsonb('payload').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    consumedAt: timestamp('consumed_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('auth_flows_expires_at_idx').on(table.expiresAt)],
 );
 
 export const properties = pgTable(

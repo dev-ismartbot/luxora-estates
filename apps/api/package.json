@@ -8,8 +8,11 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "lint": "eslint src scripts drizzle.config.ts",
+    "lint": "eslint src scripts test drizzle.config.ts",
+    "test": "pnpm build && node --test test/http.test.mjs test/auth.test.mjs",
+    "test:db": "pnpm build && node --test test/database.test.mjs test/auth-database.test.mjs test/media.test.mjs",
     "db:generate": "drizzle-kit generate --config drizzle.config.ts",
+    "auth:setup:local": "node --import tsx scripts/setup-local-auth.ts",
     "db:migrate:local": "node --import tsx scripts/migrate-local.ts",
     "db:verify:local": "node --import tsx scripts/verify-local.ts"
   },
@@ -18,13 +21,16 @@
     "@nestjs/common": "12.1.3",
     "@nestjs/core": "12.1.3",
     "@nestjs/platform-express": "12.1.3",
+    "busboy": "1.6.0",
     "dotenv": "18.0.7",
     "drizzle-orm": "0.45.4",
+    "jose": "6.2.12",
     "pg": "8.23.1",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2"
   },
   "devDependencies": {
+    "@types/busboy": "1.5.4",
     "@types/pg": "8.23.1",
     "drizzle-kit": "0.31.11",
     "tsx": "4.23.15"
