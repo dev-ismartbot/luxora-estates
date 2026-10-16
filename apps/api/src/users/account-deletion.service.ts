@@ -4,7 +4,7 @@ import { DatabaseService } from '../db/database.service.js';
 import { paymentOrders, refreshSessions, users } from '../db/schema.js';
 import { ApiException } from '../http/api-exception.js';
 
-const TERMINAL_ORDER_STATES = ['captured', 'failed', 'cancelled', 'expired', 'refunded'];
+const TERMINAL_ORDER_STATES = ['applied', 'failed', 'cancelled', 'expired', 'refunded'];
 
 @Injectable()
 export class AccountDeletionService {

@@ -25,6 +25,7 @@ import { UsersModule } from '../dist/users/users.module.js';
 import { MediaModule } from '../dist/media/media.module.js';
 import { PropertiesModule } from '../dist/properties/properties.module.js';
 import { FavoritesModule } from '../dist/favorites/favorites.module.js';
+import { SubscriptionModule } from '../dist/subscription/subscription.module.js';
 
 export async function startAuthFixture(port = 0, frontendURL = 'http://localhost:3000') {
   config({ path: ['.env.local', '.env'], quiet: true });
@@ -72,6 +73,7 @@ export async function startAuthFixture(port = 0, frontendURL = 'http://localhost
       'property_media',
       'subscription_plans',
       'payment_orders',
+      'verified_payment_events',
       'properties',
       'favorites',
       'property_edit_requests',
@@ -164,6 +166,7 @@ export async function startAuthFixture(port = 0, frontendURL = 'http://localhost
         MediaModule,
         PropertiesModule,
         FavoritesModule,
+        SubscriptionModule,
         HttpFoundationModule.register({
           imports: [TestAuthModule],
           tokenVerifier: { provide: AccessTokenVerifier, useExisting: AuthService },

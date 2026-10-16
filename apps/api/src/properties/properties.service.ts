@@ -14,17 +14,15 @@ import {
   type DatabaseTransaction,
 } from '../db/database.service.js';
 import {
-  entitlementHistory,
   properties,
   propertyDeletionRequests,
   propertyEditRequests,
   propertyMedia,
-  subscriptionPlans,
-  systemSettings,
   users,
 } from '../db/schema.js';
 import { ApiException } from '../http/api-exception.js';
 import { ExchangeRatesService } from './exchange-rates.service.js';
+import { SubscriptionService } from '../subscription/subscription.service.js';
 
 type PropertyRow = typeof properties.$inferSelect;
 type PublicPrice =
@@ -143,6 +141,7 @@ export class PropertiesService {
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(ExchangeRatesService) private readonly exchangeRates: ExchangeRatesService,
+    @Inject(SubscriptionService) private readonly subscriptions: SubscriptionService,
   ) {}
 
   private publicBuilder(
@@ -494,39 +493,7 @@ export class PropertiesService {
   }
 
   private async allowance(tx: DatabaseTransaction, userId: string): Promise<number> {
-    const [paid] = await tx
-      .select({ limit: subscriptionPlans.propertyLimit })
-      .from(entitlementHistory)
-      .innerJoin(subscriptionPlans, eq(subscriptionPlans.id, entitlementHistory.planId))
-      .where(
-        and(
-          eq(entitlementHistory.userId, userId),
-          eq(entitlementHistory.status, 'active'),
-          isNull(entitlementHistory.endedAt),
-          sql`${entitlementHistory.startedAt} + ${subscriptionPlans.duration} > now()`,
-        ),
-      )
-      .orderBy(desc(entitlementHistory.startedAt))
-      .limit(1);
-    if (paid) {
-      if (!Number.isSafeInteger(paid.limit) || paid.limit < 0)
-        throw new ApiException('DEPENDENCY_UNAVAILABLE');
-      return paid.limit;
-    }
-    const [setting] = await tx
-      .select({ value: systemSettings.value })
-      .from(systemSettings)
-      .where(eq(systemSettings.key, 'FREE_PROPERTY_LIMIT'))
-      .limit(1);
-    const raw = setting?.value;
-    const limit =
-      typeof raw === 'number'
-        ? raw
-        : typeof raw === 'string' && /^\d+$/.test(raw)
-          ? Number(raw)
-          : NaN;
-    if (!Number.isSafeInteger(limit) || limit < 0) throw new ApiException('DEPENDENCY_UNAVAILABLE');
-    return limit;
+    return (await this.subscriptions.effectiveAllowance(tx, userId)).limit;
   }
 
   private async validateMedia(

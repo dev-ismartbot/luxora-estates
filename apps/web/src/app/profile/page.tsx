@@ -202,6 +202,23 @@ export default function ProfilePage() {
   return (
     <WorkspaceShell kind="account" title="Your profile">
       <Card className="profile-card">
+        <section aria-labelledby="entitlement-heading">
+          <h2 id="entitlement-heading">Listing allowance</h2>
+          {profile?.entitlement.configured ? (
+            <p>
+              {profile.entitlement.planName}: {profile.entitlement.used} of{' '}
+              {profile.entitlement.limit} used
+              {profile.entitlement.expiresAt
+                ? ` · Access ends ${new Date(profile.entitlement.expiresAt).toLocaleDateString()}`
+                : ''}
+            </p>
+          ) : (
+            <p>
+              Listing allowance is not configured yet. New listing submissions are unavailable until
+              it is set.
+            </p>
+          )}
+        </section>
         {error && (
           <p role="alert" className="field-error">
             {error}

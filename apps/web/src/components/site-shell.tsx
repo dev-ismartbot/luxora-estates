@@ -115,13 +115,13 @@ export function SiteShell({ children }: { children: ReactNode }) {
 const accountItems: NavItem[] = [
   { label: 'Overview', href: '/profile', ready: true },
   { label: 'Submit a property', href: '/sell', ready: true },
-  { label: 'Plans', href: '/subscription', ready: false },
+  { label: 'Plans', href: '/subscription', ready: true },
 ];
 const adminItems: NavItem[] = [
   { label: 'Overview', href: '/admin', ready: true },
   { label: 'Properties', href: '/admin/properties', ready: true },
   { label: 'Users', href: '/admin/users', ready: false },
-  { label: 'Settings', href: '/admin/settings', ready: false },
+  { label: 'Settings', href: '/admin/settings', ready: true },
 ];
 export function WorkspaceShell({
   kind,

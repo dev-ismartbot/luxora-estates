@@ -16,6 +16,15 @@ export const ProfileSchema = z.strictObject({
   company: NullableText,
   specializations: SpecializationsSchema,
   createdAt: z.iso.datetime(),
+  entitlement: z.strictObject({
+    planId: z.uuid().nullable(),
+    planName: z.string().nullable(),
+    limit: z.number().int().nonnegative().nullable(),
+    used: z.number().int().nonnegative(),
+    remaining: z.number().int().nonnegative().nullable(),
+    expiresAt: z.iso.datetime().nullable(),
+    configured: z.boolean(),
+  }),
 });
 
 export const PublicBuilderSchema = z.strictObject({

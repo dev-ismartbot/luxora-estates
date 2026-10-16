@@ -1,6 +1,6 @@
 # Project state
 
-Updated: 2026-10-16. Latest implemented numbered step: **Step 11 — favorites and actions**, implemented locally. Current HEAD is `c442e4b feat: add listing workflows and discovery`; Step 11 changes are uncommitted for the review/commit checkpoint. `pnpm check`, the 15-test local API DB suite, and the webpack production build pass. The default Turbopack production build still panics while processing `globals.css`. Local demo fixtures remain verified in all 18 application tables; this step added no migration and `FREE_PROPERTY_LIMIT` remains unset. Browser/provider/hosted checks are deferred to the project-end manual-work pass. Real OAuth, hosted cookies, Supabase Storage and hosted upload transport remain unverified external gates.
+Updated: 2026-10-16. Step 11 is committed locally as `c30715c feat: add favorites and property actions`; it was not pushed. Step 12 — plans and entitlements is implemented locally in this checkpoint. Step 11 checks passed: `pnpm check`, 15 local API DB tests, and webpack production build. The default Turbopack production build still panics while processing `globals.css`. Local demo fixtures remain verified in all 18 application tables. Step 12 adds no schema migration and leaves `FREE_PROPERTY_LIMIT` and plan rows unseeded. Browser/provider/hosted checks remain deferred to the project-end manual-work pass. Real OAuth, hosted cookies, Supabase Storage and hosted upload transport remain unverified external gates.
 
 Hosting decision (2026-10-14): Initial release uses `main`, one Vercel frontend project, one Render NestJS service and one Supabase project. A second hosted environment is deferred until after project completion. Local development remains supported; existing `APP_ENV` values remain valid. Hosted release values are `APP_ENV=prod` and `NODE_ENV=production`.
 
@@ -29,7 +29,7 @@ Public-form schema update (2026-10-15): D42 and `0008_nervous_maddog.sql` add vi
 Chat-context schema update (2026-10-15): D43 and `0009_bent_microbe.sql` add owner-bound `chat_filter_state` with JSONB context, documented history caps, separate context expiry and paired expiring lock fields. Applied and verified only in `luxora_estates_local`; no chatbot endpoint, provider integration or cleanup behavior was added.
 
 ## Status
-Steps 1, 2, 5–10 are complete within their local implementation scopes. Step 6 email/password/session behavior is complete locally; OAuth is implemented with simulated-provider and cryptographic tests, but real provider and hosted-cookie verification remain pending. Step 3 local preparation is complete; the user confirms deployed frontend/backend and Supabase creation, while hosted configuration is unverified here. Step 4 foundational schema is locally verified and extended by migrations 0010–0013. Step 9 and 10 evidence is in `STEP_9_VERIFICATION.md` and `STEP_10_VERIFICATION.md`. Steps 11–20 remain pending.
+Steps 1, 2, 5–12 are complete within their local implementation scopes. Step 6 email/password/session behavior is complete locally; OAuth is implemented with simulated-provider and cryptographic tests, but real provider and hosted-cookie verification remain pending. Step 3 local preparation is complete; the user confirms deployed frontend/backend and Supabase creation, while hosted configuration is unverified here. Step 4 foundational schema is locally verified and extended by migrations 0010–0013. Steps 9–12 evidence is in their verification reports. Steps 13–20 remain pending.
 
 ## Current implementation
 One pnpm workspace with apps/web (Next App Router/TypeScript/Tailwind), apps/api (Nest TypeScript ESM) and packages/contracts (shared Zod schemas/types). Health is served at GET /api/v1/health. Steps 7–10 provide the design system, profile/media workflows, listing/moderation, and public discovery. Root scripts support development, lint/type/format/test/build and runtime verification. Dependencies are pinned and lockfile is up to date.
@@ -92,7 +92,7 @@ Phase 1 documentation pass (2026-10-15): D44–D52 select reversible technical d
 
 The user delegates remaining technical implementation choices to Codex and expects to adjust them later if needed. Use the documented reversible defaults and make module-specific choices with tests and explicit evidence; do not infer unknown legacy constants, seed commercial plan values, set a retention schedule, or claim hosted/provider behavior without verification. This delegation creates no new migration or prerequisite for Step 5.
 
-Plan baseline locked 2026-10-15 at twenty numbered steps. The user requests a review/commit checkpoint after each step. `IMPLEMENTATION_PLAN.md` defines change control: do not add phases or repeatedly move work into new prerequisites; numbered scope changes require an explicit user request or an evidenced constraint and user decision. Status corrections may continue. Steps 9 and 10 are represented in HEAD; Step 11 is now implemented locally and awaits its review/commit checkpoint. Step 12 is next after that checkpoint.
+Plan baseline locked 2026-10-15 at twenty numbered steps. The user requests a review/commit checkpoint after each step. `IMPLEMENTATION_PLAN.md` defines change control: do not add phases or repeatedly move work into new prerequisites; numbered scope changes require an explicit user request or an evidenced constraint and user decision. Status corrections may continue. Steps 9–11 are represented in HEAD; Step 12 is complete in this checkpoint. Later steps remain pending.
 
 Documentation checks for this pass: `pnpm format:check` and `git diff --check` pass. No tests, migrations, provider calls or deployment were run for this documentation-only update.
 
@@ -100,14 +100,13 @@ Documentation checks for this pass: `pnpm format:check` and `git diff --check` p
 
 Partial by verification evidence. Local hosting configuration and a single-environment inventory are ready. Git `main` and `origin` exist locally. `develop` is no longer required for the initial release. Render's Singapore region and `free` web service plan are specified in the Blueprint. The user confirms that frontend and backend were deployed and Supabase was created using the documented guidance. Actual project IDs/URLs, Supabase region/plan, runtime health, provider settings, database state and automatic-deployment behavior have not been independently checked. Step 3 itself did not implement domain features.
 
-## Next action — review and commit checkpoint for Step 11
+## Next action — Step 13
 ```text
-Review the Step 11 changes and verification report. Begin Step 12 after this checkpoint. Do not
-contact hosted services or deploy without explicit authorization.
+Complete Step 13: Payments, following the locked prompt in IMPLEMENTATION_PLAN.md. Use fixtures and provider mocks until the end-of-project manual pass; do not contact hosted services or deploy without explicit authorization.
 ```
 
 ## Manual work
-Manual work: none now, per the user's request to do manual checks at project end. At that pass, visually review discovery, listing and favorites screens; exercise native share, clipboard, print and WhatsApp handoff; configure/verify Geoapify and real exchange-rate behavior; and verify OAuth, hosted cookies, private Supabase Storage, upload transit and hosted resource settings. These checks do not block Step 12 local implementation. A second hosted environment remains deferred until after project completion.
+Manual work: none now, per the user's request to defer manual actions until project end. At that pass, supply real FREE and paid plan values/currency before configuring or selling plans, review discovery/listing/favorites/plan screens, exercise browser handoffs, and verify provider/hosted behavior. No business values were seeded. A second hosted environment remains deferred until after project completion.
 
 ## Completion log
 | Step | Status | Evidence |
@@ -122,8 +121,9 @@ Manual work: none now, per the user's request to do manual checks at project end
 | 8 | Implementation complete locally; runtime verification partial due to Turbopack CSS worker failure; hosted storage and large-upload transport unverified | `docs/STEP_8_VERIFICATION.md`; migration 0011 and local PostgreSQL/filesystem/HTTP checks |
 | 9 | Implemented locally; final workspace/DB checks and manual gates recorded | `docs/STEP_9_VERIFICATION.md`; listing lifecycle, concurrent quota, owner/media visibility and moderation tests; no migration |
 | 10 | Implemented locally; local fixtures verified across all application tables; browser/provider checks deferred | `docs/STEP_10_VERIFICATION.md`; discovery API/UI, 14 DB tests, workspace checks, webpack build; no migration |
-| 11 | Implemented locally; review/browser handoff checkpoint open | `docs/STEP_11_VERIFICATION.md`; favorites API/UI, unavailable markers, 15 local DB tests, workspace checks, webpack build; no migration |
-| 12–20 | Pending | No later domain implementation/deployment evidence |
+| 11 | Complete and committed locally as `c30715c`; not pushed | `docs/STEP_11_VERIFICATION.md`; favorites API/UI, unavailable markers, 15 local DB tests, workspace checks, webpack build; no migration |
+| 12 | Complete locally; checkpoint committed for this request | `docs/STEP_12_VERIFICATION.md`; plan/settings API and UI, quota/expiry integration and local DB tests; no migration or seeded business values |
+| 13–20 | Pending | No later domain implementation/deployment evidence |
 
 ## Step 7 outcome
 
@@ -163,4 +163,12 @@ Authenticated favorites now use the existing unique database constraint and expo
 
 `pnpm check` passed workspace lint, typecheck, formatting, 12 API HTTP/auth tests and 13 shared/client tests, including optimistic rollback after a network failure. `pnpm test:db` passed all 15 local PostgreSQL/HTTP tests, including duplicate and cross-account favorite behavior, unavailable markers and removal. `pnpm --filter @luxora/web exec next build --webpack` passed; `git diff --check` passed. Real browser/device sharing, print and WhatsApp checks remain deferred to the final manual pass. See `STEP_11_VERIFICATION.md`.
 
-Manual work now: none, per the user's request to defer manual checks until project end. No migration, hosted-service access, deployment, commit or push was performed.
+Manual work now: none, per the user's request to defer manual checks until project end. No migration, hosted-service access, deployment or push was performed.
+
+## Step 12 outcome
+
+Stable-ID plan administration and the `FREE_PROPERTY_LIMIT` setting are implemented behind admin authorization. Plan validation enforces nonempty case-folded unique names, explicit supported currency, nonnegative price/allowance, positive whole-day duration and strict request fields. Public plan listing includes only configured active plans. The admin screen supports creating, editing, activating/deactivating and deleting plans. Missing FREE configuration fails closed for quota mutations and plan deletion. Deletion checks unresolved orders, retains the plan row and linked history, ends active entitlements, and moves effective access to the configured FREE allowance.
+
+The profile includes an entitlement summary. Current allowance follows the plan's latest limit, while expiry follows the immutable purchased-duration snapshot. Existing over-limit listings remain and further submissions are blocked at the effective quota. Account and plan deletion treat captured-but-unapplied orders as unresolved. Subscription cards are informational; checkout and paid entitlement grants remain Step 13. No migration or business-value seed was added.
+
+Manual work now: none, per the user's request to defer all manual actions until project end. Real FREE/paid values and currency must be supplied before configuring or selling plans; this does not block Step 13 implementation using fixtures/mocks. Browser review is deferred to the project-end manual pass. See `STEP_12_VERIFICATION.md`.

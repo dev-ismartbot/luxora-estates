@@ -5,6 +5,7 @@ import { DatabaseService } from '../db/database.service.js';
 import { propertyMedia, users } from '../db/schema.js';
 import { ApiException } from '../http/api-exception.js';
 import { AccountDeletionService } from './account-deletion.service.js';
+import { SubscriptionService } from '../subscription/subscription.service.js';
 
 type UserRow = typeof users.$inferSelect;
 type MediaRow = typeof propertyMedia.$inferSelect;
@@ -20,6 +21,7 @@ export class UsersService {
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(AccountDeletionService) private readonly deletion: AccountDeletionService,
+    @Inject(SubscriptionService) private readonly subscriptions: SubscriptionService,
   ) {}
 
   private async photo(mediaId: string | null): Promise<MediaRow | undefined> {
@@ -31,7 +33,7 @@ export class UsersService {
     return row;
   }
 
-  private ownSerializer(user: UserRow, photo: MediaRow | undefined): Profile {
+  private ownSerializer(user: UserRow, photo: MediaRow | undefined): Omit<Profile, 'entitlement'> {
     return {
       id: user.id,
       name: user.name,
@@ -66,7 +68,10 @@ export class UsersService {
       .from(users)
       .where(and(eq(users.id, userId), isNull(users.deletedAt)));
     if (!user) throw new ApiException('NOT_FOUND');
-    return this.ownSerializer(user, await this.photo(user.photoMediaId));
+    return {
+      ...this.ownSerializer(user, await this.photo(user.photoMediaId)),
+      entitlement: await this.subscriptions.profileAllowance(userId),
+    };
   }
 
   async updateOwn(userId: string, input: UpdateProfile): Promise<Profile> {
@@ -110,7 +115,10 @@ export class UsersService {
           .returning();
         return updated!;
       });
-      return this.ownSerializer(user, await this.photo(user.photoMediaId));
+      return {
+        ...this.ownSerializer(user, await this.photo(user.photoMediaId)),
+        entitlement: await this.subscriptions.profileAllowance(userId),
+      };
     } catch (error) {
       if (error instanceof ApiException) throw error;
       if (

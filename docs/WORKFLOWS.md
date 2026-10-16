@@ -58,10 +58,10 @@ These sequences consolidate the supplied proposal. Apply decision-status precede
 7. No automatic background recovery; operator/user return needed for abandoned purchase. Refund/dispute ops not a new product UI.
 
 ## F9 Plan admin/expiry
-1. Load settings/plans, validate create/edit. Name/allowance edits update subscriber behavior; future purchases use updated price/duration.
-2. Deactivate blocks new checkout, deletion checks unsettled orders then FREE fallback.
-3. FREE limit applies to existing effective-free users. Resolve expiry at sensitive reads/writes with server time; no cron dependency.
-4. Existing over-limit listings stay; block further creation until usage below allowance.
+1. Load settings/plans, validate create/edit. Name/allowance edits update subscriber behavior; future purchases use updated price/duration, while current expiry follows the immutable purchase snapshot.
+2. Deactivate blocks new checkout, deletion requires the configured FREE allowance, checks unresolved orders, retains the plan row/history and moves active subscribers to FREE.
+3. FREE limit applies to existing effective-free users. Resolve expiry at sensitive reads/writes with server time; no cron dependency. Missing configuration fails closed for quota mutations.
+4. Existing over-limit listings stay; block further creation until usage is below allowance. No plan or allowance is seeded.
 
 ## F10 Saved public submissions
 1. Viewing: open form, required contact/date, validate, save, receipt, retain input on retry.

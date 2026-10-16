@@ -134,6 +134,7 @@ test('profile upload checks auth, signatures, size, ownership and public seriali
     'company',
     'createdAt',
     'email',
+    'entitlement',
     'id',
     'name',
     'phone',

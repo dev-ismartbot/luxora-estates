@@ -12,6 +12,10 @@ import {
   propertyDeletionRequests,
   propertyEditRequests,
   propertyMedia,
+  subscriptionPlans,
+  paymentOrders,
+  verifiedPaymentEvents,
+  entitlementHistory,
   systemSettings,
   users,
 } from '../dist/db/schema.js';
@@ -561,6 +565,194 @@ test('builder allowance preflight reports configured capacity and original usage
     token: ctx.builder.accessToken,
   });
   assert.deepEqual((await after.json()).data, { limit: 2, used: 1, remaining: 1 });
+});
+
+test('plan administration validates stable plans, limits access to admins, and blocks unresolved deletion', async (t) => {
+  const ctx = await setup(t, 3);
+  assert.equal(
+    (
+      await ctx.builderBrowser.request('/subscription/admin/plans', {
+        token: ctx.builder.accessToken,
+      })
+    ).status,
+    403,
+  );
+  const createdResponse = await ctx.adminBrowser.request('/subscription/admin/plans', {
+    method: 'POST',
+    token: ctx.admin.accessToken,
+    body: {
+      name: 'Starter',
+      price: '10.00',
+      currency: 'INR',
+      propertyLimit: 2,
+      durationDays: 30,
+      active: true,
+    },
+  });
+  assert.equal(createdResponse.status, 201, await createdResponse.clone().text());
+  const plan = (await createdResponse.json()).data;
+  assert.match(plan.id, /^[0-9a-f-]{36}$/);
+  assert.equal(plan.durationDays, 30);
+  assert.equal((await ctx.builderBrowser.request('/subscription/plans')).status, 200);
+  const duplicate = await ctx.adminBrowser.request('/subscription/admin/plans', {
+    method: 'POST',
+    token: ctx.admin.accessToken,
+    body: {
+      name: ' starter ',
+      price: '20',
+      currency: 'USD',
+      propertyLimit: 4,
+      durationDays: 7,
+      active: true,
+    },
+  });
+  assert.equal(duplicate.status, 409);
+  const orderId = randomUUID();
+  await ctx.fixture.db.insert(paymentOrders).values({
+    id: orderId,
+    userId: ctx.builder.user.id,
+    planId: plan.id,
+    planSnapshot: { durationDays: 30 },
+    chargedAmount: '10.00',
+    chargedCurrency: 'INR',
+    status: 'pending',
+    createdAt: new Date(),
+  });
+  await ctx.fixture.db.delete(systemSettings).where(eq(systemSettings.key, 'FREE_PROPERTY_LIMIT'));
+  const missingFallback = await ctx.adminBrowser.request(`/subscription/admin/plans/${plan.id}`, {
+    method: 'DELETE',
+    token: ctx.admin.accessToken,
+  });
+  assert.equal(missingFallback.status, 503);
+  await ctx.fixture.db.insert(systemSettings).values({
+    key: 'FREE_PROPERTY_LIMIT',
+    value: 3,
+    createdAt: new Date(),
+  });
+  const blocked = await ctx.adminBrowser.request(`/subscription/admin/plans/${plan.id}`, {
+    method: 'DELETE',
+    token: ctx.admin.accessToken,
+  });
+  assert.equal(blocked.status, 409);
+  await ctx.fixture.db
+    .update(paymentOrders)
+    .set({ status: 'captured' })
+    .where(eq(paymentOrders.id, orderId));
+  const capturedBlocked = await ctx.adminBrowser.request(`/subscription/admin/plans/${plan.id}`, {
+    method: 'DELETE',
+    token: ctx.admin.accessToken,
+  });
+  assert.equal(capturedBlocked.status, 409);
+  await ctx.fixture.db
+    .update(paymentOrders)
+    .set({ status: 'failed' })
+    .where(eq(paymentOrders.id, orderId));
+  const removed = await ctx.adminBrowser.request(`/subscription/admin/plans/${plan.id}`, {
+    method: 'DELETE',
+    token: ctx.admin.accessToken,
+  });
+  assert.equal(removed.status, 204);
+  const [retained] = await ctx.fixture.db
+    .select()
+    .from(subscriptionPlans)
+    .where(eq(subscriptionPlans.id, plan.id));
+  assert.equal(retained.active, false);
+});
+
+test('plan edits affect current allowance while expiry remains tied to the purchased snapshot', async (t) => {
+  const ctx = await setup(t, 5);
+  const planResponse = await ctx.adminBrowser.request('/subscription/admin/plans', {
+    method: 'POST',
+    token: ctx.admin.accessToken,
+    body: {
+      name: 'Snapshot plan',
+      price: '12.50',
+      currency: 'INR',
+      propertyLimit: 2,
+      durationDays: 30,
+      active: true,
+    },
+  });
+  const plan = (await planResponse.json()).data;
+  const orderId = randomUUID();
+  const eventId = randomUUID();
+  const startedAt = new Date(Date.now() - 2 * 86_400_000);
+  await ctx.fixture.db.insert(paymentOrders).values({
+    id: orderId,
+    userId: ctx.builder.user.id,
+    planId: plan.id,
+    planSnapshot: { duration: '30 days', price: '12.50', currency: 'INR' },
+    chargedAmount: '12.50',
+    chargedCurrency: 'INR',
+    status: 'applied',
+    createdAt: startedAt,
+  });
+  await ctx.fixture.db.insert(verifiedPaymentEvents).values({
+    id: eventId,
+    orderId,
+    provider: 'razorpay',
+    providerEventId: randomUUID(),
+    providerPaymentId: randomUUID(),
+    eventType: 'captured',
+    successful: true,
+    receivedAt: startedAt,
+    verifiedAt: startedAt,
+  });
+  await ctx.fixture.db.insert(entitlementHistory).values({
+    id: randomUUID(),
+    userId: ctx.builder.user.id,
+    planId: plan.id,
+    sourceOrderId: orderId,
+    sourceEventId: eventId,
+    sourceEventSuccessful: true,
+    startedAt,
+    endedAt: null,
+    status: 'active',
+  });
+  const updated = await ctx.adminBrowser.request(`/subscription/admin/plans/${plan.id}`, {
+    method: 'PATCH',
+    token: ctx.admin.accessToken,
+    body: { propertyLimit: 4, durationDays: 1, price: '99.00' },
+  });
+  assert.equal(updated.status, 200, await updated.clone().text());
+  const profile = await ctx.builderBrowser.request('/users/profile', {
+    token: ctx.builder.accessToken,
+  });
+  const entitlement = (await profile.json()).data.entitlement;
+  assert.equal(entitlement.planId, plan.id);
+  assert.equal(entitlement.limit, 4);
+  assert.equal(entitlement.configured, true);
+  assert.equal(new Date(entitlement.expiresAt).getTime(), startedAt.getTime() + 30 * 86_400_000);
+  await ctx.adminBrowser.request(`/subscription/admin/plans/${plan.id}`, {
+    method: 'PATCH',
+    token: ctx.admin.accessToken,
+    body: { active: false },
+  });
+  const afterDeactivation = await ctx.builderBrowser.request('/users/profile', {
+    token: ctx.builder.accessToken,
+  });
+  assert.equal((await afterDeactivation.json()).data.entitlement.planId, plan.id);
+});
+
+test('admin can configure the single FREE allowance and invalid settings are rejected', async (t) => {
+  const ctx = await setup(t, 3);
+  const saved = await ctx.adminBrowser.request('/subscription/admin/settings', {
+    method: 'POST',
+    token: ctx.admin.accessToken,
+    body: { key: 'FREE_PROPERTY_LIMIT', value: 0 },
+  });
+  assert.equal(saved.status, 200, await saved.clone().text());
+  assert.equal((await saved.json()).data.freePropertyLimit, 0);
+  const invalid = await ctx.adminBrowser.request('/subscription/admin/settings', {
+    method: 'POST',
+    token: ctx.admin.accessToken,
+    body: { key: 'OTHER_SETTING', value: 10 },
+  });
+  assert.equal(invalid.status, 400);
+  const allowance = await ctx.builderBrowser.request('/properties/my-allowance', {
+    token: ctx.builder.accessToken,
+  });
+  assert.deepEqual((await allowance.json()).data, { limit: 0, used: 0, remaining: 0 });
 });
 
 test('public discovery filters, sorts pages, serializes details and excludes hidden listings', async (t) => {

@@ -45,7 +45,7 @@ No public admin registration. Token payloads cannot enter logs. D50 selects bear
 
 ## Users and agencies
 
-Step 6 auth implementation note: session data is `{accessToken,expiresAt,user:{id,name,email,role}}`; profile fields are implemented in Step 8 and entitlement fields are added in Step 12. Technical support routes are `GET /auth/csrf`, `GET /auth/providers` (Google availability), protected `GET /auth/session` and `POST /auth/oauth/exchange`. All cookie-bearing writes require exact Origin plus `X-CSRF-Token`; refresh/logout take `{}`. Callback URLs carry only a short-lived browser-bound one-use code in the fragment. Local HTTP uses host-only Lax cookies without Secure; hosted cookies require Secure/`__Host-` and an explicit verified SameSite policy. Details and external gates are in `STEP_6_VERIFICATION.md`.
+Step 6 auth implementation note: session data is `{accessToken,expiresAt,user:{id,name,email,role}}`; profile fields are implemented in Step 8 and the own-profile `entitlement` summary is implemented in Step 12. Technical support routes are `GET /auth/csrf`, `GET /auth/providers` (Google availability), protected `GET /auth/session` and `POST /auth/oauth/exchange`. All cookie-bearing writes require exact Origin plus `X-CSRF-Token`; refresh/logout take `{}`. Callback URLs carry only a short-lived browser-bound one-use code in the fragment. Local HTTP uses host-only Lax cookies without Secure; hosted cookies require Secure/`__Host-` and an explicit verified SameSite policy. Details and external gates are in `STEP_6_VERIFICATION.md`.
 
 Step 8 implements the base profile fields and API serializers. The effective plan/allowance fields in `OwnProfile` are added with Step 12. `GET /users/builders/:id` returns the explicit public profile; Step 10 adds visible builder listings at `GET /properties/builders/:id`.
 | Method/path | Access/request | Response / behavior |
@@ -135,13 +135,13 @@ The unique `(userId,propertyId)` database constraint is the final duplicate guar
 |---|---|
 | GET /subscription/plans | public active Plan[] |
 | GET /subscription/admin/plans | admin all plans |
-| POST /subscription/admin/plans | admin name,price,propertyLimit,durationDays,active; 201 |
+| POST /subscription/admin/plans | admin name,price,currency,propertyLimit,durationDays,active; 201 |
 | PATCH /subscription/admin/plans/:id | admin partial fields; updated plan |
 | DELETE /subscription/admin/plans/:id | admin; 204 unless unsettled orders; configured FREE fallback |
 | GET /subscription/admin/settings | admin existing settings |
 | POST /subscription/admin/settings | admin {key:FREE_PROPERTY_LIMIT,value:number} |
 
-Nonempty unique name, nonnegative price/integer allowance, positive integer `durationDays` mapped to the stored interval for paid purchase, boolean active, reject unsupported keys. D45 treats price as major currency units and rejects an unrepresentable provider minor-unit amount rather than rounding; zero-price checkout remains forbidden. Stable IDs. Name/allowance changes affect subscribed-user view; price/duration changes affect future purchases. Deactivation blocks new orders but existing entitlement persists; admin deletion retains referenced history and applies configured FREE effective access after unsettled-order guards. No invented purchasable fallback IDs. Expiry uses server time; over-limit originals remain.
+Nonempty case-insensitively unique trimmed name, nonnegative price/integer allowance, explicitly selected currency, positive integer `durationDays` mapped to the stored interval, boolean active, reject unsupported keys. D45 treats price as major currency units and rejects an unrepresentable provider minor-unit amount rather than rounding; zero-price checkout remains forbidden. Stable IDs. Name/allowance changes affect subscribed-user view; price/duration changes affect future purchases, with expiry calculated from the immutable purchased duration snapshot. Deactivation blocks new orders but existing entitlement persists; admin deletion retains the inactive plan row/history and applies configured FREE effective access after unresolved-order guards. Missing FREE configuration blocks that deletion and quota mutations. No invented purchasable fallback IDs. Expiry uses server time; over-limit originals remain.
 
 Approved: reference plans by stable IDs, require an explicitly configured plan currency, charge in that currency without FX, reject zero-price checkout, and leave actual FREE/paid values and currency choices unseeded until provided. D45/D46 select the implementation edge defaults; Q05 still requires actual business configuration.
 
