@@ -8,6 +8,7 @@ import { apiBase } from '../lib/api-config';
 import { Price } from './currency';
 import { displayPrice, PropertyCards } from './property-cards';
 import { ErrorState } from './ui';
+import { FavoriteButton } from './favorites';
 
 function resolveMedia(url: string) {
   try {
@@ -23,6 +24,55 @@ export function PropertyDetailPage({ id }: { id: string }) {
   const [activeMedia, setActiveMedia] = useState(0);
   const [loadedId, setLoadedId] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [shareMessage, setShareMessage] = useState('');
+
+  async function shareProperty(title: string) {
+    const url = new URL(window.location.href);
+    url.search = '';
+    url.hash = '';
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title,
+          text: `Explore ${title} on Luxora Estates`,
+          url: url.toString(),
+        });
+        setShareMessage('');
+        return;
+      }
+    } catch (reason) {
+      if (reason instanceof DOMException && reason.name === 'AbortError') return;
+    }
+    try {
+      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(url.toString());
+      else {
+        const input = document.createElement('textarea');
+        input.value = url.toString();
+        input.setAttribute('readonly', '');
+        input.style.position = 'fixed';
+        input.style.opacity = '0';
+        document.body.append(input);
+        input.select();
+        const copied = document.execCommand('copy');
+        input.remove();
+        if (!copied) throw new Error('Copy unavailable');
+      }
+      setShareMessage('Property link copied.');
+    } catch {
+      setShareMessage(
+        'Sharing is unavailable in this browser. Copy the property URL from the address bar.',
+      );
+    }
+  }
+
+  function contactOnWhatsApp(phone: string, title: string) {
+    const propertyUrl = new URL(window.location.href);
+    propertyUrl.search = '';
+    propertyUrl.hash = '';
+    const message = `I am interested in ${title}: ${propertyUrl.toString()}`;
+    const url = `https://wa.me/${phone.replace(/\D/g, '')}?text=${encodeURIComponent(message)}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }
 
   useEffect(() => {
     let active = true;
@@ -138,6 +188,39 @@ export function PropertyDetailPage({ id }: { id: string }) {
           <p className="property-detail-price">
             {price ? <Price price={price} /> : 'Price unavailable'}
           </p>
+          <div className="property-detail-actions" aria-label="Property actions">
+            <FavoriteButton propertyId={property.id} />
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => void shareProperty(property.title)}
+            >
+              Share
+            </button>
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => window.print()}
+            >
+              Print Brief
+            </button>
+            {property.builder.phone ? (
+              <button
+                type="button"
+                className="button button-primary"
+                onClick={() => contactOnWhatsApp(property.builder.phone!, property.title)}
+              >
+                Contact on WhatsApp
+              </button>
+            ) : (
+              <span className="muted">WhatsApp contact unavailable</span>
+            )}
+          </div>
+          {shareMessage && (
+            <p role="status" className="field-hint">
+              {shareMessage}
+            </p>
+          )}
           <div className="property-facts">
             <div>
               <strong>{property.bedrooms}</strong>

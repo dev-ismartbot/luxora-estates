@@ -769,6 +769,7 @@ nav a:hover:not(.button) {
   gap: 20px;
 }
 .property-card {
+  position: relative;
   min-width: 0;
   overflow: hidden;
   background: var(--color-panel);
@@ -777,6 +778,52 @@ nav a:hover:not(.button) {
   transition:
     border-color var(--duration-hover) var(--ease-luxora),
     transform var(--duration-hover) var(--ease-luxora);
+}
+.favorite-control-wrap {
+  display: inline-flex;
+}
+.favorite-control {
+  position: absolute;
+  z-index: 2;
+  top: 12px;
+  right: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 12px;
+  color: var(--color-text);
+  background: var(--color-panel);
+  border: 1px solid var(--color-divider);
+  border-radius: 999px;
+  cursor: pointer;
+  text-decoration: none;
+}
+.favorite-control[aria-pressed='true'] {
+  color: var(--color-accent);
+}
+.favorite-control:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+.favorite-error {
+  display: block;
+  color: var(--color-danger, #b42318);
+  font-size: 12px;
+}
+.property-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 18px 0 24px;
+}
+.property-detail-actions .favorite-control {
+  position: static;
+}
+.unavailable-favorite {
+  position: relative;
+  margin-block: 12px;
 }
 .property-card:hover {
   border-color: var(--color-outline);
@@ -1171,6 +1218,46 @@ nav a:hover:not(.button) {
   .property-skeleton {
     animation: none;
     transition: none;
+  }
+}
+
+@media print {
+  @page {
+    margin: 16mm;
+  }
+  body {
+    color: #111 !important;
+    background: #fff !important;
+  }
+  .site-header,
+  .site-footer,
+  .breadcrumbs,
+  .property-detail-actions,
+  .gallery-thumbnails,
+  .discovery-section,
+  button,
+  a.button {
+    display: none !important;
+  }
+  .container.discovery-page {
+    width: 100%;
+    max-width: none;
+    padding: 0;
+  }
+  .property-detail-layout {
+    display: block;
+  }
+  .property-gallery-main {
+    max-height: 95mm;
+    object-fit: contain;
+  }
+  .property-detail-copy,
+  .property-detail-copy * {
+    color: #111 !important;
+  }
+  .property-detail-copy section,
+  .property-description {
+    break-inside: avoid;
   }
 }
 .site-footer {

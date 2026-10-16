@@ -3,6 +3,7 @@ import type { PropertyCard } from '@luxora/contracts';
 import { apiBase } from '../lib/api-config';
 import type { DisplayPrice } from '../lib/price';
 import { Price } from './currency';
+import { FavoriteButton } from './favorites';
 
 export function displayPrice(
   card: Pick<PropertyCard, 'price' | 'legacyPriceText'>,
@@ -47,6 +48,7 @@ export function PropertyCards({
         const price = displayPrice(property);
         return (
           <article className="property-card" key={property.id}>
+            <FavoriteButton propertyId={property.id} />
             <Link href={`/property/${property.id}`} className="property-card-link">
               {property.coverMedia ? (
                 <img

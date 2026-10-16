@@ -387,6 +387,118 @@ test('builder listing lifecycle enforces ownership, moderation conflicts, saved 
   );
 });
 
+test('favorites are private, unique, removable and retain hidden listings as safe markers', async (t) => {
+  const ctx = await setup(t);
+  assert.equal(
+    (await ctx.builderBrowser.request('/favorites')).status,
+    401,
+    'visitors cannot read favorites',
+  );
+  const image = await ctx.addMedia(ctx.builder.user.id);
+  const created = await ctx.builderBrowser.request('/properties', {
+    method: 'POST',
+    token: ctx.builder.accessToken,
+    body: input([image]),
+  });
+  const property = (await created.json()).data;
+  assert.equal(created.status, 201);
+  assert.equal(
+    (
+      await ctx.adminBrowser.request(`/properties/admin/approve/${property.id}`, {
+        method: 'PATCH',
+        token: ctx.admin.accessToken,
+      })
+    ).status,
+    200,
+  );
+
+  const save = () =>
+    ctx.builderBrowser.request(`/favorites/${property.id}`, {
+      method: 'POST',
+      token: ctx.builder.accessToken,
+    });
+  const firstSave = await save();
+  assert.equal(firstSave.status, 201, await firstSave.clone().text());
+  assert.equal((await save()).status, 200, 'repeat save is idempotent');
+  let listed = await ctx.builderBrowser.request('/favorites', { token: ctx.builder.accessToken });
+  assert.equal(listed.status, 200);
+  let items = (await listed.json()).data;
+  assert.equal(items.length, 1);
+  assert.equal(items[0].property.id, property.id);
+  assert.equal(items[0].unavailable, false);
+
+  const otherBrowser = browser(ctx.fixture.base);
+  const other = await otherBrowser.register('individual');
+  assert.equal(
+    (await otherBrowser.request('/favorites', { token: other.accessToken })).status,
+    200,
+  );
+  assert.deepEqual(
+    (await (await otherBrowser.request('/favorites', { token: other.accessToken })).json()).data,
+    [],
+  );
+  assert.equal(
+    (
+      await otherBrowser.request(`/favorites/${property.id}`, {
+        method: 'DELETE',
+        token: other.accessToken,
+      })
+    ).status,
+    404,
+    'another account cannot remove this user favorite',
+  );
+
+  assert.equal(
+    (
+      await ctx.builderBrowser.request(`/properties/request-delete/${property.id}`, {
+        method: 'POST',
+        token: ctx.builder.accessToken,
+        body: {},
+      })
+    ).status,
+    201,
+  );
+  assert.equal(
+    (
+      await ctx.adminBrowser.request(`/properties/admin/approve-delete/${property.id}`, {
+        method: 'DELETE',
+        token: ctx.admin.accessToken,
+      })
+    ).status,
+    204,
+  );
+  listed = await ctx.builderBrowser.request('/favorites', { token: ctx.builder.accessToken });
+  items = (await listed.json()).data;
+  assert.equal(items[0].unavailable, true);
+  assert.equal(items[0].property, null);
+  assert.equal(
+    (
+      await ctx.builderBrowser.request(`/favorites/${property.id}`, {
+        method: 'POST',
+        token: ctx.builder.accessToken,
+      })
+    ).status,
+    404,
+    'hidden properties cannot be newly saved',
+  );
+  assert.equal(
+    (
+      await ctx.builderBrowser.request(`/favorites/${property.id}`, {
+        method: 'DELETE',
+        token: ctx.builder.accessToken,
+      })
+    ).status,
+    204,
+    'hidden favorite remains removable',
+  );
+  const absent = await ctx.builderBrowser.request(`/favorites/${property.id}`, {
+    method: 'DELETE',
+    token: ctx.builder.accessToken,
+  });
+  assert.equal(absent.status, 404);
+  assert.equal((await absent.json()).error.code, 'FAVORITE_NOT_FOUND');
+});
+
 test('listing quota is locked per builder and only one concurrent submission can use the final slot', async (t) => {
   const ctx = await setup(t, 1);
   const mediaA = await ctx.addMedia(ctx.builder.user.id);

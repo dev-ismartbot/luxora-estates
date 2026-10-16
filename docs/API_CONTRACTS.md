@@ -124,11 +124,11 @@ Lock original/request and resolve only once. Invalid/stale/conflicting transitio
 ## Favorites
 | Method/path | Result |
 |---|---|
-| GET /favorites | own collection with hidden listings reduced to unavailable markers |
+| GET /favorites | own collection: {propertyId,createdAt,property,unavailable}; hidden listings return property:null and unavailable:true |
 | POST /favorites/:propertyId | available property; 201 new or 200 existing |
 | DELETE /favorites/:propertyId | 204 removed or 404 FAVORITE_NOT_FOUND |
 
-Unique(userId,propertyId). UI optimistic update, rollback on failure, refresh collection; visitor login prompt.
+The unique `(userId,propertyId)` database constraint is the final duplicate guard. Mutations use only the authenticated principal. Save rejects a property that is not publicly available. The listing keeps an unavailable favorite marker for removal after soft deletion or moderation changes. UI controls update optimistically, restore prior state on request failure, and refresh the collection after a successful mutation; visitors are sent to sign-in. Property detail actions share its canonical URL with native share or clipboard fallback, open a print brief containing existing listing data, and start a WhatsApp message to the builder's public phone when one exists. See `STEP_11_VERIFICATION.md`; device/browser handoff checks remain in the project-end manual pass.
 
 ## Plans/settings
 | Method/path | Access/input / behavior |

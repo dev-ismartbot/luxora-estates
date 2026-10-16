@@ -24,6 +24,7 @@ import { configureApplication } from '../dist/application.js';
 import { UsersModule } from '../dist/users/users.module.js';
 import { MediaModule } from '../dist/media/media.module.js';
 import { PropertiesModule } from '../dist/properties/properties.module.js';
+import { FavoritesModule } from '../dist/favorites/favorites.module.js';
 
 export async function startAuthFixture(port = 0, frontendURL = 'http://localhost:3000') {
   config({ path: ['.env.local', '.env'], quiet: true });
@@ -72,6 +73,7 @@ export async function startAuthFixture(port = 0, frontendURL = 'http://localhost
       'subscription_plans',
       'payment_orders',
       'properties',
+      'favorites',
       'property_edit_requests',
       'property_deletion_requests',
       'system_settings',
@@ -89,6 +91,9 @@ export async function startAuthFixture(port = 0, frontendURL = 'http://localhost
     );
     await admin.query(
       `ALTER TABLE "${namespace}".properties ADD FOREIGN KEY (owner_id) REFERENCES "${namespace}".users(id)`,
+    );
+    await admin.query(
+      `ALTER TABLE "${namespace}".favorites ADD FOREIGN KEY (user_id) REFERENCES "${namespace}".users(id), ADD FOREIGN KEY (property_id) REFERENCES "${namespace}".properties(id)`,
     );
     await admin.query(
       `ALTER TABLE "${namespace}".property_media ADD FOREIGN KEY (property_id) REFERENCES "${namespace}".properties(id)`,
@@ -158,6 +163,7 @@ export async function startAuthFixture(port = 0, frontendURL = 'http://localhost
         UsersModule,
         MediaModule,
         PropertiesModule,
+        FavoritesModule,
         HttpFoundationModule.register({
           imports: [TestAuthModule],
           tokenVerifier: { provide: AccessTokenVerifier, useExisting: AuthService },

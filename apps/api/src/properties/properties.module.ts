@@ -6,5 +6,6 @@ import { ExchangeRatesService } from './exchange-rates.service.js';
 @Module({
   controllers: [PropertiesController],
   providers: [PropertiesService, ExchangeRatesService],
+  exports: [PropertiesService],
 })
 export class PropertiesModule {}

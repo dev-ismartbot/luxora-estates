@@ -10,6 +10,7 @@ const errors = {
   FORBIDDEN: [403, 'This action is not permitted.'],
   ORIGIN_FORBIDDEN: [403, 'This origin is not permitted.'],
   NOT_FOUND: [404, 'Resource not found.'],
+  FAVORITE_NOT_FOUND: [404, 'Favorite was not found.'],
   CONFLICT: [409, 'The request conflicts with current state.'],
   EMAIL_IN_USE: [409, 'An account with this email already exists. Sign in or use another email.'],
   COMPANY_IN_USE: [409, 'A builder account already uses this company name.'],

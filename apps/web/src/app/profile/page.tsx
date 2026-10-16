@@ -13,6 +13,8 @@ import {
 } from '@luxora/contracts';
 import { apiBase, auth, useAuth } from '../../components/auth-provider';
 import { WorkspaceShell } from '../../components/site-shell';
+import { FavoriteButton, useFavorites } from '../../components/favorites';
+import { PropertyCards } from '../../components/property-cards';
 import { Badge, Button, Card, Input, Textarea, useToast } from '../../components/ui';
 
 async function readData<T>(response: Response, parse: (value: unknown) => T): Promise<T> {
@@ -25,6 +27,7 @@ export default function ProfilePage() {
   const { session, ready } = useAuth();
   const router = useRouter();
   const toast = useToast();
+  const favorites = useFavorites();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -263,6 +266,34 @@ export default function ProfilePage() {
         <Button variant="primary" loading={saving} onClick={() => void save()}>
           {saving ? 'Saving…' : 'Save profile'}
         </Button>
+        <section className="profile-listings" aria-labelledby="saved-homes-title">
+          <h2 id="saved-homes-title">Saved homes</h2>
+          {!favorites.ready && <p role="status">Loading saved homes…</p>}
+          {favorites.error && (
+            <p role="alert" className="field-error">
+              {favorites.error}
+            </p>
+          )}
+          {favorites.ready && !favorites.error && favorites.items.length === 0 && (
+            <p className="muted">You have not saved any homes yet.</p>
+          )}
+          {favorites.items.some((item) => item.property) && (
+            <PropertyCards
+              properties={favorites.items.flatMap((item) => (item.property ? [item.property] : []))}
+            />
+          )}
+          {favorites.items
+            .filter((item) => item.unavailable)
+            .map((item) => (
+              <article className="card listing-row unavailable-favorite" key={item.propertyId}>
+                <div>
+                  <h3>Saved property unavailable</h3>
+                  <p>This listing is no longer available.</p>
+                </div>
+                <FavoriteButton propertyId={item.propertyId} />
+              </article>
+            ))}
+        </section>
         {profile?.role === 'builder' && (
           <section className="profile-listings" aria-labelledby="my-listings-title">
             <h2 id="my-listings-title">My listings</h2>

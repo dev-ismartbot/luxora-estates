@@ -17,7 +17,7 @@
     "lint": "eslint scripts tests eslint.config.mjs && pnpm -r run lint",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "pnpm --filter @luxora/contracts build && pnpm --filter @luxora/api test && node --import tsx --test tests/foundation.test.ts tests/auth-client.test.ts tests/price.test.ts",
+    "test": "pnpm --filter @luxora/contracts build && pnpm --filter @luxora/api test && node --import tsx --test tests/foundation.test.ts tests/auth-client.test.ts tests/favorites.test.ts tests/price.test.ts",
     "test:db": "pnpm --filter @luxora/contracts build && pnpm --filter @luxora/api test:db",
     "preview:auth:local": "pnpm --filter @luxora/contracts build && pnpm --filter @luxora/api build && node scripts/preview-auth-local.mjs",
     "auth:setup:local": "pnpm --filter @luxora/contracts build && pnpm --filter @luxora/api auth:setup:local",
