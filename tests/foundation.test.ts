@@ -22,6 +22,34 @@ test('local skeleton starts without provider credentials', () => {
   assert.equal(env.PORT, 4000);
   assert.equal(env.DATABASE_URL, undefined);
 });
+test('Razorpay credentials require an explicit environment mode', () => {
+  assert.equal(
+    ApiEnvironmentSchema.safeParse({ RAZORPAY_KEY_ID: 'rzp_test_fixture' }).success,
+    false,
+  );
+  assert.equal(
+    ApiEnvironmentSchema.safeParse({
+      RAZORPAY_KEY_ID: 'rzp_test_fixture',
+      RAZORPAY_KEY_SECRET: 'fixture-secret',
+    }).success,
+    false,
+  );
+  assert.equal(
+    ApiEnvironmentSchema.safeParse({
+      RAZORPAY_KEY_ID: 'rzp_live_fixture',
+      RAZORPAY_KEY_SECRET: 'fixture-secret',
+      RAZORPAY_MODE: 'test',
+    }).success,
+    false,
+  );
+  const configured = ApiEnvironmentSchema.parse({
+    RAZORPAY_KEY_ID: 'rzp_test_fixture',
+    RAZORPAY_KEY_SECRET: 'fixture-secret',
+    RAZORPAY_MODE: 'test',
+  });
+  assert.equal(configured.RAZORPAY_MODE, 'test');
+  assert.equal(configured.RAZORPAY_API_TIMEOUT_MS, 8000);
+});
 test('hosted environments reject implicit localhost and development builds', () => {
   assert.equal(ApiEnvironmentSchema.safeParse({ APP_ENV: 'prod' }).success, false);
   assert.equal(

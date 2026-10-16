@@ -49,6 +49,7 @@ try {
         'enquiries',
         'appointments',
         'newsletter_subscriptions',
+        'public_form_idempotency',
         'chat_filter_state',
         'auth_flows',
         'oauth_identities',
@@ -74,6 +75,7 @@ try {
         'enquiries',
         'appointments',
         'newsletter_subscriptions',
+        'public_form_idempotency',
         'chat_filter_state',
         'auth_flows',
         'oauth_identities',
@@ -98,7 +100,7 @@ try {
     numeric_scale: number | null;
     column_default: string | null;
   }>(
-    "select table_name, column_name, is_nullable, data_type, numeric_precision, numeric_scale, column_default from information_schema.columns where table_schema = 'public' and (table_name in ('refresh_sessions', 'property_edit_requests', 'property_deletion_requests', 'subscription_plans', 'system_settings', 'payment_orders', 'verified_payment_events', 'entitlement_history', 'enquiries', 'appointments', 'newsletter_subscriptions', 'chat_filter_state') or (table_name in ('users', 'properties') and column_name = 'deleted_at') or (table_name = 'users' and column_name in ('photo_media_id', 'specializations')) or (table_name = 'properties' and column_name = any($1)) or (table_name = 'property_media' and column_name in ('upload_status', 'owner_id')))",
+    "select table_name, column_name, is_nullable, data_type, numeric_precision, numeric_scale, column_default from information_schema.columns where table_schema = 'public' and (table_name in ('refresh_sessions', 'property_edit_requests', 'property_deletion_requests', 'subscription_plans', 'system_settings', 'payment_orders', 'verified_payment_events', 'entitlement_history', 'enquiries', 'appointments', 'newsletter_subscriptions', 'public_form_idempotency', 'chat_filter_state') or (table_name in ('users', 'properties') and column_name = 'deleted_at') or (table_name = 'users' and column_name in ('photo_media_id', 'specializations')) or (table_name = 'properties' and column_name = any($1)) or (table_name = 'property_media' and column_name in ('upload_status', 'owner_id'))) ",
     [
       [
         'latitude',
@@ -159,8 +161,8 @@ try {
   ];
   if (
     names.join(',') !==
-      'appointments,auth_flows,chat_filter_state,enquiries,entitlement_history,favorites,newsletter_subscriptions,oauth_identities,payment_orders,properties,property_deletion_requests,property_edit_requests,property_media,refresh_sessions,subscription_plans,system_settings,users,verified_payment_events' ||
-    journal.rows[0]?.total !== 14 ||
+      'appointments,auth_flows,chat_filter_state,enquiries,entitlement_history,favorites,newsletter_subscriptions,oauth_identities,payment_orders,properties,property_deletion_requests,property_edit_requests,property_media,public_form_idempotency,refresh_sessions,subscription_plans,system_settings,users,verified_payment_events' ||
+    journal.rows[0]?.total !== 16 ||
     userNameUniqueConstraint.rowCount !== 0 ||
     builderCompanyIndex.rowCount !== 1 ||
     !builderCompanyIndex.rows[0]?.indexdef.includes('lower(btrim(company))') ||
@@ -315,6 +317,10 @@ try {
     "select tgname from pg_trigger where tgrelid = 'public.payment_orders'::regclass and not tgisinternal and tgname = 'payment_orders_preserve_terms_before_update'",
   );
   const requiredPaymentColumns: [string, string, string, string][] = [
+    ['payment_orders', 'provider_order_id', 'text', 'YES'],
+    ['payment_orders', 'provider_receipt', 'text', 'YES'],
+    ['payment_orders', 'idempotency_key', 'text', 'YES'],
+    ['payment_orders', 'idempotency_payload_hash', 'text', 'YES'],
     ['payment_orders', 'plan_snapshot', 'jsonb', 'NO'],
     ['payment_orders', 'charged_amount', 'numeric', 'NO'],
     ['payment_orders', 'charged_currency', 'text', 'NO'],
@@ -350,6 +356,9 @@ try {
   const requiredPaymentIndexes = [
     'payment_orders_user_id_idx',
     'payment_orders_plan_id_idx',
+    'payment_orders_provider_order_unique',
+    'payment_orders_provider_receipt_unique',
+    'payment_orders_user_idempotency_unique',
     'verified_payment_events_order_id_idx',
     'verified_payment_events_provider_payment_idx',
     'entitlement_history_user_id_idx',
@@ -407,6 +416,11 @@ try {
     ['appointments', 'idempotency_key', 'text', 'NO'],
     ['newsletter_subscriptions', 'email', 'text', 'NO'],
     ['newsletter_subscriptions', 'idempotency_key', 'text', 'NO'],
+    ['public_form_idempotency', 'form_type', 'text', 'NO'],
+    ['public_form_idempotency', 'idempotency_key', 'text', 'NO'],
+    ['public_form_idempotency', 'payload_hash', 'text', 'NO'],
+    ['public_form_idempotency', 'response_id', 'uuid', 'NO'],
+    ['public_form_idempotency', 'response_status', 'integer', 'NO'],
   ];
   const formConstraints = await client.query<{
     conname: string;
@@ -414,7 +428,7 @@ try {
     confdeltype: string;
     confupdtype: string;
   }>(
-    "select conname, contype, confdeltype, confupdtype from pg_constraint where conrelid in ('public.enquiries'::regclass, 'public.appointments'::regclass, 'public.newsletter_subscriptions'::regclass)",
+    "select conname, contype, confdeltype, confupdtype from pg_constraint where conrelid in ('public.enquiries'::regclass, 'public.appointments'::regclass, 'public.newsletter_subscriptions'::regclass, 'public.public_form_idempotency'::regclass)",
   );
   const formIndexes = await client.query<{ indexname: string }>(
     "select indexname from pg_indexes where schemaname = 'public' and tablename in ('enquiries', 'appointments')",
@@ -433,6 +447,16 @@ try {
       formConstraints.rows.some(
         (row) => row.conname === `${tableName}_idempotency_key_unique` && row.contype === 'u',
       ),
+    ) ||
+    !formConstraints.rows.some(
+      (row) => row.conname === 'public_form_idempotency_type_key_unique' && row.contype === 'u',
+    ) ||
+    ![
+      'public_form_idempotency_form_type',
+      'public_form_idempotency_hash',
+      'public_form_idempotency_status',
+    ].every((name) =>
+      formConstraints.rows.some((row) => row.conname === name && row.contype === 'c'),
     ) ||
     !formConstraints.rows.some(
       (row) => row.conname === 'newsletter_subscriptions_email_unique' && row.contype === 'u',

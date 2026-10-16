@@ -2,9 +2,9 @@
 
 Status: partial schema coverage because policy gates remain open. Migrations `0000`–`0009` were applied to and verified in `localhost/luxora_estates_local`. No hosted database was contacted.
 
-Step 6 subsequently added append-only `0010_polite_shatterstar.sql` for refresh session IDs, OAuth identities and one-use auth flows. The current verifier covers eighteen tables and eleven journal entries. Counts below document the earlier Step 4 boundary; current auth additions are in `STEP_6_VERIFICATION.md`.
+Step 6 subsequently added append-only `0010_polite_shatterstar.sql` for refresh session IDs, OAuth identities and one-use auth flows. The current verifier covers nineteen tables and sixteen journal entries. Counts below document the earlier Step 4 boundary; current auth additions are in `STEP_6_VERIFICATION.md` and later schema additions in their step verification reports.
 
-Step 8 subsequently added append-only `0011_known_mockingbird.sql` with profile-photo media reference and builder specializations. Migration `0012_flowery_zuras.sql` removes the legacy unique constraint on user names; names may repeat while email remains unique. Migration `0013_heavy_ares.sql` allows only one active builder account per normalized company name (D53). The current verifier covers eighteen tables and fourteen journal entries. See `STEP_8_VERIFICATION.md` for Step 8 schema evidence and `PROJECT_STATE.md` for these user corrections.
+Step 8 subsequently added append-only `0011_known_mockingbird.sql` with profile-photo media reference and builder specializations. Migration `0012_flowery_zuras.sql` removes the legacy unique constraint on user names; names may repeat while email remains unique. Migration `0013_heavy_ares.sql` allows only one active builder account per normalized company name (D53). See `STEP_8_VERIFICATION.md` for Step 8 schema evidence and `PROJECT_STATE.md` for later schema counts and user corrections.
 
 ## Implemented tables
 

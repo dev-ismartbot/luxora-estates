@@ -64,9 +64,10 @@ These sequences consolidate the supplied proposal. Apply decision-status precede
 4. Existing over-limit listings stay; block further creation until usage is below allowance. No plan or allowance is seeded.
 
 ## F10 Saved public submissions
-1. Viewing: open form, required contact/date, validate, save, receipt, retain input on retry.
-2. Appointment: existing chat card form, site visit/video tour, contacts/date/time/notes, required name/phone/date and no past appointment date; save receipt.
-3. Newsletter: home/footer email -> normalize/validate -> duplicate-safe persistence -> nonrevealing success. No email-sent claim or campaign added.
+1. Viewing: open the property-detail dialog, validate required contact/date, recheck public property availability, save and show a request receipt; retain input on retry.
+2. Appointment: save site/video requests with required name/phone/date and optional literal time/email/notes; reject past dates against UTC. The reusable request form is ready; chat-card integration belongs to Step 15. The request is not a confirmed slot.
+3. Newsletter: home/footer email -> trim/lowercase and validate -> duplicate-safe persistence -> nonrevealing success. No email-sent claim or campaign added.
+4. All three use endpoint-scoped idempotency keys: replay the same payload's prior result and return 409 if a key is reused with changed content. Public writes use configurable per-endpoint IP limits.
 
 ## F11 Advisor
 1. Mount floating or /chat, never duplicate floating instance on /chat; owner-scoped visible history from session storage or welcome/quick prompts.

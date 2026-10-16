@@ -60,6 +60,8 @@ Every applicable component needs default/focus/hover/disabled/loading/empty/erro
 
 Viewing and chat appointment receipts say **Request received** and **A request is not a confirmed appointment**. Newsletter never claims an email was sent. Price labels preserve fixed/starting/range/contact and currency conventions; never truncate important numeric values. Render listings as actual inventory, not generated concept examples.
 
+Public viewing and newsletter forms keep entered values after a failed request and show persistent inline errors. Newsletter success confirms only that a normalized subscription record exists; it does not say an email was sent. The appointment form keeps DATE and optional TIME as literal preferences and is integrated into chat in Step 15.
+
 ## 3D asset specification
 One live brand scene on home; other pages use real listing media and flat data surfaces. Pavilion is illustrative architecture, not an available property or promised virtual-tour feature.
 

@@ -57,7 +57,8 @@ No cloud resources, URLs, IDs, credentials, or deployments have been independent
 | Nest database | `DATABASE_URL`; migration-only URL/credential through release runner |
 | Nest auth | `JWT_SECRET`, `JWT_REFRESH_SECRET`, expiration values; session/CSRF design Q01 |
 | Nest OAuth | Google and LinkedIn client IDs/secrets/callback URLs |
-| Nest payments | Razorpay key ID/secret; environment-validated mode |
+| Nest payments | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, required `RAZORPAY_MODE=test|live` when credentials are present, and optional `RAZORPAY_API_TIMEOUT_MS` (default 8000 ms). The `rzp_test_`/`rzp_live_` key prefix must match the selected mode. Keys are server-only; never add them to frontend variables. |
+| Nest public forms | `PUBLIC_WRITE_RATE_LIMIT` defaults to 10 writes per endpoint/client socket address within `RATE_LIMIT_WINDOW_MS` (default 60 seconds). This is process-local and uses the socket address; forwarded headers are not trusted. |
 | Nest storage | `MEDIA_STORAGE_DRIVER=supabase`, `SUPABASE_URL`, private `SUPABASE_MEDIA_BUCKET`, server-only `SUPABASE_SERVICE_ROLE_KEY`; local uses ignored `.local-media` |
 | Geocoding/chat/currency | Provider settings and documented fallback overrides from the source inventory |
 | Deployment | `APP_ENV`, `NODE_ENV`, `PORT`, `FRONTEND_URL`, exact allowed origins |

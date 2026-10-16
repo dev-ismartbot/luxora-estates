@@ -5,6 +5,7 @@ import { useState, type ReactNode } from 'react';
 import { AccountBar } from './auth-provider';
 import { CurrencySelect } from './currency';
 import { Button, Drawer } from './ui';
+import { NewsletterForm } from './newsletter-form';
 
 // Activate destinations when their numbered feature step supplies the page.
 const publicItems = [
@@ -85,6 +86,10 @@ export function SiteShell({ children }: { children: ReactNode }) {
         {children}
       </div>
       <footer className="site-footer container">
+        <section className="footer-newsletter" aria-labelledby="footer-newsletter-title">
+          <h2 id="footer-newsletter-title">Stay connected</h2>
+          <NewsletterForm compact />
+        </section>
         <div className="footer-top">
           <div>
             <Link href="/" className="footer-brand">

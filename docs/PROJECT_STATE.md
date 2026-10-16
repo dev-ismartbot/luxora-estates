@@ -1,6 +1,6 @@
 # Project state
 
-Updated: 2026-10-16. Step 11 is committed locally as `c30715c feat: add favorites and property actions`; it was not pushed. Step 12 — plans and entitlements is implemented locally in this checkpoint. Step 11 checks passed: `pnpm check`, 15 local API DB tests, and webpack production build. The default Turbopack production build still panics while processing `globals.css`. Local demo fixtures remain verified in all 18 application tables. Step 12 adds no schema migration and leaves `FREE_PROPERTY_LIMIT` and plan rows unseeded. Browser/provider/hosted checks remain deferred to the project-end manual-work pass. Real OAuth, hosted cookies, Supabase Storage and hosted upload transport remain unverified external gates.
+Updated: 2026-10-16. Steps 13–14 are implemented locally and remain uncommitted at this review checkpoint. Branch `codex/steps-5-8-auth-profile-media`; HEAD remains `503a7b1 feat: add plans and entitlements`. Append-only migrations 0014–0015 are applied and verified only on local `luxora_estates_local` (19 application tables, 19 foreign keys, 16 migration journal entries). Step 13 uses provider mocks; Step 14 uses isolated local PostgreSQL/HTTP tests. No provider transaction, hosted access, deployment, commit or push occurred. Plan/FREE values remain unseeded. Prior real OAuth, hosted cookies, Supabase Storage and hosted upload transport remain unverified external gates.
 
 Hosting decision (2026-10-14): Initial release uses `main`, one Vercel frontend project, one Render NestJS service and one Supabase project. A second hosted environment is deferred until after project completion. Local development remains supported; existing `APP_ENV` values remain valid. Hosted release values are `APP_ENV=prod` and `NODE_ENV=production`.
 
@@ -29,12 +29,16 @@ Public-form schema update (2026-10-15): D42 and `0008_nervous_maddog.sql` add vi
 Chat-context schema update (2026-10-15): D43 and `0009_bent_microbe.sql` add owner-bound `chat_filter_state` with JSONB context, documented history caps, separate context expiry and paired expiring lock fields. Applied and verified only in `luxora_estates_local`; no chatbot endpoint, provider integration or cleanup behavior was added.
 
 ## Status
-Steps 1, 2, 5–12 are complete within their local implementation scopes. Step 6 email/password/session behavior is complete locally; OAuth is implemented with simulated-provider and cryptographic tests, but real provider and hosted-cookie verification remain pending. Step 3 local preparation is complete; the user confirms deployed frontend/backend and Supabase creation, while hosted configuration is unverified here. Step 4 foundational schema is locally verified and extended by migrations 0010–0013. Steps 9–12 evidence is in their verification reports. Steps 13–20 remain pending.
+Steps 1, 2, 5–14 are complete within their local implementation scopes. Step 6 email/password/session behavior is complete locally; OAuth is implemented with simulated-provider and cryptographic tests, but real provider and hosted-cookie verification remain pending. Step 3 local preparation is complete; the user confirms deployed frontend/backend and Supabase creation, while hosted configuration is unverified here. Step 4 foundational schema is locally verified and extended by migrations 0010–0015. Steps 9–14 evidence is in their verification reports. Steps 15–20 remain pending.
 
 ## Current implementation
 One pnpm workspace with apps/web (Next App Router/TypeScript/Tailwind), apps/api (Nest TypeScript ESM) and packages/contracts (shared Zod schemas/types). Health is served at GET /api/v1/health. Steps 7–10 provide the design system, profile/media workflows, listing/moderation, and public discovery. Root scripts support development, lint/type/format/test/build and runtime verification. Dependencies are pinned and lockfile is up to date.
 
-Step 4 established the Drizzle ORM/Kit and `pg` schema with sixteen partial-domain tables, generated versioned migration files and a localhost-only migration runner. Steps 6 and 8 added append-only auth/profile migrations. Schema coverage and deferred decisions are in `STEP_4_SCHEMA.md`.
+Step 13 adds authenticated Razorpay order creation and verification, immutable checkout snapshots, per-user idempotency, unresolved-order recovery, server-side capture/amount/currency/order checks, and once-only transactional entitlement replacement. `/subscription` starts Razorpay Checkout for configured paid plans; the legacy direct upgrade endpoint returns 410. Append-only migration 0014 adds provider order/receipt and idempotency references. No plan values or payment credentials are configured. Razorpay test/live behavior and browser purchase remain unverified until the project-end manual pass. See `STEP_13_VERIFICATION.md`.
+
+Step 14 adds public enquiry, appointment, and newsletter persistence routes with shared Zod validation, normalized email/phone, literal appointment DATE/TIME, availability checks, same-payload idempotency replay and conflict handling, and configurable per-endpoint socket-IP write limits. Property detail has a working viewing-request dialog; newsletter forms are connected on home/footer. The reusable appointment form saves requests and is ready for Step 15 chat-card integration. Migration 0015 stores endpoint-scoped payload hashes and replay references. No email is sent, appointment confirmed, or assignment made. See `STEP_14_VERIFICATION.md`.
+
+Step 4 established Drizzle ORM/Kit and `pg` with the initial partial-domain schema, versioned migrations and a localhost-only migration runner. The schema now has nineteen application tables; Steps 6, 8, 13 and 14 added append-only auth/profile/payment/public-form migrations through 0015. Schema coverage and deferred decisions are in `STEP_4_SCHEMA.md`.
 
 Step 5 adds immutable validated configuration, a managed lazy Drizzle/pg pool with transaction/shutdown support, a nonsecret database-connectivity readiness route, strict-validation and response-allowlist helpers, consistent safe errors/request-ID logs, default-deny authentication/role/ownership infrastructure, exact-origin credentialed CORS, JSON/request receive limits and bounded configurable process-local IP throttling. Production auth/owner adapters deny access until later feature modules supply real implementations. See `STEP_5_VERIFICATION.md` for defaults and reverse-proxy/distributed-limit boundaries.
 
@@ -100,13 +104,13 @@ Documentation checks for this pass: `pnpm format:check` and `git diff --check` p
 
 Partial by verification evidence. Local hosting configuration and a single-environment inventory are ready. Git `main` and `origin` exist locally. `develop` is no longer required for the initial release. Render's Singapore region and `free` web service plan are specified in the Blueprint. The user confirms that frontend and backend were deployed and Supabase was created using the documented guidance. Actual project IDs/URLs, Supabase region/plan, runtime health, provider settings, database state and automatic-deployment behavior have not been independently checked. Step 3 itself did not implement domain features.
 
-## Next action — Step 13
+## Next action — Step 15
 ```text
-Complete Step 13: Payments, following the locked prompt in IMPLEMENTATION_PLAN.md. Use fixtures and provider mocks until the end-of-project manual pass; do not contact hosted services or deploy without explicit authorization.
+Complete Step 15: Chat backend, following the locked prompt in IMPLEMENTATION_PLAN.md. Stop after that step and retain its review/commit checkpoint.
 ```
 
 ## Manual work
-Manual work: none now, per the user's request to defer manual actions until project end. At that pass, supply real FREE and paid plan values/currency before configuring or selling plans, review discovery/listing/favorites/plan screens, exercise browser handoffs, and verify provider/hosted behavior. No business values were seeded. A second hosted environment remains deferred until after project completion.
+Manual work: none now, per the user's request to defer manual actions until project end. At that pass, supply real FREE and paid plan values/currency before configuring or selling plans, provide Razorpay test credentials and complete a test transaction, review the browser checkout and payment recovery, and verify provider/hosted behavior. Live KYC/activation remains a later release action. No business values were seeded. A second hosted environment remains deferred until after project completion.
 
 ## Completion log
 | Step | Status | Evidence |
@@ -114,7 +118,7 @@ Manual work: none now, per the user's request to defer manual actions until proj
 | 1 | Documentation complete | VALIDATION_REPORT.md |
 | 2 | Foundation complete | STEP_2_VERIFICATION.md |
 | 3 | Partial by verification: repository configuration present; user confirms frontend/backend deployment and Supabase creation; hosted identity/settings/runtime unverified | `docs/ENVIRONMENTS.md`, `render.yaml`, `apps/web/vercel.json`; local `main` at `4b56e64` with `origin` configured before this documentation update |
-| 4 | Partial schema coverage: account/session, property/media/moderation, plan/settings, payment/entitlement, public-form and chat-context migrations verified locally; policy gates open | `docs/STEP_4_SCHEMA.md`; sixteen tables and ten journal entries verified |
+| 4 | Partial schema coverage: account/session, property/media/moderation, plan/settings, payment/entitlement, public-form and chat-context migrations verified locally; policy gates open | `docs/STEP_4_SCHEMA.md`; current local schema has nineteen tables and sixteen journal entries |
 | 5 | Complete locally: reusable backend foundation | `docs/STEP_5_VERIFICATION.md`; HTTP/authorization/serialization tests, real local transaction/readiness checks, workspace/runtime checks |
 | 6 | Implemented and verified locally; real OAuth/hosted-cookie checks pending | `docs/STEP_6_VERIFICATION.md`; eighteen tests, five local DB tests, build/runtime and browser QA; 0010 local only |
 | 7 | Complete locally; user visual review at checkpoint | STEP_7_VERIFICATION.md; reusable components, local fonts, responsive shells, static hero, precise currency display, internal preview and visual/keyboard QA |
@@ -123,7 +127,9 @@ Manual work: none now, per the user's request to defer manual actions until proj
 | 10 | Implemented locally; local fixtures verified across all application tables; browser/provider checks deferred | `docs/STEP_10_VERIFICATION.md`; discovery API/UI, 14 DB tests, workspace checks, webpack build; no migration |
 | 11 | Complete and committed locally as `c30715c`; not pushed | `docs/STEP_11_VERIFICATION.md`; favorites API/UI, unavailable markers, 15 local DB tests, workspace checks, webpack build; no migration |
 | 12 | Complete locally; checkpoint committed for this request | `docs/STEP_12_VERIFICATION.md`; plan/settings API and UI, quota/expiry integration and local DB tests; no migration or seeded business values |
-| 13–20 | Pending | No later domain implementation/deployment evidence |
+| 13 | Complete locally; Razorpay test flow not exercised | `docs/STEP_13_VERIFICATION.md`; migration 0014 and 22 local DB/HTTP tests |
+| 14 | Complete locally; appointment chat integration is Step 15; retention and hosted checks remain release gates | `docs/STEP_14_VERIFICATION.md`; migration 0015, 26 local DB/HTTP tests, workspace checks and schema verifier |
+| 15–20 | Pending | No later domain implementation/deployment evidence |
 
 ## Step 7 outcome
 
@@ -172,3 +178,11 @@ Stable-ID plan administration and the `FREE_PROPERTY_LIMIT` setting are implemen
 The profile includes an entitlement summary. Current allowance follows the plan's latest limit, while expiry follows the immutable purchased-duration snapshot. Existing over-limit listings remain and further submissions are blocked at the effective quota. Account and plan deletion treat captured-but-unapplied orders as unresolved. Subscription cards are informational; checkout and paid entitlement grants remain Step 13. No migration or business-value seed was added.
 
 Manual work now: none, per the user's request to defer all manual actions until project end. Real FREE/paid values and currency must be supplied before configuring or selling plans; this does not block Step 13 implementation using fixtures/mocks. Browser review is deferred to the project-end manual pass. See `STEP_12_VERIFICATION.md`.
+
+## Step 14 outcome
+
+Enquiry, appointment, and newsletter routes now validate with shared contracts and persist to PostgreSQL. Public property availability is checked on requests; appointment dates are validated against the UTC calendar day while DATE/TIME remain literal preferences. Idempotency is scoped per endpoint and records payload hashes/response references so retries replay and changed payloads conflict. Newsletter duplicates receive a generic success without email sending. Home/footer newsletter inputs and the property-detail viewing dialog are connected; the appointment form is prepared for the chat integration in Step 15. Append-only migration 0015 was applied and verified only on local `luxora_estates_local`.
+
+`pnpm check` passed. `pnpm --filter @luxora/api test:db` passed all 26 local PostgreSQL/HTTP tests. `pnpm --filter @luxora/api db:verify:local` verified nineteen tables, nineteen FKs, nineteen PKs, twelve unique constraints and sixteen journal entries. The webpack Next production build passed on the approved retry after a sandbox Windows `EPERM` on generated `.next` output. A local browser review confirmed the newsletter locations and viewing dialog render; request persistence is covered by HTTP/database tests. No provider, hosted environment, deployment, commit or push was used. See `STEP_14_VERIFICATION.md`.
+
+Manual work now: none. The Q02 retention/anonymization policy and hosted form/runtime verification remain release gates and do not block Step 15. Continue with Step 15 only after this review/commit checkpoint.

@@ -1264,6 +1264,54 @@ nav a:hover:not(.button) {
   border-top: 1px solid var(--color-divider);
   padding-block: 48px 24px;
 }
+.newsletter-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 0.8fr);
+  align-items: center;
+  gap: 48px;
+  padding-block: 64px;
+  border-top: 1px solid var(--color-divider);
+}
+.newsletter-section h2,
+.footer-newsletter h2 {
+  font-size: clamp(24px, 3vw, 32px);
+  margin: 8px 0 12px;
+}
+.newsletter-section p:not(.eyebrow),
+.footer-newsletter p:not(.field-error, .field-hint) {
+  color: var(--color-muted);
+}
+.newsletter-form,
+.stacked-form {
+  display: grid;
+  gap: 16px;
+  align-items: end;
+}
+.newsletter-form {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.newsletter-form .newsletter-message {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.newsletter-form-compact {
+  max-width: 520px;
+  margin-bottom: 32px;
+}
+.footer-newsletter {
+  padding-bottom: 32px;
+}
+.stacked-form {
+  margin-top: 16px;
+}
+.form-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.stacked-form > .button {
+  justify-self: start;
+}
 .footer-top,
 .footer-bottom {
   display: flex;
@@ -1551,6 +1599,13 @@ body:has(:focus-visible) .toast-region:not(:focus-within) {
   .footer-bottom {
     flex-direction: column;
     gap: 16px;
+  }
+  .newsletter-section {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+  .form-columns {
+    grid-template-columns: 1fr;
   }
   .footer-top nav {
     gap: 16px;

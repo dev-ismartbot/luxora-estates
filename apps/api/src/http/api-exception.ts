@@ -20,6 +20,7 @@ const errors = {
   INTERNAL_ERROR: [500, 'An unexpected error occurred.'],
   BAD_GATEWAY: [502, 'An upstream service failed.'],
   DEPENDENCY_UNAVAILABLE: [503, 'A required service is unavailable.'],
+  DIRECT_UPGRADE_DISABLED: [410, 'Complete payment verification to activate a plan.'],
 } as const;
 
 export type ApiErrorCode = keyof typeof errors;

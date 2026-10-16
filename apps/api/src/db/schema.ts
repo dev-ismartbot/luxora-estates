@@ -245,6 +245,10 @@ export const paymentOrders = pgTable(
     planSnapshot: jsonb('plan_snapshot').$type<Record<string, unknown>>().notNull(),
     chargedAmount: numeric('charged_amount').notNull(),
     chargedCurrency: text('charged_currency').notNull(),
+    providerOrderId: text('provider_order_id'),
+    providerReceipt: text('provider_receipt'),
+    idempotencyKey: text('idempotency_key'),
+    idempotencyPayloadHash: text('idempotency_payload_hash'),
     status: text('status').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
   },
@@ -253,6 +257,15 @@ export const paymentOrders = pgTable(
     unique('payment_orders_id_user_plan_unique').on(table.id, table.userId, table.planId),
     index('payment_orders_user_id_idx').on(table.userId),
     index('payment_orders_plan_id_idx').on(table.planId),
+    uniqueIndex('payment_orders_provider_order_unique')
+      .on(table.providerOrderId)
+      .where(sql`${table.providerOrderId} is not null`),
+    uniqueIndex('payment_orders_user_idempotency_unique')
+      .on(table.userId, table.idempotencyKey)
+      .where(sql`${table.idempotencyKey} is not null`),
+    uniqueIndex('payment_orders_provider_receipt_unique')
+      .on(table.providerReceipt)
+      .where(sql`${table.providerReceipt} is not null`),
   ],
 );
 
@@ -412,6 +425,29 @@ export const newsletterSubscriptions = pgTable(
       'newsletter_subscriptions_email_normalized',
       sql`${table.email} = lower(btrim(${table.email}))`,
     ),
+  ],
+);
+
+export const publicFormIdempotency = pgTable(
+  'public_form_idempotency',
+  {
+    id: uuid('id').primaryKey(),
+    formType: text('form_type').notNull(),
+    idempotencyKey: text('idempotency_key').notNull(),
+    payloadHash: text('payload_hash').notNull(),
+    // The form type selects which receipt table owns this UUID.
+    responseId: uuid('response_id').notNull(),
+    responseStatus: integer('response_status').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique('public_form_idempotency_type_key_unique').on(table.formType, table.idempotencyKey),
+    check(
+      'public_form_idempotency_form_type',
+      sql`${table.formType} in ('enquiry', 'appointment', 'newsletter')`,
+    ),
+    check('public_form_idempotency_hash', sql`${table.payloadHash} ~ '^[a-f0-9]{64}$'`),
+    check('public_form_idempotency_status', sql`${table.responseStatus} in (200, 201)`),
   ],
 );
 

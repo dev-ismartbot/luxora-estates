@@ -9,6 +9,7 @@ import { Price } from './currency';
 import { displayPrice, PropertyCards } from './property-cards';
 import { ErrorState } from './ui';
 import { FavoriteButton } from './favorites';
+import { EnquiryDialog } from './enquiry-dialog';
 
 function resolveMedia(url: string) {
   try {
@@ -25,6 +26,7 @@ export function PropertyDetailPage({ id }: { id: string }) {
   const [loadedId, setLoadedId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [shareMessage, setShareMessage] = useState('');
+  const [enquiryOpen, setEnquiryOpen] = useState(false);
 
   async function shareProperty(title: string) {
     const url = new URL(window.location.href);
@@ -192,6 +194,13 @@ export function PropertyDetailPage({ id }: { id: string }) {
             <FavoriteButton propertyId={property.id} />
             <button
               type="button"
+              className="button button-primary"
+              onClick={() => setEnquiryOpen(true)}
+            >
+              Request a viewing
+            </button>
+            <button
+              type="button"
               className="button button-secondary"
               onClick={() => void shareProperty(property.title)}
             >
@@ -263,6 +272,7 @@ export function PropertyDetailPage({ id }: { id: string }) {
           </Link>
         </div>
       </section>
+      <EnquiryDialog property={property} open={enquiryOpen} onClose={() => setEnquiryOpen(false)} />
       <section className="discovery-section" aria-labelledby="similar-title">
         <div className="section-heading">
           <div>

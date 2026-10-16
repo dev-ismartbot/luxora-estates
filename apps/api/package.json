@@ -10,7 +10,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint src scripts test drizzle.config.ts",
     "test": "pnpm build && node --test test/http.test.mjs test/auth.test.mjs",
-    "test:db": "pnpm build && node --test test/database.test.mjs test/auth-database.test.mjs test/media.test.mjs test/properties.test.mjs",
+    "test:db": "pnpm build && node --test test/database.test.mjs test/auth-database.test.mjs test/media.test.mjs test/properties.test.mjs test/payments.test.mjs test/public-forms.test.mjs",
     "db:generate": "drizzle-kit generate --config drizzle.config.ts",
     "auth:setup:local": "node --import tsx scripts/setup-local-auth.ts",
     "db:migrate:local": "node --import tsx scripts/migrate-local.ts",

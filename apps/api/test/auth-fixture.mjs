@@ -26,8 +26,13 @@ import { MediaModule } from '../dist/media/media.module.js';
 import { PropertiesModule } from '../dist/properties/properties.module.js';
 import { FavoritesModule } from '../dist/favorites/favorites.module.js';
 import { SubscriptionModule } from '../dist/subscription/subscription.module.js';
+import { PublicFormsModule } from '../dist/public-forms/public-forms.module.js';
 
-export async function startAuthFixture(port = 0, frontendURL = 'http://localhost:3000') {
+export async function startAuthFixture(
+  port = 0,
+  frontendURL = 'http://localhost:3000',
+  overrides = {},
+) {
   config({ path: ['.env.local', '.env'], quiet: true });
   if (
     process.env.APP_ENV !== 'local' ||
@@ -38,6 +43,7 @@ export async function startAuthFixture(port = 0, frontendURL = 'http://localhost
   const mediaDirectory = await mkdtemp(join(tmpdir(), 'luxora-media-test-'));
   const settings = parseApiEnvironment({
     ...process.env,
+    ...overrides,
     AUTH_ENABLED: true,
     JWT_SECRET: randomBytes(48).toString('base64url'),
     AUTH_RATE_LIMIT: 1000,
@@ -80,6 +86,10 @@ export async function startAuthFixture(port = 0, frontendURL = 'http://localhost
       'property_deletion_requests',
       'system_settings',
       'entitlement_history',
+      'enquiries',
+      'appointments',
+      'newsletter_subscriptions',
+      'public_form_idempotency',
     ])
       await admin.query(
         `CREATE TABLE "${namespace}"."${table}" (LIKE public."${table}" INCLUDING ALL)`,
@@ -167,6 +177,7 @@ export async function startAuthFixture(port = 0, frontendURL = 'http://localhost
         PropertiesModule,
         FavoritesModule,
         SubscriptionModule,
+        PublicFormsModule,
         HttpFoundationModule.register({
           imports: [TestAuthModule],
           tokenVerifier: { provide: AccessTokenVerifier, useExisting: AuthService },

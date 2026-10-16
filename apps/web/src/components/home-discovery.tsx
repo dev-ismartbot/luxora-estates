@@ -7,6 +7,7 @@ import type { PropertyCard } from '@luxora/contracts';
 import { PropertyCards } from './property-cards';
 import { StaticHero } from './static-hero';
 import { ErrorState } from './ui';
+import { NewsletterForm } from './newsletter-form';
 
 type Section<T> = { data: T; loading: boolean; error: string };
 type HomeLocation = {
@@ -330,6 +331,16 @@ export function HomeDiscovery() {
             </>
           )
         )}
+      </section>
+      <section className="newsletter-section container" aria-labelledby="newsletter-title">
+        <div>
+          <p className="eyebrow">A note from Luxora</p>
+          <h2 id="newsletter-title">A more considered way to find home.</h2>
+          <p>
+            Subscribe for occasional marketplace updates. We do not send an email from this form.
+          </p>
+        </div>
+        <NewsletterForm />
       </section>
     </main>
   );

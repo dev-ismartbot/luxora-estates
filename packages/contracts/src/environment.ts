@@ -48,12 +48,17 @@ export const ApiEnvironmentSchema = z
     JWT_REFRESH_EXPIRES_IN_SECONDS: z.coerce.number().int().min(300).max(2_592_000).default(604800),
     AUTH_COOKIE_SAME_SITE: z.enum(['lax', 'none']).optional(),
     AUTH_RATE_LIMIT: z.coerce.number().int().positive().max(1000).default(10),
+    PUBLIC_WRITE_RATE_LIMIT: z.coerce.number().int().positive().max(1000).default(10),
     GOOGLE_CLIENT_ID: z.string().min(1).optional(),
     GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
     GOOGLE_CALLBACK_URL: HttpUrlSchema.optional(),
     LINKEDIN_CLIENT_ID: z.string().min(1).optional(),
     LINKEDIN_CLIENT_SECRET: z.string().min(1).optional(),
     LINKEDIN_CALLBACK_URL: HttpUrlSchema.optional(),
+    RAZORPAY_KEY_ID: z.string().min(1).optional(),
+    RAZORPAY_KEY_SECRET: z.string().min(1).optional(),
+    RAZORPAY_MODE: z.enum(['test', 'live']).optional(),
+    RAZORPAY_API_TIMEOUT_MS: z.coerce.number().int().min(1000).max(30_000).default(8000),
     REQUEST_BODY_LIMIT_BYTES: z.coerce.number().int().positive().max(10_485_760).default(1_048_576),
     HTTP_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).max(300_000).default(30_000),
     RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).max(3_600_000).default(60_000),
@@ -149,6 +154,25 @@ export const ApiEnvironmentSchema = z
           });
       }
     }
+    if (
+      Boolean(env.RAZORPAY_KEY_ID) !== Boolean(env.RAZORPAY_KEY_SECRET) ||
+      (Boolean(env.RAZORPAY_KEY_ID) && !env.RAZORPAY_MODE)
+    )
+      ctx.addIssue({
+        code: 'custom',
+        path: ['RAZORPAY_KEY_ID'],
+        message: 'Razorpay key ID, secret and explicit test/live mode must be configured together',
+      });
+    if (
+      env.RAZORPAY_KEY_ID &&
+      env.RAZORPAY_MODE &&
+      !env.RAZORPAY_KEY_ID.startsWith(`rzp_${env.RAZORPAY_MODE}_`)
+    )
+      ctx.addIssue({
+        code: 'custom',
+        path: ['RAZORPAY_MODE'],
+        message: 'Razorpay key ID prefix must match the configured test/live mode',
+      });
     if (env.APP_ENV === 'local' && env.DATABASE_URL) {
       try {
         const url = new URL(env.DATABASE_URL);

@@ -10,6 +10,7 @@ import { AccessTokenVerifier } from './security/authorization.js';
 import { PropertiesModule } from './properties/properties.module.js';
 import { FavoritesModule } from './favorites/favorites.module.js';
 import { SubscriptionModule } from './subscription/subscription.module.js';
+import { PublicFormsModule } from './public-forms/public-forms.module.js';
 
 @Module({})
 export class AppModule {
@@ -25,6 +26,7 @@ export class AppModule {
         PropertiesModule,
         FavoritesModule,
         SubscriptionModule,
+        PublicFormsModule,
         HttpFoundationModule.register({
           imports: [AuthModule],
           tokenVerifier: { provide: AccessTokenVerifier, useExisting: AuthService },

@@ -203,11 +203,11 @@ Approved: persist media owner and upload status. Do not delete unreferenced file
 ## Approved form completion — proposed new routes
 | Method/path | Input | Response |
 |---|---|---|
-| POST /enquiries | propertyId,name,phone,email,preferredDate,message? | public/idempotent; 201 saved private-viewing Receipt |
-| POST /appointments | propertyId,visitType,date,time?,name,phone,email?,notes? | public/idempotent; 201 saved site-visit/video-tour Receipt |
-| POST /newsletter/subscriptions | email | public/idempotent; 201 new, 200 normalized duplicate, same nonrevealing success |
+| POST /enquiries | propertyId,name,phone,email,preferredDate,message? + `Idempotency-Key` | public; 201 create/replay; 409 changed-payload conflict; saved private-viewing Receipt |
+| POST /appointments | propertyId,visitType,date,time?,name,phone,email?,notes? + `Idempotency-Key` | public; 201 create/replay; 409 changed-payload conflict; saved site-visit/video-tour Receipt |
+| POST /newsletter/subscriptions | email + `Idempotency-Key` | public; 201 new/replay, 200 normalized duplicate, same nonrevealing success; 409 changed-payload conflict |
 
-Recheck property public availability. Viewing name/phone/email/date required and valid email. Appointment name/phone/date required, reject past date against the server UTC calendar date; local date/time is not a confirmed slot or converted instant. Newsletter stores once and does not send mail. Rate-limit values are configurable; no unproven field lengths or visitType strings are claimed as legacy constants.
+Recheck property public availability. Viewing name/phone/email/date required and valid email. Appointment name/phone/date required, reject past date against the server UTC calendar date; local date/time is not a confirmed slot or converted instant. Newsletter stores once and does not send mail. Rate-limit values are configurable; the implementation default is 10 per endpoint/client address per configured window (D54), not a legacy constant. Visit types are the supported site-visit/video-tour choices. The implementation's safety validation does not claim unrecovered legacy field-length limits.
 
 Approved (D42 supersedes the earlier timezone clause): trim/lowercase email and remove phone formatting separators while preserving country-code digits and any leading `+`, without inferring a country code. Store required appointment date as DATE and optional time as nullable TIME, without requiring an IANA timezone or converting to an instant. Require a unique idempotency key for duplicate prevention. D49 selects replay/conflict, UTC-date check and configurable rate limits; timezone interpretation is unnecessary for a preference-only request.
 
