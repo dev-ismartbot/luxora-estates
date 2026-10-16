@@ -1,4 +1,5 @@
 // Presentation helpers only. Domain validation and rate retrieval belong to later modules.
+import { convertCurrencyAmount, type RatesToInr } from '@luxora/contracts';
 export const currencies = ['INR', 'USD', 'EUR', 'GBP', 'AED'] as const;
 export type Currency = (typeof currencies)[number];
 export function isCurrency(value: unknown): value is Currency {
@@ -39,13 +40,33 @@ export function convertAmount(amount: string, rate: string): string {
   const minor = (minorUnits(amount) * numerator * 2n + denominator) / (denominator * 2n);
   return `${minor / 100n}.${(minor % 100n).toString().padStart(2, '0')}`;
 }
-export function formatPrice(price: DisplayPrice, target?: Currency, directRate?: string): string {
+export function formatPrice(
+  price: DisplayPrice,
+  target?: Currency,
+  directRate?: string,
+  ratesToInr?: RatesToInr,
+): string {
   if (price.kind === 'legacy') return price.text;
   if (price.kind === 'contact') return 'Contact for price';
   const currency = target ?? price.currency;
-  if (currency !== price.currency && !directRate) return 'Exchange rate unavailable';
-  const money = (value: string) =>
-    formatMoney(currency === price.currency ? value : convertAmount(value, directRate!), currency);
-  if (price.kind === 'range') return `${money(price.minimum)} – ${money(price.maximum)}`;
-  return `${price.kind === 'starting' ? 'From ' : ''}${money(price.amount)}`;
+  if (currency !== price.currency && !directRate && !ratesToInr) return 'Exchange rate unavailable';
+  const money = (value: string): string | null => {
+    const converted =
+      currency === price.currency
+        ? value
+        : directRate
+          ? convertAmount(value, directRate)
+          : convertCurrencyAmount(value, price.currency, currency, ratesToInr!);
+    return converted === null ? null : formatMoney(converted, currency);
+  };
+  if (price.kind === 'range') {
+    const minimum = money(price.minimum);
+    const maximum = money(price.maximum);
+    return minimum === null || maximum === null
+      ? 'Exchange rate unavailable'
+      : `${minimum} – ${maximum}`;
+  }
+  const amount = money(price.amount);
+  if (amount === null) return 'Exchange rate unavailable';
+  return `${price.kind === 'starting' ? 'From ' : ''}${amount}`;
 }

@@ -1,0 +1,336 @@
+'use client';
+
+import Link from 'next/link';
+import { useEffect, useState, type FormEvent } from 'react';
+import { getPropertyStats, listBuilders, searchProperties } from '../lib/discovery';
+import type { PropertyCard } from '@luxora/contracts';
+import { PropertyCards } from './property-cards';
+import { StaticHero } from './static-hero';
+import { ErrorState } from './ui';
+
+type Section<T> = { data: T; loading: boolean; error: string };
+type HomeLocation = {
+  latitude: number;
+  longitude: number;
+  city?: string;
+  country?: string;
+  expiresAt: number;
+};
+const locationKey = 'luxora:home-location:v1';
+const emptySection = <T,>(data: T): Section<T> => ({ data, loading: true, error: '' });
+
+async function cachedLocation(): Promise<HomeLocation | null> {
+  try {
+    const raw = localStorage.getItem(locationKey);
+    if (raw) {
+      const value = JSON.parse(raw) as HomeLocation;
+      if (
+        Number.isFinite(value.latitude) &&
+        Number.isFinite(value.longitude) &&
+        value.expiresAt > Date.now()
+      )
+        return value;
+    }
+  } catch {
+    /* Location access is optional; browsing remains available. */
+  }
+  if (!('geolocation' in navigator)) return null;
+  const position = await new Promise<GeolocationPosition | null>((resolve) => {
+    navigator.geolocation.getCurrentPosition(resolve, () => resolve(null), {
+      enableHighAccuracy: false,
+      timeout: 6000,
+      maximumAge: 7 * 24 * 60 * 60 * 1000,
+    });
+  });
+  if (!position) return null;
+  const found: HomeLocation = {
+    latitude: position.coords.latitude,
+    longitude: position.coords.longitude,
+    expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000,
+  };
+  const key = process.env.NEXT_PUBLIC_GEOAPIFY_API_KEY;
+  if (key) {
+    try {
+      const url = new URL('https://api.geoapify.com/v1/geocode/reverse');
+      url.searchParams.set('lat', String(found.latitude));
+      url.searchParams.set('lon', String(found.longitude));
+      url.searchParams.set('format', 'json');
+      url.searchParams.set('apiKey', key);
+      const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
+      const body = (await response.json()) as {
+        results?: Array<{ city?: string; town?: string; village?: string; country?: string }>;
+      };
+      const place = body.results?.[0];
+      found.city = place?.city ?? place?.town ?? place?.village;
+      found.country = place?.country;
+    } catch {
+      /* Coordinate search still works when reverse geocoding is unavailable. */
+    }
+  }
+  try {
+    localStorage.setItem(locationKey, JSON.stringify(found));
+  } catch {
+    /* Storage denial does not block discovery. */
+  }
+  return found;
+}
+
+export function HomeDiscovery() {
+  const [listings, setListings] = useState<Section<PropertyCard[]>>(emptySection([]));
+  const [builders, setBuilders] = useState<Section<Awaited<ReturnType<typeof listBuilders>>>>(
+    emptySection([]),
+  );
+  const [stats, setStats] = useState<Section<Awaited<ReturnType<typeof getPropertyStats>> | null>>(
+    emptySection(null),
+  );
+  const [location, setLocation] = useState<HomeLocation | null>(null);
+  const [city, setCity] = useState('');
+  const [country, setCountry] = useState('');
+  const [propertyType, setPropertyType] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    void cachedLocation()
+      .then((value) => {
+        if (active) {
+          setLocation(value);
+          setCity(value?.city ?? '');
+          setCountry(value?.country ?? '');
+        }
+        return value;
+      })
+      .then(async (value) => {
+        let result: PropertyCard[] = [];
+        let error = '';
+        if (value) {
+          try {
+            result = await searchProperties({
+              latitude: value.latitude,
+              longitude: value.longitude,
+              radiusKm: 250,
+            });
+          } catch {
+            /* Try the reverse-geocoded city and then general results. */
+          }
+        }
+        if (result.length === 0 && value?.city) {
+          try {
+            result = await searchProperties({ city: value.city, country: value.country });
+          } catch {
+            /* General search below supplies its own error state. */
+          }
+        }
+        if (result.length === 0) {
+          try {
+            result = await searchProperties();
+          } catch (reason) {
+            error = reason instanceof Error ? reason.message : 'Properties could not be loaded.';
+          }
+        }
+        if (active) setListings({ data: result.slice(0, 6), loading: false, error });
+      })
+      .catch((reason: unknown) => {
+        if (active)
+          setListings({
+            data: [],
+            loading: false,
+            error: reason instanceof Error ? reason.message : 'Properties could not be loaded.',
+          });
+      });
+    void listBuilders()
+      .then((data) => active && setBuilders({ data, loading: false, error: '' }))
+      .catch(
+        (reason: unknown) =>
+          active &&
+          setBuilders({
+            data: [],
+            loading: false,
+            error: reason instanceof Error ? reason.message : 'Builders could not be loaded.',
+          }),
+      );
+    void getPropertyStats()
+      .then((data) => active && setStats({ data, loading: false, error: '' }))
+      .catch(
+        (reason: unknown) =>
+          active &&
+          setStats({
+            data: null,
+            loading: false,
+            error:
+              reason instanceof Error ? reason.message : 'Marketplace statistics are unavailable.',
+          }),
+      );
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  function submitSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const params = new URLSearchParams();
+    if (city.trim()) params.set('city', city.trim());
+    if (country.trim()) params.set('country', country.trim());
+    if (propertyType.trim()) params.set('propertyType', propertyType.trim());
+    window.location.assign(`/just-for-you${params.size ? `?${params.toString()}` : ''}`);
+  }
+
+  return (
+    <main>
+      <section className="hero container">
+        <div className="hero-copy">
+          <p className="eyebrow">
+            <span className="eyebrow-line" />A new perspective
+          </p>
+          <h1>
+            Space for
+            <br />a considered
+            <br />
+            <span>way of life.</span>
+          </h1>
+          <p className="hero-description">
+            Exceptional homes begin with a different perspective. Discover a place that feels
+            entirely your own.
+          </p>
+          <form className="home-search" onSubmit={submitSearch} aria-label="Search properties">
+            <label>
+              <span>City</span>
+              <input
+                value={city}
+                onChange={(event) => setCity(event.target.value)}
+                placeholder="Any city"
+              />
+            </label>
+            <label>
+              <span>Country</span>
+              <input
+                value={country}
+                onChange={(event) => setCountry(event.target.value)}
+                placeholder="Any country"
+              />
+            </label>
+            <label>
+              <span>Property type</span>
+              <input
+                value={propertyType}
+                onChange={(event) => setPropertyType(event.target.value)}
+                placeholder="Any type"
+              />
+            </label>
+            <button className="button button-primary" type="submit">
+              Find a home <span aria-hidden="true">→</span>
+            </button>
+          </form>
+          <div className="hero-actions">
+            <Link className="text-link" href="/agencies">
+              Meet our builders <span aria-hidden="true">→</span>
+            </Link>
+          </div>
+        </div>
+        <StaticHero />
+      </section>
+
+      <section className="discovery-section container" aria-labelledby="featured-title">
+        <div className="section-heading">
+          <div>
+            <p className="eyebrow">Selected homes</p>
+            <h2 id="featured-title">Find your place</h2>
+          </div>
+          <Link href="/just-for-you" className="text-link">
+            Explore all properties <span aria-hidden="true">→</span>
+          </Link>
+        </div>
+        {listings.loading ? (
+          <div className="property-grid">
+            {Array.from({ length: 3 }, (_, i) => (
+              <div className="property-skeleton" key={i} aria-hidden="true" />
+            ))}
+          </div>
+        ) : listings.error ? (
+          <ErrorState title="Properties are unavailable">{listings.error}</ErrorState>
+        ) : (
+          <PropertyCards
+            properties={listings.data}
+            emptyMessage="No approved properties are available yet."
+          />
+        )}
+        {location?.city && (
+          <p className="location-note">
+            Showing homes near {location.city}, with broader results when no nearby homes are
+            available.
+          </p>
+        )}
+      </section>
+
+      <section className="brand-note container" aria-labelledby="brand-note-title">
+        <p className="eyebrow">THE LUXORA PERSPECTIVE</p>
+        <h2 id="brand-note-title">
+          Good architecture.
+          <br />A better sense of home.
+        </h2>
+        <p>
+          Spaces shaped by light, proportion and the way you live. A considered approach to finding
+          your next address.
+        </p>
+      </section>
+
+      <section className="discovery-section container" aria-labelledby="builders-title">
+        <div className="section-heading">
+          <div>
+            <p className="eyebrow">The people behind the places</p>
+            <h2 id="builders-title">Meet our builders</h2>
+          </div>
+          <Link href="/agencies" className="text-link">
+            Browse builders <span aria-hidden="true">→</span>
+          </Link>
+        </div>
+        {builders.loading ? (
+          <p role="status">Loading builders…</p>
+        ) : builders.error ? (
+          <ErrorState title="Builders are unavailable">{builders.error}</ErrorState>
+        ) : builders.data.length === 0 ? (
+          <p className="empty-state">No builder profiles are available yet.</p>
+        ) : (
+          <div className="builder-grid">
+            {builders.data.slice(0, 3).map((builder) => (
+              <Link className="builder-card" href={`/agencies/${builder.id}`} key={builder.id}>
+                <span className="builder-monogram" aria-hidden="true">
+                  {(builder.company ?? builder.name).slice(0, 1).toUpperCase()}
+                </span>
+                <span>
+                  <strong>{builder.company ?? builder.name}</strong>
+                  <small>{builder.specializations.join(' · ') || 'Property builder'}</small>
+                </span>
+                <span aria-hidden="true">↗</span>
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="home-statistics container" aria-label="Marketplace statistics">
+        {stats.loading ? (
+          <p role="status">Loading marketplace overview…</p>
+        ) : stats.error ? (
+          <p role="status">Marketplace overview is temporarily unavailable.</p>
+        ) : (
+          stats.data && (
+            <>
+              <div>
+                <strong>{stats.data.availableListings}</strong>
+                <span>Available homes</span>
+              </div>
+              <div>
+                <strong>{stats.data.builderAccounts}</strong>
+                <span>Builder companies</span>
+              </div>
+              <div>
+                <strong>{stats.data.countries}</strong>
+                <span>Countries</span>
+              </div>
+            </>
+          )
+        )}
+      </section>
+    </main>
+  );
+}

@@ -1,12 +1,19 @@
 'use client';
 
 import Image from 'next/image';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { ProfileSchema, UploadedMediaSchema, type Profile } from '@luxora/contracts';
+import {
+  OwnedPropertySchema,
+  ProfileSchema,
+  UploadedMediaSchema,
+  type OwnedProperty,
+  type Profile,
+} from '@luxora/contracts';
 import { apiBase, auth, useAuth } from '../../components/auth-provider';
 import { WorkspaceShell } from '../../components/site-shell';
-import { Button, Card, Input, Textarea, useToast } from '../../components/ui';
+import { Badge, Button, Card, Input, Textarea, useToast } from '../../components/ui';
 
 async function readData<T>(response: Response, parse: (value: unknown) => T): Promise<T> {
   const body = await response.json().catch(() => ({}));
@@ -28,11 +35,42 @@ export default function ProfilePage() {
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
+  const [properties, setProperties] = useState<OwnedProperty[]>([]);
+  const [propertiesOwnerId, setPropertiesOwnerId] = useState<string | null>(null);
+  const [propertiesError, setPropertiesError] = useState('');
+  const [propertiesLoading, setPropertiesLoading] = useState(true);
 
   useEffect(() => {
     if (ready && !session) router.replace('/login');
     if (ready && session) {
       let active = true;
+      if (session.user.role === 'builder') {
+        auth
+          .request('/properties/my-properties')
+          .then((response) =>
+            readData(response, (value) => {
+              if (!Array.isArray(value)) throw new Error('Unexpected listing response.');
+              return value.map((item) => OwnedPropertySchema.parse(item));
+            }),
+          )
+          .then((value) => {
+            if (active) {
+              setProperties(value);
+              setPropertiesOwnerId(session.user.id);
+            }
+          })
+          .catch((reason: unknown) => {
+            if (active) {
+              setPropertiesError(
+                reason instanceof Error ? reason.message : 'Listings could not be loaded.',
+              );
+              setPropertiesOwnerId(session.user.id);
+            }
+          })
+          .finally(() => {
+            if (active) setPropertiesLoading(false);
+          });
+      }
       auth
         .request('/users/profile')
         .then((response) => readData(response, (value) => ProfileSchema.parse(value)))
@@ -129,6 +167,28 @@ export default function ProfilePage() {
     }
   }
 
+  async function requestDeletion(property: OwnedProperty) {
+    if (!window.confirm(`Request removal of “${property.title}” from your listings?`)) return;
+    const reason = window.prompt('Optional reason for this removal request:') ?? '';
+    try {
+      const updated = await readData(
+        await auth.request(`/properties/request-delete/${property.id}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...(reason.trim() ? { reason: reason.trim() } : {}) }),
+        }),
+        (value) => OwnedPropertySchema.parse(value),
+      );
+      setProperties((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      toast('Removal request sent for review.', 'success');
+    } catch (reason) {
+      const message =
+        reason instanceof Error ? reason.message : 'Removal request could not be sent.';
+      setPropertiesError(message);
+      toast(message, 'error');
+    }
+  }
+
   if (!ready || !session || loading)
     return (
       <main className="auth-panel" role="status">
@@ -203,6 +263,73 @@ export default function ProfilePage() {
         <Button variant="primary" loading={saving} onClick={() => void save()}>
           {saving ? 'Saving…' : 'Save profile'}
         </Button>
+        {profile?.role === 'builder' && (
+          <section className="profile-listings" aria-labelledby="my-listings-title">
+            <h2 id="my-listings-title">My listings</h2>
+            {(propertiesLoading || propertiesOwnerId !== session.user.id) && (
+              <p role="status">Loading your listings…</p>
+            )}
+            {propertiesOwnerId === session.user.id && propertiesError && (
+              <p className="field-error" role="alert">
+                {propertiesError}
+              </p>
+            )}
+            {!propertiesLoading &&
+              propertiesOwnerId === session.user.id &&
+              !propertiesError &&
+              properties.length === 0 && (
+                <p className="muted">You have not submitted any listings yet.</p>
+              )}
+            {propertiesOwnerId === session.user.id &&
+              properties.map((item) => (
+                <article className="card listing-row" key={item.id}>
+                  <div>
+                    <h3>{item.title}</h3>
+                    <p>
+                      {item.city}, {item.country}
+                    </p>
+                    <Badge
+                      tone={
+                        item.status === 'available'
+                          ? 'success'
+                          : item.status === 'rejected'
+                            ? 'error'
+                            : 'pending'
+                      }
+                    >
+                      {item.status.replaceAll('_', ' ')}
+                    </Badge>
+                    {item.pendingEdit && <p>Changes waiting for admin review.</p>}
+                    {item.pendingDeletion && (
+                      <p>
+                        Removal waiting for admin review
+                        {item.deletionReason ? `: ${item.deletionReason}` : '.'}
+                      </p>
+                    )}
+                  </div>
+                  <div className="listing-actions">
+                    {!item.pendingEdit && !item.pendingDeletion && (
+                      <Link className="button button-secondary" href={`/edit-property/${item.id}`}>
+                        Request edit
+                      </Link>
+                    )}
+                    {!item.pendingDeletion && (
+                      <Button
+                        variant="danger"
+                        disabled={item.pendingEdit}
+                        onClick={() => void requestDeletion(item)}
+                      >
+                        Request removal
+                      </Button>
+                    )}
+                  </div>
+                </article>
+              ))}
+            <Link className="button button-primary" href="/sell">
+              Create a listing
+            </Link>
+          </section>
+        )}
       </Card>
     </WorkspaceShell>
   );

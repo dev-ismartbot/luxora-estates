@@ -62,6 +62,22 @@ export const ApiEnvironmentSchema = z
     DB_POOL_MAX: z.coerce.number().int().min(1).max(50).default(10),
     DB_CONNECT_TIMEOUT_MS: z.coerce.number().int().min(100).max(30_000).default(2000),
     DB_STATEMENT_TIMEOUT_MS: z.coerce.number().int().min(100).max(120_000).default(10_000),
+    USD_TO_INR: z
+      .string()
+      .regex(/^\d+(?:\.\d+)?$/)
+      .optional(),
+    EUR_TO_INR: z
+      .string()
+      .regex(/^\d+(?:\.\d+)?$/)
+      .optional(),
+    GBP_TO_INR: z
+      .string()
+      .regex(/^\d+(?:\.\d+)?$/)
+      .optional(),
+    AED_TO_INR: z
+      .string()
+      .regex(/^\d+(?:\.\d+)?$/)
+      .optional(),
     FRONTEND_URL: OriginSchema.optional(),
     DATABASE_URL: z
       .string()
@@ -78,6 +94,15 @@ export const ApiEnvironmentSchema = z
       .optional(),
   })
   .superRefine((env, ctx) => {
+    for (const currency of ['USD', 'EUR', 'GBP', 'AED'] as const) {
+      const rate = env[`${currency}_TO_INR`];
+      if (rate !== undefined && Number(rate) <= 0)
+        ctx.addIssue({
+          code: 'custom',
+          path: [`${currency}_TO_INR`],
+          message: 'Configured exchange-rate overrides must be positive',
+        });
+    }
     if (env.AUTH_ENABLED && !env.JWT_SECRET)
       ctx.addIssue({
         code: 'custom',
@@ -186,6 +211,7 @@ export const WebEnvironmentSchema = z
         return false;
       }
     }, 'API base URL cannot contain a query or fragment').optional(),
+    NEXT_PUBLIC_GEOAPIFY_API_KEY: z.string().min(1).optional(),
   })
   .superRefine((env, ctx) => {
     if (env.APP_ENV !== 'local') {

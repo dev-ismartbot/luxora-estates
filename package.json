@@ -21,6 +21,7 @@
     "test:db": "pnpm --filter @luxora/contracts build && pnpm --filter @luxora/api test:db",
     "preview:auth:local": "pnpm --filter @luxora/contracts build && pnpm --filter @luxora/api build && node scripts/preview-auth-local.mjs",
     "auth:setup:local": "pnpm --filter @luxora/contracts build && pnpm --filter @luxora/api auth:setup:local",
+    "db:seed:demo:local": "pnpm --filter @luxora/api db:seed:demo:local",
     "check": "pnpm lint && pnpm typecheck && pnpm format:check && pnpm test",
     "smoke": "node scripts/smoke.mjs",
     "verify:runtime": "pnpm build && node scripts/verify-runtime.mjs"

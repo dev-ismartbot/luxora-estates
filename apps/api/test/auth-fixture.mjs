@@ -23,6 +23,7 @@ import { HttpFoundationModule } from '../dist/http/http.module.js';
 import { configureApplication } from '../dist/application.js';
 import { UsersModule } from '../dist/users/users.module.js';
 import { MediaModule } from '../dist/media/media.module.js';
+import { PropertiesModule } from '../dist/properties/properties.module.js';
 
 export async function startAuthFixture(port = 0, frontendURL = 'http://localhost:3000') {
   config({ path: ['.env.local', '.env'], quiet: true });
@@ -40,6 +41,10 @@ export async function startAuthFixture(port = 0, frontendURL = 'http://localhost
     AUTH_RATE_LIMIT: 1000,
     FRONTEND_URL: frontendURL,
     RATE_LIMIT_MAX_REQUESTS: 1000,
+    USD_TO_INR: '83',
+    EUR_TO_INR: '90',
+    GBP_TO_INR: '105',
+    AED_TO_INR: '22.6',
     MEDIA_STORAGE_DRIVER: 'local',
     MEDIA_LOCAL_DIRECTORY: mediaDirectory,
   });
@@ -66,6 +71,11 @@ export async function startAuthFixture(port = 0, frontendURL = 'http://localhost
       'property_media',
       'subscription_plans',
       'payment_orders',
+      'properties',
+      'property_edit_requests',
+      'property_deletion_requests',
+      'system_settings',
+      'entitlement_history',
     ])
       await admin.query(
         `CREATE TABLE "${namespace}"."${table}" (LIKE public."${table}" INCLUDING ALL)`,
@@ -76,6 +86,18 @@ export async function startAuthFixture(port = 0, frontendURL = 'http://localhost
       );
     await admin.query(
       `ALTER TABLE "${namespace}".property_media ADD FOREIGN KEY (owner_id) REFERENCES "${namespace}".users(id)`,
+    );
+    await admin.query(
+      `ALTER TABLE "${namespace}".properties ADD FOREIGN KEY (owner_id) REFERENCES "${namespace}".users(id)`,
+    );
+    await admin.query(
+      `ALTER TABLE "${namespace}".property_media ADD FOREIGN KEY (property_id) REFERENCES "${namespace}".properties(id)`,
+    );
+    await admin.query(
+      `ALTER TABLE "${namespace}".property_edit_requests ADD FOREIGN KEY (requester_id) REFERENCES "${namespace}".users(id), ADD FOREIGN KEY (property_id) REFERENCES "${namespace}".properties(id)`,
+    );
+    await admin.query(
+      `ALTER TABLE "${namespace}".property_deletion_requests ADD FOREIGN KEY (requester_id) REFERENCES "${namespace}".users(id), ADD FOREIGN KEY (property_id) REFERENCES "${namespace}".properties(id)`,
     );
     pool = new Pool({
       connectionString: settings.DATABASE_URL,
@@ -135,6 +157,7 @@ export async function startAuthFixture(port = 0, frontendURL = 'http://localhost
         TestAuthModule,
         UsersModule,
         MediaModule,
+        PropertiesModule,
         HttpFoundationModule.register({
           imports: [TestAuthModule],
           tokenVerifier: { provide: AccessTokenVerifier, useExisting: AuthService },

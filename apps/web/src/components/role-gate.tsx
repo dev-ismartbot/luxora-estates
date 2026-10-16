@@ -1,5 +1,5 @@
 'use client';
-import { useEffect } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import type { AccountRole } from '@luxora/contracts';
 import { roleDestination } from '../lib/auth-client';
@@ -7,7 +7,7 @@ import { useAuth } from './auth-provider';
 import { WorkspaceShell } from './site-shell';
 import { Card } from './ui';
 
-export function RoleGate({ role }: { role: AccountRole }) {
+export function RoleGate({ role, children }: { role: AccountRole; children?: ReactNode }) {
   const { session, ready } = useAuth();
   const router = useRouter();
   useEffect(() => {
@@ -26,13 +26,15 @@ export function RoleGate({ role }: { role: AccountRole }) {
       kind={role === 'admin' ? 'admin' : 'account'}
       title={role === 'builder' ? 'Builder workspace' : 'Admin workspace'}
     >
-      <Card>
-        <p>Welcome, {session.user.name}.</p>
-        <p className="muted">
-          Your workspace is ready. Management tools will appear as their project steps are
-          completed.
-        </p>
-      </Card>
+      {children ?? (
+        <Card>
+          <p>Welcome, {session.user.name}.</p>
+          <p className="muted">
+            Your workspace is ready. Management tools will appear as their project steps are
+            completed.
+          </p>
+        </Card>
+      )}
     </WorkspaceShell>
   );
 }

@@ -9,8 +9,8 @@ import { Button, Drawer } from './ui';
 // Activate destinations when their numbered feature step supplies the page.
 const publicItems = [
   { label: 'Home', href: '/', ready: true },
-  { label: 'Properties', href: '/just-for-you', ready: false },
-  { label: 'Agencies', href: '/agencies', ready: false },
+  { label: 'Properties', href: '/just-for-you', ready: true },
+  { label: 'Agencies', href: '/agencies', ready: true },
   { label: 'Advisor', href: '/chat', ready: false },
 ];
 type NavItem = { label: string; href: string; ready: boolean };
@@ -119,7 +119,7 @@ const accountItems: NavItem[] = [
 ];
 const adminItems: NavItem[] = [
   { label: 'Overview', href: '/admin', ready: true },
-  { label: 'Properties', href: '/admin/properties', ready: false },
+  { label: 'Properties', href: '/admin/properties', ready: true },
   { label: 'Users', href: '/admin/users', ready: false },
   { label: 'Settings', href: '/admin/settings', ready: false },
 ];

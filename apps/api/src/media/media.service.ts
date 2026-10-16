@@ -2,8 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { and, eq, isNull } from 'drizzle-orm';
 import { DatabaseService } from '../db/database.service.js';
-import { propertyMedia, users } from '../db/schema.js';
+import { properties, propertyMedia, users } from '../db/schema.js';
 import { ApiException } from '../http/api-exception.js';
+import type { Principal } from '@luxora/contracts';
 import {
   inspectMedia,
   PROFILE_PHOTO_LIMIT,
@@ -64,9 +65,10 @@ export class MediaService {
     };
   }
 
-  async publicProfilePhoto(
+  async content(
     id: string,
     extension: string,
+    principal?: Principal,
   ): Promise<{ bytes: Buffer; contentType: string }> {
     const contentType = MIME_BY_EXTENSION[extension];
     if (!contentType) throw new ApiException('NOT_FOUND');
@@ -81,7 +83,24 @@ export class MediaService {
           eq(propertyMedia.uploadStatus, 'uploaded'),
         ),
       );
-    if (!row || !row.media.url.endsWith(`.${extension}`)) throw new ApiException('NOT_FOUND');
-    return { bytes: await this.storage.read(row.media.url), contentType };
+    if (row && row.media.url.endsWith(`.${extension}`))
+      return { bytes: await this.storage.read(row.media.url), contentType };
+
+    const [listingMedia] = await this.database.db
+      .select({
+        media: propertyMedia,
+        ownerId: properties.ownerId,
+        status: properties.status,
+        deletedAt: properties.deletedAt,
+      })
+      .from(propertyMedia)
+      .innerJoin(properties, eq(propertyMedia.propertyId, properties.id))
+      .where(and(eq(propertyMedia.id, id), eq(propertyMedia.uploadStatus, 'uploaded')));
+    if (!listingMedia || !listingMedia.media.url.endsWith(`.${extension}`))
+      throw new ApiException('NOT_FOUND');
+    const isPublic = listingMedia.status === 'available' && listingMedia.deletedAt === null;
+    const isPrivileged = principal?.role === 'admin' || principal?.id === listingMedia.ownerId;
+    if (!isPublic && !isPrivileged) throw new ApiException('NOT_FOUND');
+    return { bytes: await this.storage.read(listingMedia.media.url), contentType };
   }
 }

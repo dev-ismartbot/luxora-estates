@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { convertAmount, formatMoney, formatPrice, isCurrency } from '../apps/web/src/lib/price.js';
+import { convertCurrencyAmount } from '@luxora/contracts';
 
 test('money formatting retains decimals and integers beyond Number precision in all supported currencies', () => {
   for (const currency of ['INR', 'USD', 'EUR', 'GBP', 'AED'] as const) {
@@ -31,4 +32,23 @@ test('explicit decimal conversion rounds once without binary float error or fabr
   for (const rate of ['0', '-1', 'NaN', 'Infinity'])
     assert.throws(() => convertAmount('100', rate));
   for (const amount of ['1.234', '-1', 'Infinity']) assert.throws(() => formatMoney(amount, 'USD'));
+});
+
+test('multi-currency conversion uses explicit INR rates and reports missing pairs', () => {
+  const rates = { INR: '1', USD: '83', EUR: '90', GBP: '105', AED: '22.6' };
+  assert.equal(convertCurrencyAmount('100', 'USD', 'INR', rates), '8300.00');
+  assert.equal(convertCurrencyAmount('8300', 'INR', 'USD', rates), '100.00');
+  assert.equal(convertCurrencyAmount('90', 'EUR', 'USD', rates), '97.59');
+  assert.equal(convertCurrencyAmount('100', 'USD', 'GBP', rates), '79.05');
+  assert.equal(
+    formatPrice(
+      { kind: 'fixed', currency: 'USD', amount: '100' },
+      'INR',
+      undefined,
+      rates,
+    )?.replace(/\u00a0/g, ' '),
+    'INR 8,300',
+  );
+  assert.equal(convertCurrencyAmount('100', 'USD', 'AED', { ...rates, AED: null }), null);
+  assert.throws(() => convertCurrencyAmount('1.001', 'USD', 'INR', rates));
 });

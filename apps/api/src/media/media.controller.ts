@@ -3,7 +3,7 @@ import type { ServerResponse } from 'node:http';
 import { UploadedMediaSchema } from '@luxora/contracts';
 import type { ApiRequest } from '../http/request.js';
 import { ManualResponse, Serialize } from '../http/response.interceptor.js';
-import { Public, Roles } from '../security/authorization.js';
+import { OptionalAuthentication, Roles } from '../security/authorization.js';
 import { ApiException } from '../http/api-exception.js';
 import { AuthRateGuard } from '../auth/auth-rate.guard.js';
 import { MediaService } from './media.service.js';
@@ -24,13 +24,13 @@ export class MediaController {
   }
 
   @Get(':id/content.:extension')
-  @Public()
+  @OptionalAuthentication()
   @ManualResponse()
   async content(@Req() request: ApiRequest, @Res() response: ServerResponse) {
     const id = request.params.id;
     const extension = request.params.extension;
     if (!id || !extension) throw new ApiException('NOT_FOUND');
-    const asset = await this.media.publicProfilePhoto(id, extension);
+    const asset = await this.media.content(id, extension, request.principal);
     response.statusCode = 200;
     response.setHeader('Content-Type', asset.contentType);
     response.setHeader('Content-Length', asset.bytes.byteLength);

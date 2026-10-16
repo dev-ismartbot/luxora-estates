@@ -7,6 +7,7 @@ import { AuthService } from './auth/auth.service.js';
 import { UsersModule } from './users/users.module.js';
 import { MediaModule } from './media/media.module.js';
 import { AccessTokenVerifier } from './security/authorization.js';
+import { PropertiesModule } from './properties/properties.module.js';
 
 @Module({})
 export class AppModule {
@@ -19,6 +20,7 @@ export class AppModule {
         AuthModule,
         UsersModule,
         MediaModule,
+        PropertiesModule,
         HttpFoundationModule.register({
           imports: [AuthModule],
           tokenVerifier: { provide: AccessTokenVerifier, useExisting: AuthService },

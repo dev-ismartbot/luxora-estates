@@ -4,6 +4,7 @@ import './globals.css';
 import { AuthProvider } from '../components/auth-provider';
 import { SiteShell } from '../components/site-shell';
 import { ToastProvider } from '../components/ui';
+import { ExchangeRateProvider } from '../components/exchange-rate-provider';
 
 const geist = localFont({
   src: '../fonts/Geist.ttf',
@@ -29,9 +30,11 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en" className={`${geist.variable} ${space.variable}`}>
       <body>
         <AuthProvider>
-          <ToastProvider>
-            <SiteShell>{children}</SiteShell>
-          </ToastProvider>
+          <ExchangeRateProvider>
+            <ToastProvider>
+              <SiteShell>{children}</SiteShell>
+            </ToastProvider>
+          </ExchangeRateProvider>
         </AuthProvider>
       </body>
     </html>

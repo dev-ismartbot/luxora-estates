@@ -47,7 +47,7 @@ No public admin registration. Token payloads cannot enter logs. D50 selects bear
 
 Step 6 auth implementation note: session data is `{accessToken,expiresAt,user:{id,name,email,role}}`; profile fields are implemented in Step 8 and entitlement fields are added in Step 12. Technical support routes are `GET /auth/csrf`, `GET /auth/providers` (Google availability), protected `GET /auth/session` and `POST /auth/oauth/exchange`. All cookie-bearing writes require exact Origin plus `X-CSRF-Token`; refresh/logout take `{}`. Callback URLs carry only a short-lived browser-bound one-use code in the fragment. Local HTTP uses host-only Lax cookies without Secure; hosted cookies require Secure/`__Host-` and an explicit verified SameSite policy. Details and external gates are in `STEP_6_VERIFICATION.md`.
 
-Step 8 implements the base profile fields and API serializers. The effective plan/allowance fields in `OwnProfile` are added with Step 12. `GET /users/builders/:id` currently returns the explicit public profile; visible listings are added with Steps 9–10.
+Step 8 implements the base profile fields and API serializers. The effective plan/allowance fields in `OwnProfile` are added with Step 12. `GET /users/builders/:id` returns the explicit public profile; Step 10 adds visible builder listings at `GET /properties/builders/:id`.
 | Method/path | Access/request | Response / behavior |
 |---|---|---|
 | GET /users/builders | public | PublicBuilder[], newest first |
@@ -65,14 +65,18 @@ No PATCH /users/:id role-update contract. Remove dead client call. Profile photo
 | Method/path | Input | Output |
 |---|---|---|
 | GET /properties | none | visible PropertyCard[] |
-| GET /properties/search | country,city,propertyType,maxPriceInr,minBedrooms,latitude,longitude,radiusKm,page,limit | cards; pagination metadata only when both page and limit supplied |
-| GET /properties/max-price | relevant country/city/type | {maxPriceInr: decimal string or null} |
+| GET /properties/search | country,city,propertyType,maxPriceInr,minBedrooms,latitude,longitude,radiusKm,page,limit | visible PropertyCard[]; `{items,pagination}` only when both page and limit supplied |
+| GET /properties/max-price | relevant country/city/type | `{maxPriceInr: decimal string or null}` in INR |
 | GET /properties/cities | optional country | distinct available cities |
 | GET /properties/countries | none | distinct available countries |
-| GET /properties/stats | none | existing public counts; exact field names Q15 |
-| GET /properties/:id | property UUID | PropertyDetail or 404 including deletion-pending direct ID |
+| GET /properties/stats | none | `{availableListings,builderAccounts,countries,cities}` |
+| GET /properties/exchange-rates | none | `{base:'INR',ratesToInr,updatedAt}`; unavailable currency rates are `null` |
+| GET /properties/builders/:id | builder UUID | visible PropertyCard[] for an active builder |
+| GET /properties/:id | property UUID | public PropertyDetail; 404 for pending, deleted or unavailable listings |
 
-Validate finite valid coordinates as a pair, supported filters and budget. D44 selects on-demand INR conversion for budget matching, converted lower-bound price sort with unpriced last, and newest/ID default order; fail explicitly if a required rate is unavailable. This is a technical default, not a recovered legacy algorithm. Frontend selected currency does not alter stored values. Existing UI does local newest/converted-price sort. No catalog pagination control is added.
+Step 10 reconciles Q15 discovery fields against the available schema: statistics use the four named aggregate fields above; cards and detail use strict shared Zod allowlists and the documented public builder serializer. Exact legacy statistics literals and unrecovered non-discovery response fields remain unknown. Discovery visibility requires an active builder plus an `available`, undeleted original; search, detail, builder profiles and similar results share this rule. City/country matching trims and case-folds exact values without aliases. Coordinates must be supplied as a pair; a radius requires coordinates. Page and limit must be supplied together; there is no pagination UI.
+
+Validate finite coordinates, supported filters and a positive INR budget. D44 selects INR conversion for budget matching, converted lower-bound price sorting with unpriced last, and newest/ID default order; fail explicitly if a needed rate is unavailable. The API uses open.er-api.com's per-currency INR quote and accepts explicit `USD_TO_INR`, `EUR_TO_INR`, `GBP_TO_INR`, and `AED_TO_INR` overrides. It refreshes on startup and after its one-hour cache expires; browser display refreshes hourly while mounted. No fallback rates are invented. Frontend currency does not alter stored values.
 
 ## Listing authoring
 Proposed PropertyInput: title, description, propertyType, listingType (sale/rent), bedrooms, bathrooms, address {street,city,country,zip,latitude,longitude}, features[], price, mediaIds[]. Exact enum, optional fields, numeric/length ceilings remain Q03.
@@ -87,9 +91,13 @@ Currencies INR/USD/EUR/GBP/AED. Positive amounts, <=2 decimals, maximum >= minim
 | Method/path | Access/input | Result / behavior |
 |---|---|---|
 | POST /properties | builder; PropertyInput | 201 pending OwnedProperty; transaction locks allowance, resolves expiry, counts undeleted originals, checks owned media, creates and attaches once |
+| GET /properties/my-allowance | builder | 200 `{limit, used, remaining}` from the effective active entitlement or configured FREE allowance; 503 when configuration is unavailable |
 | GET /properties/my-properties | authenticated | own originals including pending/rejected/deletion states and request summaries |
-| PATCH /properties/request-edit/:id | owner; editable proposal | 201 {requestId,propertyId,status:pending}; one unresolved proposal, original reference; reject deletion-pending; original stays unchanged |
+| GET /properties/:id/owner | builder owner | owner-authorized complete listing/media state for edit form; never use public detail for private originals |
+| PATCH /properties/request-edit/:id | builder owner; PropertyInput | 201 updated owner view; one unresolved proposal, original reference; reject deletion-pending; original stays unchanged |
 | POST /properties/request-delete/:id | owner; optional reason | 201 receipt + updated state; persist reason/prior status, hide publicly, still counts until deleted |
+
+The FREE allowance is read from the configured active entitlement (using its plan interval) or `FREE_PROPERTY_LIMIT`. Missing/invalid configuration fails closed with 503; no plan or allowance value is seeded. Submissions count undeleted original rows only; edit requests do not consume extra slots. An approved soft deletion releases the slot. The property row is transaction-locked and a per-owner advisory lock serializes concurrent submissions.
 
 Approved schema: edit and deletion requests have separate UUID request IDs. Deletion routes continue to take the target property ID. Both records capture a JSONB snapshot of the full `properties` row at request creation, including moderation status but excluding related media/user records. Edit requests also retain the proposed property copy; deletion requests retain the optional reason. D47 selects application transitions/conflict handling; no database defaults or allowlists are added.
 
@@ -99,6 +107,7 @@ D47 selects rejecting deletion with a pending edit (409 PENDING_EDIT_EXISTS); du
 | Method/path | Behavior |
 |---|---|
 | GET /properties/admin/pending | pending original submissions |
+| GET /properties/admin/active | active listings for the admin review tab |
 | GET /properties/admin/pending-requests | {editRequests,deletionRequests} |
 | PATCH /properties/admin/approve/:id | pending original -> available |
 | PATCH /properties/admin/reject/:id | pending original -> rejected |
@@ -110,7 +119,7 @@ D47 selects rejecting deletion with a pending edit (409 PENDING_EDIT_EXISTS); du
 | DELETE /properties/admin/direct-delete/:id | delete original/resolve associated requests, 204 |
 | GET /properties/admin/stats | existing counts, normalized fixed-price portfolio value, six newest registrations |
 
-Lock original/request and resolve only once. Invalid/stale/conflicting transitions 409. Soft deletion releases allowance; D47 preserves original moderation status on edit approval and restores prior state on deletion rejection. No referenced media cleanup occurs before Q02. Do not assign invented value to range/contact price. Active admin tab can use existing available-listing endpoint.
+Lock original/request and resolve only once. Invalid/stale/conflicting transitions 409. Soft deletion releases allowance; D47 preserves original moderation status on edit approval and restores the complete captured property state on deletion rejection. Listing media can be read publicly only while its original is available and undeleted; owners and admins can preview private moderation media. No referenced or unreferenced media cleanup occurs before Q02. Direct admin update remains API-only and rejects unresolved requests; direct admin deletion is a soft delete. Do not assign invented value to range/contact price.
 
 ## Favorites
 | Method/path | Result |

@@ -7,6 +7,7 @@ import {
   type DisplayPrice,
   formatPrice,
 } from '../lib/price';
+import { useExchangeRates } from './exchange-rate-provider';
 
 const key = 'luxora:currency';
 function snapshot(): Currency {
@@ -73,5 +74,8 @@ export function CurrencySelect() {
 }
 export function Price({ price, directRate }: { price: DisplayPrice; directRate?: string }) {
   const { currency } = useCurrency();
-  return <span className="price">{formatPrice(price, currency, directRate)}</span>;
+  const { rates } = useExchangeRates();
+  return (
+    <span className="price">{formatPrice(price, currency, directRate, rates ?? undefined)}</span>
+  );
 }
