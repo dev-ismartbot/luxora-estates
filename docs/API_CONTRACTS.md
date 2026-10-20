@@ -216,4 +216,4 @@ Limits: message 500 chars; client timeout 100s; server 90s; signed token 24h; sl
 GET `/rag/ready`: public readiness/nonsecret provider/model configuration only. Never secrets, private URLs, internal prompts or session data. GET `/health`: proposed 200 {data:{status:ok}} without environment dump; precise liveness/readiness distinction Q14.
 
 ## Contract completeness gate
-Before generating executable schemas/OpenAPI: apply D44–D52, reconcile Q03/Q15 evidence where available, verify Q09 host transport and map IDs to final Drizzle tables. The technical logout and owned-recovery routes are now explicit. The source endpoint inventory is cross-referenced in PARITY_MATRIX.md; these supporting routes are labeled as technical additions, not legacy endpoints.
+Before generating executable schemas/OpenAPI: apply D44–D52, reconcile Q03/Q15 evidence where available, verify Q09 host transport and map IDs to final Drizzle tables. The technical logout and owned-recovery routes are now explicit. The source endpoint inventory is cross-referenced in PARITY_MATRIX.md; these supporting routes are labeled as technical additions, not legacy  endpoints.
