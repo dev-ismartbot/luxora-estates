@@ -193,6 +193,18 @@ export class UsersService {
   async adminUser(id: string) {
     const [user] = await this.database.db.select().from(users).where(eq(users.id, id));
     if (!user) throw new ApiException('NOT_FOUND');
+    return this.adminSerializer(user);
+  }
+
+  async adminUsers() {
+    const rows = await this.database.db
+      .select()
+      .from(users)
+      .orderBy(desc(users.createdAt), desc(users.id));
+    return rows.map((user) => this.adminSerializer(user));
+  }
+
+  private adminSerializer(user: UserRow) {
     return {
       id: user.id,
       name: user.name,

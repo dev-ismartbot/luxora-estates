@@ -451,14 +451,7 @@ export const publicFormIdempotency = pgTable(
   ],
 );
 
-type ChatFilters = {
-  country?: string;
-  city?: string;
-  propertyType?: string;
-  minBedrooms?: number;
-  maxPriceInr?: string;
-  coordinates?: { latitude: number; longitude: number };
-};
+type ChatFilters = Partial<import('@luxora/contracts').ChatFilters>;
 
 type ChatMessage = {
   role: 'user' | 'assistant';

@@ -59,11 +59,20 @@ No cloud resources, URLs, IDs, credentials, or deployments have been independent
 | Nest OAuth | Google and LinkedIn client IDs/secrets/callback URLs |
 | Nest payments | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, required `RAZORPAY_MODE=test|live` when credentials are present, and optional `RAZORPAY_API_TIMEOUT_MS` (default 8000 ms). The `rzp_test_`/`rzp_live_` key prefix must match the selected mode. Keys are server-only; never add them to frontend variables. |
 | Nest public forms | `PUBLIC_WRITE_RATE_LIMIT` defaults to 10 writes per endpoint/client socket address within `RATE_LIMIT_WINDOW_MS` (default 60 seconds). This is process-local and uses the socket address; forwarded headers are not trusted. |
+| Nest chat identity | Optional server-only `CHAT_SESSION_SECRET` (at least 32 characters), otherwise purpose-derived `JWT_SECRET` keys. Signing and visitor hashing use different derivation purposes. No random startup fallback; missing keys fail closed. Hosted visitor cookies share the explicitly verified `AUTH_COOKIE_SAME_SITE` policy and use Secure. |
+| Nest chat provider | `CHAT_PROVIDER=groq|ollama` (default groq); server-only `GROQ_API_KEY`, `GROQ_MODEL` (default `qwen/qwen3.8-27b`), optional `GROQ_FAST_MODEL`; `OLLAMA_BASE_URL` (default local `http://127.0.0.1:11434`) and `OLLAMA_MODEL` (default mistral). Native HTTP adapters require no added SDK. Readiness never returns keys or the Ollama URL. |
+| Nest chat limits | Defaults: `CHAT_PROVIDER_TIMEOUT_MS=20000`, `CHAT_MODEL_MAX_TOKENS=900`, `CHAT_MODEL_CALL_LIMIT=2`, `CHAT_VISITOR_RATE_LIMIT=10`, `CHAT_USER_RATE_LIMIT=20`, `CHAT_IP_RATE_LIMIT=30`, `CHAT_MAX_CONCURRENT=4`. Request limits share `RATE_LIMIT_WINDOW_MS` and `RATE_LIMIT_MAX_KEYS`; use socket IP, never forwarded headers. These are bounded, process-local rebuild defaults, not recovered legacy values. Conversation locks are database-backed across replicas; rate/concurrency counts are per process. |
 | Nest storage | `MEDIA_STORAGE_DRIVER=supabase`, `SUPABASE_URL`, private `SUPABASE_MEDIA_BUCKET`, server-only `SUPABASE_SERVICE_ROLE_KEY`; local uses ignored `.local-media` |
 | Geocoding/chat/currency | Provider settings and documented fallback overrides from the source inventory |
 | Deployment | `APP_ENV`, `NODE_ENV`, `PORT`, `FRONTEND_URL`, exact allowed origins |
 
 Full legacy variable inventory is in `PRODUCT_SPECIFICATION.md` section 7. Keep `.env.example` placeholders only. Schema validation should reject missing critical values while allowing a documented feature-disabled skeleton mode; placeholders are not provider readiness.
+
+Chat provider verification is explicitly opt-in: `pnpm --filter @luxora/api chat:verify:provider:local --configuration-only` reads configuration and prints booleans without inference; omitting that flag runs a bounded synthetic provider smoke check and may consume provider quota. Neither command runs on startup, migration, `check`, tests or CI. Real inference, model selection by measured quality/latency, and hosted buffering/cookie/deadline checks remain deferred to the final authorized manual/release pass. No real provider was contacted during Step 15.
+
+## Local chat QA
+
+Step 16 local browser QA helper: after building contracts/API, run `pnpm --filter @luxora/api exec node scripts/preview-chat-local.mjs` in a controlled local session. It requires the existing guarded local database, creates an isolated test schema with clearly labelled synthetic records, binds port 14001 by default and disables real inference. Its default frontend origin is `http://localhost:13001`; a separately launched frontend can use the existing `LUXORA_AUTH_PREVIEW=true` output directory and a process-only `NEXT_PUBLIC_API_URL=http://localhost:14001/api/v1`. This helper is not a deployment/startup path. Use a terminal with stdin and enter `stop` for teardown; after stopping the preview, `--cleanup-orphans` removes only generated local test schemas with the exact synthetic user/property signature. Never use it to purge application records. Existing normal development commands remain unchanged.
 
 ## Deployment verification
 

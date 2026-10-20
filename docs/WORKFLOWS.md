@@ -65,11 +65,12 @@ These sequences consolidate the supplied proposal. Apply decision-status precede
 
 ## F10 Saved public submissions
 1. Viewing: open the property-detail dialog, validate required contact/date, recheck public property availability, save and show a request receipt; retain input on retry.
-2. Appointment: save site/video requests with required name/phone/date and optional literal time/email/notes; reject past dates against UTC. The reusable request form is ready; chat-card integration belongs to Step 15. The request is not a confirmed slot.
+2. Appointment: save site/video requests with required name/phone/date and optional literal time/email/notes; reject past dates against UTC. The reusable request form is ready; chat-card integration belongs to Step 16. The request is not a confirmed slot.
 3. Newsletter: home/footer email -> trim/lowercase and validate -> duplicate-safe persistence -> nonrevealing success. No email-sent claim or campaign added.
 4. All three use endpoint-scoped idempotency keys: replay the same payload's prior result and return 409 if a key is reused with changed content. Public writes use configurable per-endpoint IP limits.
 
 ## F11 Advisor
+Steps 15–16 implement the server and browser portions below. Local fixture/browser evidence is in `STEP_15_VERIFICATION.md` and `STEP_16_VERIFICATION.md`; real inference quality, native-device/screen-reader and hosted transport checks remain deferred to the final manual/release pass.
 1. Mount floating or /chat, never duplicate floating instance on /chat; owner-scoped visible history from session storage or welcome/quick prompts.
 2. Validate <=500 characters and send with session token/login transport. Server resolves owner/expiry/rate/turn lock.
 3. Handle reset/attacks/greeting/unrelated/unclear fixed rules; general real-estate question uses bounded LLM history.
@@ -82,5 +83,5 @@ These sequences consolidate the supplied proposal. Apply decision-status precede
 ## F12 Admin users/legal/shared UI
 1. Dashboard shows specified counts/value/six new registrations, no invented analytics.
 2. Users filters name/email, confirmation before deletion, pending-payment and retention coordination, refresh/toasts.
-3. Terms/privacy retain same static content; standalone /notfound retained; automatic framework 404 is a separate implementation choice to document.
+3. Terms/privacy use shared static route content; `/privacy` aliases `/terms`; `/notfound` remains and the root framework 404 uses the same return-home view. Legal copy stays visibly draft until Q13 content is supplied.
 4. Responsive menu/filter drawers, modal focus, toasts, skeletons, body zoom and currency preference apply consistently.

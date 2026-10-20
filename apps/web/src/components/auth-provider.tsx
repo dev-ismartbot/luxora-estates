@@ -15,12 +15,8 @@ export const auth = createAuthClient({
     if (window.location.pathname !== '/login') window.location.replace('/login');
   },
   onOwnerChange: () => {
-    try {
-      for (const key of Object.keys(sessionStorage))
-        if (key.startsWith('luxora:chat:')) sessionStorage.removeItem(key);
-    } catch {
-      /* Storage restrictions must not prevent sign-in/out. */
-    }
+    // ChatProvider resolves the restored owner before loading history and clears the prior owner's cache.
+    // Clearing all history here would also erase a valid same-account history on every page reload.
     window.dispatchEvent(new Event('luxora:auth-change'));
   },
 });

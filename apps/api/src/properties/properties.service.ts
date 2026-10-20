@@ -4,6 +4,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
 import {
   compareMoney,
   convertCurrencyAmount,
+  type AdminDashboard,
   type Currency,
   type PropertyInput,
   type PropertySearchQuery,
@@ -29,6 +30,15 @@ type PublicPrice =
   | { mode: 'fixed' | 'starting'; currency: Currency; amount: string }
   | { mode: 'range'; currency: Currency; minimum: string; maximum: string }
   | { mode: 'contact'; currency: Currency };
+
+function moneyCents(value: string): bigint {
+  const [whole = '0', fraction = ''] = value.split('.');
+  return BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0'));
+}
+
+function formatCents(value: bigint): string {
+  return `${value / 100n}.${(value % 100n).toString().padStart(2, '0')}`;
+}
 
 function propertyValues(input: PropertyInput, status: string) {
   const common = {
@@ -465,6 +475,84 @@ export class PropertiesService {
       builderAccounts: Number(builders?.total ?? 0),
       countries: countries.length,
       cities: cities.length,
+    };
+  }
+
+  async adminDashboard(): Promise<AdminDashboard> {
+    const [userCounts] = await this.database.db
+      .select({
+        total: sql<number>`count(*)::int`,
+        builders: sql<number>`count(*) filter (where ${users.role} = 'builder')::int`,
+      })
+      .from(users)
+      .where(isNull(users.deletedAt));
+    const [listingCounts] = await this.database.db
+      .select({ total: sql<number>`count(*)::int` })
+      .from(properties)
+      .innerJoin(users, eq(properties.ownerId, users.id))
+      .where(
+        and(
+          eq(properties.status, 'available'),
+          isNull(properties.deletedAt),
+          isNull(users.deletedAt),
+        ),
+      );
+    const recentRegistrations = await this.database.db
+      .select({
+        id: users.id,
+        name: users.name,
+        email: users.email,
+        role: users.role,
+        createdAt: users.createdAt,
+      })
+      .from(users)
+      .where(isNull(users.deletedAt))
+      .orderBy(desc(users.createdAt), desc(users.id))
+      .limit(6);
+    const fixedListings = await this.database.db
+      .select({ amount: properties.priceAmount, currency: properties.priceCurrency })
+      .from(properties)
+      .innerJoin(users, eq(properties.ownerId, users.id))
+      .where(
+        and(
+          eq(properties.status, 'available'),
+          eq(properties.priceMode, 'fixed'),
+          isNull(properties.deletedAt),
+          isNull(users.deletedAt),
+        ),
+      );
+
+    const rates = fixedListings.length
+      ? await this.exchangeRates.getRates().catch(() => null)
+      : null;
+    let convertedCents = 0n;
+    let unconvertedListingCount = 0;
+    for (const listing of fixedListings) {
+      const currency = listing.currency as Currency;
+      const converted =
+        listing.amount && rates && ['INR', 'USD', 'EUR', 'GBP', 'AED'].includes(currency)
+          ? convertCurrencyAmount(listing.amount, currency, 'INR', rates.ratesToInr)
+          : null;
+      if (converted === null) unconvertedListingCount += 1;
+      else convertedCents += moneyCents(converted);
+    }
+
+    return {
+      totalUsers: Number(userCounts?.total ?? 0),
+      totalBuilders: Number(userCounts?.builders ?? 0),
+      activeListings: Number(listingCounts?.total ?? 0),
+      fixedPricePortfolio: {
+        currency: 'INR',
+        amount: unconvertedListingCount === 0 ? formatCents(convertedCents) : null,
+        listingCount: fixedListings.length,
+        unconvertedListingCount,
+        rateUpdatedAt: rates?.updatedAt ?? null,
+      },
+      recentRegistrations: recentRegistrations.map((user) => ({
+        ...user,
+        role: user.role as AdminDashboard['recentRegistrations'][number]['role'],
+        createdAt: user.createdAt.toISOString(),
+      })),
     };
   }
 

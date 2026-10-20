@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { DesignPreview } from '../../../components/design-preview';
 
 export const metadata: Metadata = {
-  title: 'Internal component review | Luxora Estates',
+  title: 'Internal component review',
   robots: { index: false, follow: false },
 };
 export default function ComponentPreview() {

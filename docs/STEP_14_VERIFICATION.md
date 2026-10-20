@@ -11,7 +11,7 @@ Complete locally. The public form routes use shared Zod contracts and Nest-owned
 - `POST /api/v1/newsletter/subscriptions` stores normalized addresses once and returns the same nonrevealing success for an existing address. It does not send email.
 - All endpoints require an `Idempotency-Key`. A same-payload retry returns the original result; reuse with changed content returns 409. A separate endpoint-scoped ledger retains the payload hash, response reference and original response status, including duplicate newsletter submissions.
 - Public writes have a configurable process-local limit per endpoint and socket address. `PUBLIC_WRITE_RATE_LIMIT` defaults to 10 per `RATE_LIMIT_WINDOW_MS` (60 seconds by default); forwarded headers are not trusted. This is a reversible safety default, not a recovered legacy limit (D54).
-- The property detail page has an accessible private-viewing dialog. Home and footer newsletter forms are connected. Inputs remain in place after failures. The appointment form component is ready for Step 15 chat-card integration; the chat UI does not exist yet.
+- The property detail page has an accessible private-viewing dialog. Home and footer newsletter forms are connected. Inputs remain in place after failures. The appointment form component is ready for Step 16 chat-card integration; the chat UI does not exist yet.
 - Receipts mean only that a request was saved. They do not promise a confirmed time, an email, an inbox or an agent assignment. No email, calendar or handoff integration was added.
 
 ## Schema

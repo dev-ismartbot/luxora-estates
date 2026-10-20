@@ -49,6 +49,29 @@ export const ApiEnvironmentSchema = z
     AUTH_COOKIE_SAME_SITE: z.enum(['lax', 'none']).optional(),
     AUTH_RATE_LIMIT: z.coerce.number().int().positive().max(1000).default(10),
     PUBLIC_WRITE_RATE_LIMIT: z.coerce.number().int().positive().max(1000).default(10),
+    CHAT_SESSION_SECRET: z.string().min(32).optional(),
+    CHAT_PROVIDER: z.enum(['groq', 'ollama']).default('groq'),
+    GROQ_API_KEY: z.string().min(1).optional(),
+    GROQ_MODEL: z
+      .string()
+      .regex(/^[A-Za-z0-9._:/-]{1,120}$/)
+      .default('qwen/qwen3.8-27b'),
+    GROQ_FAST_MODEL: z
+      .string()
+      .regex(/^[A-Za-z0-9._:/-]{1,120}$/)
+      .optional(),
+    OLLAMA_MODEL: z
+      .string()
+      .regex(/^[A-Za-z0-9._:/-]{1,120}$/)
+      .default('mistral'),
+    OLLAMA_BASE_URL: OriginSchema.default('http://127.0.0.1:11434'),
+    CHAT_PROVIDER_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000).default(20_000),
+    CHAT_MODEL_MAX_TOKENS: z.coerce.number().int().min(128).max(4096).default(900),
+    CHAT_MODEL_CALL_LIMIT: z.coerce.number().int().min(1).max(4).default(2),
+    CHAT_VISITOR_RATE_LIMIT: z.coerce.number().int().positive().max(1000).default(10),
+    CHAT_USER_RATE_LIMIT: z.coerce.number().int().positive().max(1000).default(20),
+    CHAT_IP_RATE_LIMIT: z.coerce.number().int().positive().max(1000).default(30),
+    CHAT_MAX_CONCURRENT: z.coerce.number().int().min(1).max(100).default(4),
     GOOGLE_CLIENT_ID: z.string().min(1).optional(),
     GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
     GOOGLE_CALLBACK_URL: HttpUrlSchema.optional(),

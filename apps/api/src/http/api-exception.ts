@@ -12,6 +12,7 @@ const errors = {
   NOT_FOUND: [404, 'Resource not found.'],
   FAVORITE_NOT_FOUND: [404, 'Favorite was not found.'],
   CONFLICT: [409, 'The request conflicts with current state.'],
+  PENDING_PAYMENT: [409, 'This account has a payment that must be resolved before deletion.'],
   EMAIL_IN_USE: [409, 'An account with this email already exists. Sign in or use another email.'],
   COMPANY_IN_USE: [409, 'A builder account already uses this company name.'],
   PAYLOAD_TOO_LARGE: [413, 'Request body is too large.'],

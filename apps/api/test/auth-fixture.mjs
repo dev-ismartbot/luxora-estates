@@ -27,6 +27,7 @@ import { PropertiesModule } from '../dist/properties/properties.module.js';
 import { FavoritesModule } from '../dist/favorites/favorites.module.js';
 import { SubscriptionModule } from '../dist/subscription/subscription.module.js';
 import { PublicFormsModule } from '../dist/public-forms/public-forms.module.js';
+import { ChatModule } from '../dist/chat/chat.module.js';
 
 export async function startAuthFixture(
   port = 0,
@@ -90,6 +91,7 @@ export async function startAuthFixture(
       'appointments',
       'newsletter_subscriptions',
       'public_form_idempotency',
+      'chat_filter_state',
     ])
       await admin.query(
         `CREATE TABLE "${namespace}"."${table}" (LIKE public."${table}" INCLUDING ALL)`,
@@ -106,6 +108,9 @@ export async function startAuthFixture(
     );
     await admin.query(
       `ALTER TABLE "${namespace}".favorites ADD FOREIGN KEY (user_id) REFERENCES "${namespace}".users(id), ADD FOREIGN KEY (property_id) REFERENCES "${namespace}".properties(id)`,
+    );
+    await admin.query(
+      `ALTER TABLE "${namespace}".chat_filter_state ADD FOREIGN KEY (user_id) REFERENCES "${namespace}".users(id)`,
     );
     await admin.query(
       `ALTER TABLE "${namespace}".property_media ADD FOREIGN KEY (property_id) REFERENCES "${namespace}".properties(id)`,
@@ -178,6 +183,7 @@ export async function startAuthFixture(
         FavoritesModule,
         SubscriptionModule,
         PublicFormsModule,
+        ChatModule,
         HttpFoundationModule.register({
           imports: [TestAuthModule],
           tokenVerifier: { provide: AccessTokenVerifier, useExisting: AuthService },

@@ -1,22 +1,31 @@
 'use client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useState, type ReactNode } from 'react';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { AccountBar } from './auth-provider';
 import { CurrencySelect } from './currency';
 import { Button, Drawer } from './ui';
 import { NewsletterForm } from './newsletter-form';
+import { FloatingAdvisor } from './chat-advisor';
 
 // Activate destinations when their numbered feature step supplies the page.
 const publicItems = [
   { label: 'Home', href: '/', ready: true },
   { label: 'Properties', href: '/just-for-you', ready: true },
   { label: 'Agencies', href: '/agencies', ready: true },
-  { label: 'Advisor', href: '/chat', ready: false },
+  { label: 'Advisor', href: '/chat', ready: true },
 ];
 type NavItem = { label: string; href: string; ready: boolean };
+const subscribeHydration = () => () => undefined;
+const getClientHydrationSnapshot = () => true;
+const getServerHydrationSnapshot = () => false;
 function NavItems({ items, onNavigate }: { items: NavItem[]; onNavigate?: () => void }) {
   const pathname = usePathname();
+  const hydrated = useSyncExternalStore(
+    subscribeHydration,
+    getClientHydrationSnapshot,
+    getServerHydrationSnapshot,
+  );
   return (
     <>
       {items.map((item) =>
@@ -24,7 +33,7 @@ function NavItems({ items, onNavigate }: { items: NavItem[]; onNavigate?: () => 
           <Link
             key={item.href}
             href={item.href}
-            aria-current={pathname === item.href ? 'page' : undefined}
+            aria-current={hydrated && pathname === item.href ? 'page' : undefined}
             onClick={onNavigate}
           >
             {item.label}
@@ -104,16 +113,13 @@ export function SiteShell({ children }: { children: ReactNode }) {
         <div className="footer-bottom">
           <span>Architecture. Space. Possibility.</span>
           <div className="footer-legal">
-            <span aria-disabled="true" title="Legal content is pending Step 17">
-              Terms
-            </span>
-            <span aria-disabled="true" title="Legal content is pending Step 17">
-              Privacy
-            </span>
+            <Link href="/terms">Terms</Link>
+            <Link href="/privacy">Privacy</Link>
           </div>
           <span>© {new Date().getFullYear()} Luxora Estates</span>
         </div>
       </footer>
+      <FloatingAdvisor />
     </>
   );
 }
@@ -125,7 +131,7 @@ const accountItems: NavItem[] = [
 const adminItems: NavItem[] = [
   { label: 'Overview', href: '/admin', ready: true },
   { label: 'Properties', href: '/admin/properties', ready: true },
-  { label: 'Users', href: '/admin/users', ready: false },
+  { label: 'Users', href: '/admin/users', ready: true },
   { label: 'Settings', href: '/admin/settings', ready: true },
 ];
 export function WorkspaceShell({

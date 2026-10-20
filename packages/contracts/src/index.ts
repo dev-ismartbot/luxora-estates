@@ -9,5 +9,7 @@ export * from './money.js';
 export * from './subscription.js';
 export * from './payment.js';
 export * from './public-forms.js';
+export * from './chat.js';
+export * from './admin.js';
 export { z } from 'zod';
 export type { ZodType } from 'zod';

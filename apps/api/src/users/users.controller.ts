@@ -61,6 +61,13 @@ export class UsersController {
     return this.users.adminUser(id);
   }
 
+  @Get()
+  @Roles('admin')
+  @Serialize(z.array(AdminUserSchema))
+  adminUsers() {
+    return this.users.adminUsers();
+  }
+
   @Delete(':id')
   @Roles('admin')
   @HttpCode(204)

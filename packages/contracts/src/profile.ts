@@ -52,6 +52,7 @@ export const AdminUserSchema = z.strictObject({
   lastLoginAt: z.iso.datetime().nullable(),
   deletedAt: z.iso.datetime().nullable(),
 });
+export type AdminUser = z.infer<typeof AdminUserSchema>;
 
 export const UpdateProfileSchema = z
   .strictObject({

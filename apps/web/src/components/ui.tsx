@@ -281,6 +281,8 @@ export function Dialog({
   description,
   children,
   drawer = false,
+  className = '',
+  initialFocus,
 }: {
   open: boolean;
   onClose: () => void;
@@ -288,6 +290,8 @@ export function Dialog({
   description?: string;
   children: ReactNode;
   drawer?: boolean;
+  className?: string;
+  initialFocus?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -298,17 +302,18 @@ export function Dialog({
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const overflow = document.body.style.overflow;
     dialog.showModal();
+    if (initialFocus) dialog.querySelector<HTMLElement>(initialFocus)?.focus();
     document.body.style.overflow = 'hidden';
     return () => {
       dialog.close();
       document.body.style.overflow = overflow;
       if (previous?.isConnected) previous.focus();
     };
-  }, [open]);
+  }, [open, initialFocus]);
   return (
     <dialog
       ref={ref}
-      className={drawer ? 'dialog drawer' : 'dialog'}
+      className={`${drawer ? 'dialog drawer' : 'dialog'} ${className}`.trim()}
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
       onKeyDown={(event) => {

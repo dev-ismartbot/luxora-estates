@@ -1,11 +1,13 @@
 import type { Metadata, Viewport } from 'next';
 import localFont from 'next/font/local';
 import './globals.css';
+import './chat.css';
 import { AuthProvider } from '../components/auth-provider';
 import { SiteShell } from '../components/site-shell';
 import { ToastProvider } from '../components/ui';
 import { ExchangeRateProvider } from '../components/exchange-rate-provider';
 import { FavoritesProvider } from '../components/favorites';
+import { ChatProvider } from '../components/chat-provider';
 
 const geist = localFont({
   src: '../fonts/Geist.ttf',
@@ -21,10 +23,27 @@ const space = localFont({
 });
 
 export const metadata: Metadata = {
-  title: 'Luxora Estates',
+  title: { default: 'Luxora Estates', template: '%s | Luxora Estates' },
   description: 'A considered place to find your next home.',
+  keywords: ['luxury homes', 'property listings', 'real estate', 'property advisor'],
+  openGraph: {
+    type: 'website',
+    siteName: 'Luxora Estates',
+    title: 'Luxora Estates',
+    description: 'A considered place to find your next home.',
+  },
+  twitter: {
+    card: 'summary',
+    title: 'Luxora Estates',
+    description: 'A considered place to find your next home.',
+  },
 };
-export const viewport: Viewport = { width: 'device-width', initialScale: 1 };
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  maximumScale: 5,
+  userScalable: true,
+};
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
@@ -34,7 +53,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           <ExchangeRateProvider>
             <FavoritesProvider>
               <ToastProvider>
-                <SiteShell>{children}</SiteShell>
+                <ChatProvider>
+                  <SiteShell>{children}</SiteShell>
+                </ChatProvider>
               </ToastProvider>
             </FavoritesProvider>
           </ExchangeRateProvider>

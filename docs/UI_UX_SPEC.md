@@ -48,10 +48,10 @@ Desktop reference 1440px with max 1280 content and 80px sides; 12-column grid. D
 | /chat | centered conversation, bounded message width, property cards then grounded text, prompts, fixed safe-area-aware composer; no floating duplicate |
 | /admin | existing counts, fixed-price value, six recent registrations; no invented charts |
 | /admin/properties | active/pending/requests, table and selected preview, approve/reject, stale-action conflict refresh |
-| /admin/users | name/email search, table, confirmation, loading/empty/error |
+| /admin/users | name/email search, active/deleted table states, confirmed account deletion, payment/retention explanation, loading/empty/error |
 | /admin/settings | FREE limit, plan create/edit/activate/deactivate/delete, confirmations/toasts |
-| /terms and /privacy | same existing legal content in comfortable reading column |
-| /notfound | simple return-home action; standalone route preserved |
+| /terms and /privacy | shared terms/privacy sections in a comfortable reading column; draft notice until Q13 copy is approved |
+| /notfound | standalone return-home route and root framework not-found page |
 
 No /favourites page, public role editor, notifications, chat file attachments, real 360-tour product, inbox or new analytics. Browser zoom enabled. Floating chat outside /chat must not obscure content or focus.
 
@@ -60,9 +60,14 @@ Every applicable component needs default/focus/hover/disabled/loading/empty/erro
 
 Viewing and chat appointment receipts say **Request received** and **A request is not a confirmed appointment**. Newsletter never claims an email was sent. Price labels preserve fixed/starting/range/contact and currency conventions; never truncate important numeric values. Render listings as actual inventory, not generated concept examples.
 
-Public viewing and newsletter forms keep entered values after a failed request and show persistent inline errors. Newsletter success confirms only that a normalized subscription record exists; it does not say an email was sent. The appointment form keeps DATE and optional TIME as literal preferences and is integrated into chat in Step 15.
+Public viewing and newsletter forms keep entered values after a failed request and show persistent inline errors. Newsletter success confirms only that a normalized subscription record exists; it does not say an email was sent. The appointment form keeps DATE and optional TIME as literal preferences and is integrated into chat in Step 16.
+
+## Chat implementation evidence
+
+Step 16 implementation reference: `STEP_16_VERIFICATION.md` records full-page/floating chat, current card actions, owner-scoped visible history, safe partial streaming/error recovery, keyboard/focus and responsive checks. `docs/verification/step-16-mobile.jpg` shows the local mobile welcome screen. This is local UI evidence, not real-provider quality or complete assistive-technology certification.
 
 ## 3D asset specification
+
 One live brand scene on home; other pages use real listing media and flat data surfaces. Pavilion is illustrative architecture, not an available property or promised virtual-tour feature.
 
 | Component | Specification |
@@ -78,7 +83,7 @@ One live brand scene on home; other pages use real listing media and flat data s
 | Pointer | <=2-degree bounded tilt, damped return, no perpetual loop |
 | Deliverables | source model, compressed GLB, textures, desktop/mobile matching poster, provenance/licenses |
 
-Use Blender or equivalent authorized modeling workflow; a generated PNG is not a GLB. If asset tooling is unavailable, document external asset handoff while building renderer/poster boundary. Never claim a finished 3D model from a concept board alone.
+Use Blender or equivalent authorized modeling workflow; a generated PNG is not a GLB. If asset tooling is unavailable, document external asset handoff while building renderer/poster boundary. Never claim a finished 3D model from a concept board alone. Step 18 implements the client renderer and fallback plus a self-authored procedural study. It does not stand in for the final approved source model/GLB, which remains Q13.
 
 ## Rendering / motion implementation
 Client-only Next scene island, R3F/Three + selective Drei helpers; GSAP/ScrollTrigger and exact custom easing. HTML headline/search server-rendered and usable before assets. Lazy-load JS/model; reserve layout; poster first, crossfade after first valid frame; WebGL error boundary/context-loss fallback. Render on demand and invalidate during interaction; stop when offscreen/tab hidden. Native scroll, no scroll-jacking, long forced pins or camera spin.
@@ -106,7 +111,7 @@ Revised boards are available in the conversation/Library as “Luxora property U
 
 ## Research references (design/implementation, not runtime benchmarks)
 
-Step 7 implementation reference: `STEP_7_VERIFICATION.md` maps tokens/fonts, reusable primitives, responsive shells, static artwork and price formatting to source files and actual QA. The internal component route is available only in development. Live pavilion, inventory, gallery/search/content workflows and measured performance remain their assigned later steps. Human visual and screen-reader review remain external checks; token contrast alone is not full accessibility certification.
+Step 7 implementation reference: `STEP_7_VERIFICATION.md` maps tokens/fonts, reusable primitives, responsive shells, static artwork and price formatting to source files and actual QA. Step 18 renderer, fallback, viewport and test evidence is in `STEP_18_VERIFICATION.md`. The internal component route is available only in development. A final approved pavilion model and representative-device performance, visual and screen-reader review remain handoff/release checks; token contrast alone is not full accessibility certification.
 - https://www.porsche.com/international/mission-x/ — material/silhouette-focused presentation.
 - https://lusion.co/ and project pages /projects/of_the_oak/ and /projects/porsche_dream_machine/ — cinematic 3D art direction.
 - https://r3f.docs.pmnd.rs/advanced/scaling-performance — on-demand/adaptive rendering.

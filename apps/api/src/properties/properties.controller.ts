@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import {
   AdminPendingRequestsSchema,
+  AdminDashboardSchema,
   CitiesSchema,
   CountriesSchema,
   DeleteRequestSchema,
@@ -79,6 +80,13 @@ export class PropertiesController {
   @Serialize(PropertyStatsSchema)
   stats() {
     return this.properties.discoveryStats();
+  }
+
+  @Get('admin/stats')
+  @Roles('admin')
+  @Serialize(AdminDashboardSchema)
+  adminStats() {
+    return this.properties.adminDashboard();
   }
 
   @Get('builders/:id')

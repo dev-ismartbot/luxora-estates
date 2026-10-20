@@ -24,7 +24,7 @@ export class AccountDeletionService {
           ),
         )
         .limit(1);
-      if (unresolved) throw new ApiException('CONFLICT');
+      if (unresolved) throw new ApiException('PENDING_PAYMENT');
       const now = new Date();
       await tx.update(users).set({ deletedAt: now }).where(eq(users.id, userId));
       await tx

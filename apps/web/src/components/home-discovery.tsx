@@ -5,7 +5,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { getPropertyStats, listBuilders, searchProperties } from '../lib/discovery';
 import type { PropertyCard } from '@luxora/contracts';
 import { PropertyCards } from './property-cards';
-import { StaticHero } from './static-hero';
+import { PavilionHero } from './pavilion-hero';
 import { ErrorState } from './ui';
 import { NewsletterForm } from './newsletter-form';
 
@@ -227,7 +227,7 @@ export function HomeDiscovery() {
             </Link>
           </div>
         </div>
-        <StaticHero />
+        <PavilionHero />
       </section>
 
       <section className="discovery-section container" aria-labelledby="featured-title">

@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { createContext, useContext, useEffect, useState } from 'react';
 import { PropertyCardSchema } from '@luxora/contracts';
 import type { PropertyCard } from '../lib/discovery';
@@ -123,6 +124,7 @@ export function useFavorites() {
 }
 
 export function FavoriteButton({ propertyId }: { propertyId: string }) {
+  const pathname = usePathname();
   const { session } = useAuth();
   const { items, toggle } = useFavorites();
   const [busy, setBusy] = useState(false);
@@ -133,7 +135,7 @@ export function FavoriteButton({ propertyId }: { propertyId: string }) {
     return (
       <Link
         className="favorite-control"
-        href={`/login?returnTo=${encodeURIComponent(typeof window === 'undefined' ? '/' : window.location.pathname)}`}
+        href={`/login?returnTo=${encodeURIComponent(pathname)}`}
         aria-label="Sign in to save this home"
       >
         ♡ <span>Save</span>

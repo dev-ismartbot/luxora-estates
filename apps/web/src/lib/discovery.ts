@@ -13,7 +13,16 @@ import {
   type PropertyDetail,
   type PropertySearchQuery,
 } from '@luxora/contracts';
-import { apiBase } from './api-config';
+import { apiBase } from './api-config.ts';
+
+export class DiscoveryRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
 
 async function get<T>(path: string, schema: z.ZodType<T>): Promise<T> {
   const response = await fetch(`${apiBase}${path}`, {
@@ -27,7 +36,10 @@ async function get<T>(path: string, schema: z.ZodType<T>): Promise<T> {
       payload && typeof payload === 'object' && 'error' in payload
         ? (payload.error as { message?: unknown })?.message
         : null;
-    throw new Error(typeof message === 'string' ? message : 'Marketplace data is unavailable.');
+    throw new DiscoveryRequestError(
+      typeof message === 'string' ? message : 'Marketplace data is unavailable.',
+      response.status,
+    );
   }
   const data =
     payload && typeof payload === 'object' && 'data' in payload ? payload.data : undefined;

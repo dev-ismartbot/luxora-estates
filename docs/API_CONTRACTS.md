@@ -118,6 +118,9 @@ D47 selects rejecting deletion with a pending edit (409 PENDING_EDIT_EXISTS); du
 | PATCH /properties/admin/direct-update/:id | partial editable fields; API-only; reject conflicting pending request under proposal |
 | DELETE /properties/admin/direct-delete/:id | delete original/resolve associated requests, 204 |
 | GET /properties/admin/stats | existing counts, normalized fixed-price portfolio value, six newest registrations |
+| GET /users | admin-only allowlisted account records, including soft-deleted state |
+
+Step 17 admin implementation: dashboard totals count non-deleted users and builders and currently available listings owned by active accounts. Portfolio value sums only available, fixed-price listings in INR after D44 conversion. If any included listing cannot be converted with current rates, the amount is null and the response reports the unconverted count; it never presents a partial sum as the total. Recent registrations are the latest six non-deleted accounts. Admin user listing includes soft-deleted accounts so the table can show their retained state. Account deletion uses the same transaction/service as self-deletion: soft-delete and revoke refresh sessions, reject unresolved payment orders with `PENDING_PAYMENT`, and perform no permanent cleanup before Q02.
 
 Lock original/request and resolve only once. Invalid/stale/conflicting transitions 409. Soft deletion releases allowance; D47 preserves original moderation status on edit approval and restores the complete captured property state on deletion rejection. Listing media can be read publicly only while its original is available and undeleted; owners and admins can preview private moderation media. No referenced or unreferenced media cleanup occurs before Q02. Direct admin update remains API-only and rejects unresolved requests; direct admin deletion is a soft delete. Do not assign invented value to range/contact price.
 
@@ -214,7 +217,7 @@ Approved (D42 supersedes the earlier timezone clause): trim/lowercase email and 
 ## Chat
 POST `/rag/recommend`, JSON {message,sessionToken?}, Accept text/event-stream. Login optional. Invalid explicitly supplied authentication -> 401; missing authentication -> visitor. Signed context token bound to server-derived owner; do not trust client owner/history/filters. Reject tampering; expired context starts clean.
 
-| SSE event | Proposed payload |
+| SSE event | Implemented payload |
 |---|---|
 | session | sessionToken,contextExpiresAt |
 | status | code,message |
@@ -230,5 +233,22 @@ Limits: message 500 chars; client timeout 100s; server 90s; signed token 24h; sl
 
 GET `/rag/ready`: public readiness/nonsecret provider/model configuration only. Never secrets, private URLs, internal prompts or session data. GET `/health`: proposed 200 {data:{status:ok}} without environment dump; precise liveness/readiness distinction Q14.
 
+Step 15 contracts are executable in `packages/contracts/src/chat.ts`. Requests reject caller-supplied filters, history and owner IDs. The visitor cookie is HttpOnly, host-only and keyed-hashed for persistence; signed tokens use purpose-derived signing keys. A visitor/user ownership change requires the client to discard its prior conversation token. Invalid/expired signed tokens return 401; a valid token with expired server context creates a new conversation and retains the inaccessible old row. An active conversation lease returns 409 before SSE starts. Throttles return 429; missing database/signing configuration fails closed.
+
+`session` is sent on stream start and again on successful persistence with the renewed context expiry. Rule/clarification turns need not send `properties`; searches, details and comparisons send up to eight strict public cards before `delta`. `status.code` is `interpreting|searching|answering`. In-stream errors use `CHAT_TIMEOUT|CHAT_UNAVAILABLE|CHAT_FAILED` and `retryable:true`, followed by `done:{outcome:"error"}` when the transport is writable. Heartbeats are SSE comments. Responses disable proxy buffering, bound write backpressure and cancel work on disconnect/deadline. Failed interpretation does not save a partial conversation turn; a successfully persisted turn may precede a later transport disconnect.
+
+`GET /rag/ready` returns `{data:{configured,providerConfigured,provider,model}}`. These are configuration checks, not a model inference or database reachability probe. A configured deterministic search path can work without an inference key; requests requiring model interpretation fail with a retryable unavailable event. Use existing database readiness separately.
+
+Search state supports city/country/type, sale/rent, bedroom ranges, INR budget ranges, and required/preferred/excluded recorded amenities. Required facts filter SQL results; preferences only rank them. Contradictory constraints, ambiguous locations and unrecorded required amenities request clarification. There is no silent constraint relaxation. Price matching follows D44's lower amount for starting/range prices and explicitly explains that limitation in the answer. Referenced IDs come only from owned server history/focus, and visibility is checked again before cards stream. Listing answers are rendered from allowlisted facts; descriptions are not treated as model instructions or factual evidence for undocumented amenities. Exact aliases, fixed responses and ranking are rebuild defaults under Q10.
+
+## Chat browser client (Step 16)
+
+Step 16 consumes chat POST SSE through fetch with credentials and optional in-memory bearer auth. Client events are checked with the shared schemas, UTF-8/CRLF and heartbeat parsing, bounded lines/bytes/text and mandatory completion. Model/user text is rendered as React text, never injected HTML. The client enforces 500 input characters and a 100-second abort; partial failures retain text/input with explicit resend. Resend is not an exactly-once guarantee and may repeat a server turn after a lost response.
+
+Visible history is a versioned, validated sessionStorage cache keyed by authenticated user ID or visitor scope. It stores at most twenty display turns and the signed conversation token/expiry, not access/refresh credentials. The twenty-turn cache and transport bounds are rebuild safety defaults, independent of the server's twelve-message context cap. Auth restoration happens before history loads; account changes abort/invalidate pending turns and clear the prior owner's cache. A context-token 401 does not automatically sign out/redirect the account: authenticated bearer refresh is attempted once for the same owner; an invalid context then prompts a new conversation. Expired server context or a new server token is explicitly signalled, while earlier cards are labelled as historical.
+
+Chat details/favorites retain their existing backend visibility/authorization behavior. Visit and WhatsApp actions check fresh public detail first; missing listings get an unavailable marker. Visit receipts use the persisted appointment endpoint and do not confirm a slot. WhatsApp opens only from a separately labelled canonical link after current phone validation; no automatic contact/lead write occurs. See `STEP_16_VERIFICATION.md` for the actual tested scope.
+
 ## Contract completeness gate
+
 Before generating executable schemas/OpenAPI: apply D44–D52, reconcile Q03/Q15 evidence where available, verify Q09 host transport and map IDs to final Drizzle tables. The technical logout and owned-recovery routes are now explicit. The source endpoint inventory is cross-referenced in PARITY_MATRIX.md; these supporting routes are labeled as technical additions, not legacy endpoints.
