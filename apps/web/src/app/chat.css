@@ -23,7 +23,7 @@
   min-height: 420px;
   border: 1px solid var(--color-divider);
   border-radius: 16px;
-  background: var(--color-secondary);
+  background: var(--color-surface-secondary);
   overflow: hidden;
 }
 .advisor-toolbar {
@@ -34,7 +34,7 @@
   gap: 12px;
   padding: 12px 24px;
   border-bottom: 1px solid var(--color-divider);
-  color: var(--color-muted);
+  color: var(--color-copy-muted);
   font-size: 13px;
 }
 .advisor-toolbar > span {
@@ -84,7 +84,7 @@
   margin: 16px 0;
 }
 .advisor-welcome > p:not(.eyebrow) {
-  color: var(--color-muted);
+  color: var(--color-copy-muted);
   font-size: 15px;
 }
 .advisor-quick-prompts {
@@ -128,7 +128,7 @@
   padding: 12px 16px;
   border-left: 2px solid var(--color-outline);
   background: var(--color-panel);
-  color: var(--color-muted);
+  color: var(--color-copy-muted);
   font-size: 13px;
 }
 .advisor-transcript {
@@ -156,7 +156,7 @@
   gap: 10px;
   align-items: center;
   font-size: 12px;
-  color: var(--color-muted);
+  color: var(--color-copy-muted);
   margin: 24px 0 16px;
 }
 .advisor-speaker > span {
@@ -175,7 +175,7 @@
   overflow-wrap: anywhere;
 }
 .advisor-progress {
-  color: var(--color-muted);
+  color: var(--color-copy-muted);
   font-size: 13px;
   display: flex;
   align-items: center;
@@ -210,7 +210,7 @@
 .advisor-composer label {
   font-size: 12px;
   display: block;
-  color: var(--color-muted);
+  color: var(--color-copy-muted);
   margin-bottom: 8px;
 }
 .advisor-input-row {
@@ -228,7 +228,7 @@
   padding: 12px;
   border: 1px solid var(--color-outline);
   border-radius: 8px;
-  background: var(--color-secondary);
+  background: var(--color-surface-secondary);
   color: var(--color-ivory);
   font-size: 16px;
   line-height: 1.5;
@@ -242,7 +242,7 @@
   justify-content: space-between;
   gap: 12px;
   font-size: 11px;
-  color: var(--color-muted);
+  color: var(--color-copy-muted);
   margin-top: 8px;
 }
 .chat-properties {
@@ -314,7 +314,7 @@
 }
 .chat-card-note {
   font-size: 12px;
-  color: var(--color-muted);
+  color: var(--color-copy-muted);
 }
 .chat-property-unavailable {
   border-style: dashed;
@@ -378,7 +378,7 @@
   padding: 0 20px 12px;
   min-height: 32px;
   font-size: 12px;
-  color: var(--color-muted);
+  color: var(--color-copy-muted);
   text-underline-offset: 4px;
   flex-shrink: 0;
 }

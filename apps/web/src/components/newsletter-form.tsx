@@ -1,7 +1,9 @@
 'use client';
 
 import { useRef, useState, type FormEvent } from 'react';
-import { Button, Input } from './ui';
+import { Button } from './ui/button';
+import { Input } from './ui/input';
+import { Label } from './ui/label';
 import { submissionKey, submitPublicForm } from '../lib/public-forms';
 
 export function NewsletterForm({ compact = false }: { compact?: boolean }) {
@@ -37,17 +39,20 @@ export function NewsletterForm({ compact = false }: { compact?: boolean }) {
       className={compact ? 'newsletter-form newsletter-form-compact' : 'newsletter-form'}
       onSubmit={submit}
     >
-      <Input
-        label="Email address"
-        type="email"
-        autoComplete="email"
-        required
-        value={email}
-        onChange={(event) => setEmail(event.target.value)}
-        disabled={pending}
-      />
-      <Button variant="primary" type="submit" loading={pending}>
-        Subscribe
+      <div className="newsletter-field">
+        <Label htmlFor={compact ? 'footer-email' : 'home-email'}>Email address</Label>
+        <Input
+          id={compact ? 'footer-email' : 'home-email'}
+          type="email"
+          autoComplete="email"
+          required
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          disabled={pending}
+        />
+      </div>
+      <Button className="button button-primary" type="submit" disabled={pending}>
+        {pending ? 'Subscribing…' : 'Subscribe'}
       </Button>
       {error && (
         <p className="field-error newsletter-message" role="alert">

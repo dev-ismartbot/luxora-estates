@@ -8,6 +8,7 @@ import {
   formatPrice,
 } from '../lib/price';
 import { useExchangeRates } from './exchange-rate-provider';
+import { NativeSelect, NativeSelectOption } from './ui/native-select';
 
 const key = 'luxora:currency';
 function snapshot(): Currency {
@@ -50,25 +51,34 @@ export function useCurrency() {
     },
   };
 }
-export function CurrencySelect() {
+export function CurrencySelect({ shadcn = false }: { shadcn?: boolean }) {
   const { currency, setCurrency } = useCurrency();
   const id = useId();
+  const props = {
+    id,
+    value: currency,
+    onChange: (event: React.ChangeEvent<HTMLSelectElement>) => {
+      if (isCurrency(event.target.value)) setCurrency(event.target.value);
+    },
+  };
   return (
     <div className="currency-select">
       <label className="sr-only" htmlFor={id}>
         Display currency
       </label>
-      <select
-        id={id}
-        value={currency}
-        onChange={(event) => {
-          if (isCurrency(event.target.value)) setCurrency(event.target.value);
-        }}
-      >
-        {currencies.map((value) => (
-          <option key={value}>{value}</option>
-        ))}
-      </select>
+      {shadcn ? (
+        <NativeSelect {...props}>
+          {currencies.map((value) => (
+            <NativeSelectOption key={value}>{value}</NativeSelectOption>
+          ))}
+        </NativeSelect>
+      ) : (
+        <select {...props}>
+          {currencies.map((value) => (
+            <option key={value}>{value}</option>
+          ))}
+        </select>
+      )}
     </div>
   );
 }

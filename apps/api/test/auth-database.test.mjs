@@ -175,9 +175,12 @@ test('mock-only OAuth is browser-bound, preserves role, rejects callback/state r
     origin: undefined,
   });
   assert.match(foreign.headers.get('location'), /error=oauth_failed/);
-  const callback = await a.request(`/auth/google/callback?state=${state}&code=valid`, {
-    origin: undefined,
-  });
+  const callback = await a.request(
+    `/auth/google/callback?state=${state}&code=valid&iss=${encodeURIComponent('https://accounts.google.com')}`,
+    {
+      origin: undefined,
+    },
+  );
   const destination = new URL(callback.headers.get('location'));
   assert.equal(destination.search, '');
   const code = new URLSearchParams(destination.hash.slice(1)).get('code');

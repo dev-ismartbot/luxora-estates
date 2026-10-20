@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey, type CryptoKey } from 'jose';
 import { EmailSchema, z } from '@luxora/contracts';
 import { ApiConfig } from '../config/config.module.js';
@@ -88,6 +88,7 @@ export abstract class OAuthClient {
 
 @Injectable()
 export class ProviderOAuthClient extends OAuthClient {
+  private readonly logger = new Logger(ProviderOAuthClient.name);
   private readonly keys = new Map<OAuthProvider, JWTVerifyGetKey>();
   constructor(@Inject(ApiConfig) private readonly config: ApiConfig) {
     super();
@@ -107,8 +108,11 @@ export class ProviderOAuthClient extends OAuthClient {
     verifier: string,
     nonce: string,
   ): Promise<OAuthIdentity> {
+    let stage = 'settings';
+    let status: number | undefined;
     try {
       const settings = this.settings(provider);
+      stage = 'token_exchange';
       const response = await fetch(providerEndpoints[provider].token, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -123,7 +127,9 @@ export class ProviderOAuthClient extends OAuthClient {
         signal: AbortSignal.timeout(10_000),
         redirect: 'error',
       });
+      status = response.status;
       if (!response.ok) throw new ApiException('OAUTH_FAILED');
+      stage = 'token_response';
       const tokens = z
         .object({ id_token: z.string(), access_token: z.string() })
         .parse(await response.json());
@@ -134,6 +140,7 @@ export class ProviderOAuthClient extends OAuthClient {
         });
         this.keys.set(provider, key);
       }
+      stage = 'identity_token_verification';
       const claims = await verifyIdentityToken(
         tokens.id_token,
         key,
@@ -141,12 +148,15 @@ export class ProviderOAuthClient extends OAuthClient {
         settings.clientId,
         nonce,
       );
+      stage = 'userinfo_request';
       const infoResponse = await fetch(providerEndpoints[provider].userinfo, {
         headers: { Authorization: `Bearer ${tokens.access_token}` },
         signal: AbortSignal.timeout(10_000),
         redirect: 'error',
       });
+      status = infoResponse.status;
       if (!infoResponse.ok) throw new ApiException('OAUTH_FAILED');
+      stage = 'userinfo_validation';
       const info = z
         .object({
           sub: z.string().min(1),
@@ -158,6 +168,9 @@ export class ProviderOAuthClient extends OAuthClient {
       if (info.sub !== claims.sub) throw new ApiException('OAUTH_FAILED');
       return { provider, subject: info.sub, email: info.email, name: info.name };
     } catch {
+      this.logger.warn(
+        `OAuth provider verification failed: provider=${provider} stage=${stage}${status === undefined ? '' : ` status=${status}`}`,
+      );
       throw new ApiException('OAUTH_FAILED');
     }
   }

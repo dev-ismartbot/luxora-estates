@@ -4,7 +4,8 @@ import { createContext, useContext, useEffect, useState, useSyncExternalStore } 
 import Link from 'next/link';
 import { createAuthClient } from '../lib/auth-client';
 import { apiBase } from '../lib/api-config';
-import { Button } from './ui';
+import { Button } from './ui/button';
+import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 
 export { apiBase };
 export const auth = createAuthClient({
@@ -42,7 +43,15 @@ export function useAuth() {
   const session = useSyncExternalStore(auth.subscribe, auth.getSnapshot, () => null);
   return { session, ready: useContext(ReadyContext) };
 }
-export function AccountBar({ onNavigate }: { onNavigate?: () => void }) {
+export function AccountBar({
+  onNavigate,
+  compact = false,
+  avatarUrl,
+}: {
+  onNavigate?: () => void;
+  compact?: boolean;
+  avatarUrl?: string | null;
+}) {
   const { session, ready } = useAuth();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -59,30 +68,55 @@ export function AccountBar({ onNavigate }: { onNavigate?: () => void }) {
     }
   }
   return (
-    <div className="account-bar">
+    <div className={`account-bar${compact ? ' account-bar-compact' : ''}`}>
       <nav aria-label="Account">
         {!ready ? (
-          <span role="status">Checking session…</span>
+          compact ? (
+            <span className="account-checking" role="status" aria-label="Checking account" />
+          ) : (
+            <span role="status">Checking session…</span>
+          )
         ) : session ? (
-          <>
-            <span>{session.user.name}</span>
-            <Link href="/profile" onClick={onNavigate}>
-              Profile
+          compact ? (
+            <Link
+              className="account-avatar-link"
+              href={session.user.role === 'admin' ? '/admin' : '/profile'}
+              onClick={onNavigate}
+              aria-label={session.user.role === 'admin' ? 'Open admin dashboard' : 'Open profile'}
+              title={session.user.role === 'admin' ? 'Admin dashboard' : 'Profile'}
+            >
+              <Avatar className="account-avatar">
+                <AvatarImage src={avatarUrl ?? undefined} alt="" />
+                <AvatarFallback>
+                  {session.user.name.trim().slice(0, 1).toUpperCase()}
+                </AvatarFallback>
+              </Avatar>
             </Link>
-            {session.user.role === 'builder' && (
-              <Link href="/sell" onClick={onNavigate}>
-                Workspace
+          ) : (
+            <>
+              <span>{session.user.name}</span>
+              <Link href="/profile" onClick={onNavigate}>
+                Profile
               </Link>
-            )}
-            {session.user.role === 'admin' && (
-              <Link href="/admin" onClick={onNavigate}>
-                Admin
-              </Link>
-            )}
-            <Button variant="quiet" onClick={logout} loading={busy}>
-              {busy ? 'Signing out…' : 'Sign out'}
-            </Button>
-          </>
+              {session.user.role === 'builder' && (
+                <Link href="/sell" onClick={onNavigate}>
+                  Workspace
+                </Link>
+              )}
+              {session.user.role === 'admin' && (
+                <Link href="/admin" onClick={onNavigate}>
+                  Admin
+                </Link>
+              )}
+              <Button variant="ghost" onClick={logout} disabled={busy}>
+                {busy ? 'Signing out…' : 'Sign out'}
+              </Button>
+            </>
+          )
+        ) : compact ? (
+          <Link href="/login" onClick={onNavigate}>
+            Sign in
+          </Link>
         ) : (
           <>
             <Link href="/login" onClick={onNavigate}>

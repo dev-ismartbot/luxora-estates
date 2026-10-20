@@ -52,7 +52,7 @@ async function verifyBrowser(mode) {
     page.on('pageerror', (error) => pageErrors.push(error.message));
     const response = await page.goto(webUrl, { waitUntil: 'domcontentloaded' });
     assert.equal(response?.status(), 200);
-    await page.getByRole('heading', { name: /space for a considered way of life/i }).waitFor();
+    await page.getByRole('heading', { name: /a world of exceptional homes/i }).waitFor();
     assert.equal(
       await page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'),
       true,

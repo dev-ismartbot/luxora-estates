@@ -14,6 +14,20 @@ import { AuthService } from '../dist/auth/auth.service.js';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chatBrowser } from './chat-fixtures.mjs';
 
+async function waitForUnlocked(db, conversationId) {
+  let state;
+  for (let i = 0; i < 100; i++) {
+    [state] = await db
+      .select()
+      .from(chatFilterState)
+      .where(eq(chatFilterState.conversationId, conversationId));
+    if (state?.turnLockToken === null) return state;
+    await delay(20);
+  }
+  assert.equal(state?.turnLockToken, null, 'turn lease should be released after the response');
+  return state;
+}
+
 async function setup(t, overrides = {}) {
   const f = await startAuthFixture(0, 'http://localhost:3000', overrides);
   t.after(f.close);
@@ -212,12 +226,8 @@ test('invalid model output sends safe SSE failure, releases the lease and preser
   assert.equal(result.events.at(-1).data.outcome, 'error');
   assert.equal(result.events.find((v) => v.event === 'error').data.retryable, true);
   assert.ok(!JSON.stringify(result.events).includes('rawSql'));
-  const [after] = await f.db
-    .select()
-    .from(chatFilterState)
-    .where(eq(chatFilterState.conversationId, contextId(client)));
+  const after = await waitForUnlocked(f.db, contextId(client));
   assert.deepEqual(after.messages, before.messages);
-  assert.equal(after.turnLockToken, null);
   endSuccess(await client.send('Hello'));
 });
 
@@ -456,10 +466,6 @@ test('general guidance uses bounded model calls; provider absence returns retrya
   model.configured = () => false;
   result = await client.send('Find a home with unusual requirements');
   assert.equal(result.events.find((v) => v.event === 'error').data.code, 'CHAT_UNAVAILABLE');
-  const [state] = await f.db
-    .select()
-    .from(chatFilterState)
-    .where(eq(chatFilterState.conversationId, contextId(client)));
-  assert.equal(state.turnLockToken, null);
+  await waitForUnlocked(f.db, contextId(client));
   endSuccess(await client.send('Hello'));
 });

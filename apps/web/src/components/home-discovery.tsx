@@ -5,8 +5,11 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { getPropertyStats, listBuilders, searchProperties } from '../lib/discovery';
 import type { PropertyCard } from '@luxora/contracts';
 import { PropertyCards } from './property-cards';
-import { PavilionHero } from './pavilion-hero';
-import { ErrorState } from './ui';
+import { Alert, AlertDescription, AlertTitle } from './ui/alert';
+import { Button } from './ui/button';
+import { Input } from './ui/input';
+import { Label } from './ui/label';
+import { Skeleton } from './ui/skeleton';
 import { NewsletterForm } from './newsletter-form';
 
 type Section<T> = { data: T; loading: boolean; error: string };
@@ -124,41 +127,40 @@ export function HomeDiscovery() {
         if (result.length === 0) {
           try {
             result = await searchProperties();
-          } catch (reason) {
-            error = reason instanceof Error ? reason.message : 'Properties could not be loaded.';
+          } catch {
+            error = 'We could not load homes right now. Please try again shortly.';
           }
         }
         if (active) setListings({ data: result.slice(0, 6), loading: false, error });
       })
-      .catch((reason: unknown) => {
+      .catch(() => {
         if (active)
           setListings({
             data: [],
             loading: false,
-            error: reason instanceof Error ? reason.message : 'Properties could not be loaded.',
+            error: 'We could not load homes right now. Please try again shortly.',
           });
       });
     void listBuilders()
       .then((data) => active && setBuilders({ data, loading: false, error: '' }))
       .catch(
-        (reason: unknown) =>
+        () =>
           active &&
           setBuilders({
             data: [],
             loading: false,
-            error: reason instanceof Error ? reason.message : 'Builders could not be loaded.',
+            error: 'We could not load builders right now. Please try again shortly.',
           }),
       );
     void getPropertyStats()
       .then((data) => active && setStats({ data, loading: false, error: '' }))
       .catch(
-        (reason: unknown) =>
+        () =>
           active &&
           setStats({
             data: null,
             loading: false,
-            error:
-              reason instanceof Error ? reason.message : 'Marketplace statistics are unavailable.',
+            error: 'Marketplace statistics are unavailable.',
           }),
       );
     return () => {
@@ -177,64 +179,68 @@ export function HomeDiscovery() {
 
   return (
     <main>
-      <section className="hero container">
-        <div className="hero-copy">
-          <p className="eyebrow">
-            <span className="eyebrow-line" />A new perspective
-          </p>
-          <h1>
-            Space for
-            <br />a considered
-            <br />
-            <span>way of life.</span>
-          </h1>
-          <p className="hero-description">
-            Exceptional homes begin with a different perspective. Discover a place that feels
-            entirely your own.
-          </p>
-          <form className="home-search" onSubmit={submitSearch} aria-label="Search properties">
-            <label>
-              <span>City</span>
-              <input
-                value={city}
-                onChange={(event) => setCity(event.target.value)}
-                placeholder="Any city"
-              />
-            </label>
-            <label>
-              <span>Country</span>
-              <input
-                value={country}
-                onChange={(event) => setCountry(event.target.value)}
-                placeholder="Any country"
-              />
-            </label>
-            <label>
-              <span>Property type</span>
-              <input
-                value={propertyType}
-                onChange={(event) => setPropertyType(event.target.value)}
-                placeholder="Any type"
-              />
-            </label>
-            <button className="button button-primary" type="submit">
-              Find a home <span aria-hidden="true">→</span>
-            </button>
-          </form>
-          <div className="hero-actions">
-            <Link className="text-link" href="/agencies">
-              Meet our builders <span aria-hidden="true">→</span>
-            </Link>
+      <section className="hero editorial-hero" aria-label="Discover exceptional homes">
+        <div className="hero-inner container">
+          <div className="hero-copy">
+            <p className="eyebrow">
+              <span className="eyebrow-line" />
+              Exceptional places, thoughtfully found
+            </p>
+            <h1>
+              A world of
+              <br />
+              exceptional homes.
+            </h1>
+            <p className="hero-description">
+              Explore remarkable spaces and discover a place that feels entirely your own.
+            </p>
+            <form className="home-search" onSubmit={submitSearch} aria-label="Search properties">
+              <div className="home-search-field">
+                <Label htmlFor="home-city">City</Label>
+                <Input
+                  id="home-city"
+                  value={city}
+                  onChange={(event) => setCity(event.target.value)}
+                  placeholder="Any city"
+                />
+              </div>
+              <div className="home-search-field">
+                <Label htmlFor="home-country">Country</Label>
+                <Input
+                  id="home-country"
+                  value={country}
+                  onChange={(event) => setCountry(event.target.value)}
+                  placeholder="Any country"
+                />
+              </div>
+              <div className="home-search-field">
+                <Label htmlFor="home-type">Property type</Label>
+                <Input
+                  id="home-type"
+                  value={propertyType}
+                  onChange={(event) => setPropertyType(event.target.value)}
+                  placeholder="Any type"
+                />
+              </div>
+              <Button className="button button-primary" type="submit">
+                Search homes <span aria-hidden="true">→</span>
+              </Button>
+            </form>
+            <div className="hero-actions">
+              <Link className="text-link" href="/just-for-you">
+                Explore all properties <span aria-hidden="true">→</span>
+              </Link>
+            </div>
           </div>
+          <p className="hero-art-note">Illustrative architectural image · Not a listed property</p>
         </div>
-        <PavilionHero />
       </section>
 
       <section className="discovery-section container" aria-labelledby="featured-title">
         <div className="section-heading">
           <div>
             <p className="eyebrow">Selected homes</p>
-            <h2 id="featured-title">Find your place</h2>
+            <h2 id="featured-title">Remarkable homes. Extraordinary perspectives.</h2>
           </div>
           <Link href="/just-for-you" className="text-link">
             Explore all properties <span aria-hidden="true">→</span>
@@ -243,11 +249,14 @@ export function HomeDiscovery() {
         {listings.loading ? (
           <div className="property-grid">
             {Array.from({ length: 3 }, (_, i) => (
-              <div className="property-skeleton" key={i} aria-hidden="true" />
+              <Skeleton className="property-skeleton" key={i} aria-hidden="true" />
             ))}
           </div>
         ) : listings.error ? (
-          <ErrorState title="Properties are unavailable">{listings.error}</ErrorState>
+          <Alert>
+            <AlertTitle>Properties are unavailable</AlertTitle>
+            <AlertDescription>{listings.error}</AlertDescription>
+          </Alert>
         ) : (
           <PropertyCards
             properties={listings.data}
@@ -287,7 +296,10 @@ export function HomeDiscovery() {
         {builders.loading ? (
           <p role="status">Loading builders…</p>
         ) : builders.error ? (
-          <ErrorState title="Builders are unavailable">{builders.error}</ErrorState>
+          <Alert>
+            <AlertTitle>Builders are unavailable</AlertTitle>
+            <AlertDescription>{builders.error}</AlertDescription>
+          </Alert>
         ) : builders.data.length === 0 ? (
           <p className="empty-state">No builder profiles are available yet.</p>
         ) : (

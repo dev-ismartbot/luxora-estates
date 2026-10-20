@@ -1,5 +1,7 @@
 # Luxora Estates — new UI/UX baseline
 
+**Current visual baseline (D55, 2026-10-20):** `EDITORIAL_DESIGN.md` supersedes the graphite/amber colors, typography, home pavilion composition, and decorative motion instructions below. The sections below remain historical Step 7/18 implementation evidence and functional/state requirements where they do not conflict with D55. The user rejected the procedural pavilion's appearance and approved a warm architectural editorial concept. Existing product behavior and the numbered implementation plan are unchanged.
+
 Source: the user's explicit new visual direction and subsequent concept design. Entirely new branding/presentation; functionality follows PRODUCT_SPECIFICATION.md plus accepted corrections. No pixel-matching to old screens. This file governs domain-neutral visual treatment; API_CONTRACTS.md and DECISIONS.md govern behavior.
 
 ## Design language
@@ -41,7 +43,7 @@ Desktop reference 1440px with max 1280 content and 80px sides; 12-column grid. D
 | /signup/[role] | focused registration/Google, persistent labels, validation/loading/dismissible error |
 | /login | email/password/Google, one primary action, loading/error |
 | /auth/callback | authenticating spinner and controlled redirect/error |
-| /profile | identity/allowance summary, profile/saved listings/my listings; role-appropriate sections and independent errors; unavailable favorites removable |
+| /profile | One cohesive responsive page without account-workspace sidebar; read-only identity overview by default with explicit edit mode, identity/allowance summary, saved listings and builder-owned listing activity; role-appropriate sections and independent errors; unavailable favorites removable |
 | /sell | details/price/location/media section anchors, long form, progress, submission error; no persisted draft feature implied |
 | /edit-property/[id] | same form; propose changes for review, request conflicts, existing media, owner loading/404 |
 | /subscription | actual configured plan terms, disabled FREE/current, clear checkout terms, pending/failure/recovery; informational fallback cards cannot purchase |

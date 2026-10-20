@@ -7,15 +7,29 @@ import { useAuth } from './auth-provider';
 import { WorkspaceShell } from './site-shell';
 import { Card } from './ui';
 
-export function RoleGate({ role, children }: { role: AccountRole; children?: ReactNode }) {
+export function RoleGate({
+  role,
+  roles,
+  title,
+  children,
+}: {
+  role?: AccountRole;
+  roles?: AccountRole[];
+  title?: string;
+  children?: ReactNode;
+}) {
   const { session, ready } = useAuth();
   const router = useRouter();
+  const allowedRoles = roles ?? (role ? [role] : []);
+  const allowedRolesKey = allowedRoles.join('|');
+  const activeRole = role ?? allowedRoles[0] ?? 'individual';
+  const allowed = !!session && allowedRoles.includes(session.user.role);
   useEffect(() => {
     if (ready && !session) router.replace('/login');
-    else if (ready && session && session.user.role !== role)
+    else if (ready && session && !allowedRolesKey.split('|').includes(session.user.role))
       router.replace(roleDestination(session.user.role));
-  }, [ready, session, role, router]);
-  if (!ready || !session || session.user.role !== role)
+  }, [ready, session, allowedRolesKey, router]);
+  if (!ready || !session || !allowed)
     return (
       <main className="auth-panel" role="status">
         Checking account access…
@@ -23,8 +37,8 @@ export function RoleGate({ role, children }: { role: AccountRole; children?: Rea
     );
   return (
     <WorkspaceShell
-      kind={role === 'admin' ? 'admin' : 'account'}
-      title={role === 'builder' ? 'Builder workspace' : 'Admin workspace'}
+      kind={activeRole === 'admin' ? 'admin' : 'account'}
+      title={title ?? (activeRole === 'admin' ? 'Admin workspace' : 'Builder workspace')}
     >
       {children ?? (
         <Card>

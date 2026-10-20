@@ -17,7 +17,7 @@ cp apps/api/.env.example apps/api/.env
 cp apps/web/.env.example apps/web/.env.local
 pnpm dev
 ```
-Only copy examples when the destination does not already exist. PowerShell can use `Copy-Item` instead of `cp`.
+Only copy examples when the destination does not already exist. Replace the example values in the copied files with your own environment values; leave optional provider entries commented until you configure them. PowerShell can use `Copy-Item` instead of `cp`.
 
 - Frontend: http://localhost:3000
 - Backend liveness: http://localhost:4000/api/v1/health
@@ -55,10 +55,12 @@ pnpm --filter @luxora/web start
 
 ## Configuration boundaries
 
+For a step-by-step list of every currently supported environment value, where to obtain it, and where to enter it, see [Replacing environment placeholders with real values](ENV_VALUE_REPLACEMENT_GUIDE.md). It separates local setup from hosted configuration and keeps credentials out of Git.
+
 Step 6 local auth: `pnpm auth:setup:local` enables email/password auth and generates a signing key only if missing in ignored API configuration, without printing it. It has already been run in this workspace; restart the local API to load the change. OAuth additionally needs the server-only provider values in the API example. See `STEP_6_VERIFICATION.md`; never paste secrets into chat or public variables.
 
 `pnpm test:db` now also runs auth HTTP tests in generated local test schemas, removed after the tests. `pnpm preview:auth:local` serves disposable local auth UI on ports 13000/14000 with a separate `.next-auth-preview` directory. In its interactive terminal, type `stop` and press Enter to close it and remove its schema. When normal ports are occupied, use `pnpm verify:runtime --api-port=14001 --web-port=13001` for isolated startup checks.
-API loads `.env.local` then `.env` from apps/api; existing platform variables take precedence. Next loads its standard environment files from apps/web. Never place real secrets in NEXT_PUBLIC_* or examples.
+API loads `apps/api/.env.local` then `apps/api/.env`; existing platform variables take precedence. Next loads its standard environment files from apps/web. Use `apps/api/.env.example` for server settings and secrets (database, auth, OAuth, AI provider, payment, and hosted storage). Use `apps/web/.env.example` for public frontend settings (`NEXT_PUBLIC_API_URL` and optional restricted Geoapify key). Never place real secrets in `NEXT_PUBLIC_*` or examples. Keep real values in ignored `.env.local` files or the host's secret settings; do not commit them.
 
 Both API and Next configuration validate APP_ENV/NODE_ENV and URL values through the shared Zod package. Hosted dev/prod require NODE_ENV=production and explicit HTTPS service origins. Validation errors report field names/messages without credential values. DATABASE_URL is optional for liveness-only startup; the pool connects lazily when readiness or a database operation is requested. Local URLs must select loopback and `luxora_estates_local` without query parameters or fragments.
 

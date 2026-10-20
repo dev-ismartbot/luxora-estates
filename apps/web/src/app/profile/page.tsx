@@ -1,6 +1,5 @@
 'use client';
 
-import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -12,10 +11,11 @@ import {
   type Profile,
 } from '@luxora/contracts';
 import { apiBase, auth, useAuth } from '../../components/auth-provider';
-import { WorkspaceShell } from '../../components/site-shell';
 import { FavoriteButton, useFavorites } from '../../components/favorites';
 import { PropertyCards } from '../../components/property-cards';
 import { Badge, Button, Card, Input, Textarea, useToast } from '../../components/ui';
+import { Avatar, AvatarFallback, AvatarImage } from '../../components/ui/avatar';
+import { Bookmark, Building2, ArrowRight } from 'lucide-react';
 
 async function readData<T>(response: Response, parse: (value: unknown) => T): Promise<T> {
   const body = await response.json().catch(() => ({}));
@@ -42,6 +42,7 @@ export default function ProfilePage() {
   const [propertiesOwnerId, setPropertiesOwnerId] = useState<string | null>(null);
   const [propertiesError, setPropertiesError] = useState('');
   const [propertiesLoading, setPropertiesLoading] = useState(true);
+  const [editing, setEditing] = useState(false);
 
   useEffect(() => {
     if (ready && !session) router.replace('/login');
@@ -125,6 +126,7 @@ export default function ProfilePage() {
       const next = await readData(response, (value) => ProfileSchema.parse(value));
       setProfile(next);
       auth.updateName(next.name);
+      setEditing(false);
       toast('Profile saved.', 'success');
     } catch (reason) {
       const message = reason instanceof Error ? reason.message : 'Profile could not be saved.';
@@ -133,6 +135,17 @@ export default function ProfilePage() {
     } finally {
       setSaving(false);
     }
+  }
+
+  function cancelEdit() {
+    if (!profile) return;
+    setName(profile.name);
+    setPhone(profile.phone ?? '');
+    setBio(profile.bio ?? '');
+    setCompany(profile.company ?? '');
+    setSpecializations(profile.specializations.join(', '));
+    setError('');
+    setEditing(false);
   }
 
   async function uploadPhoto(file: File | undefined) {
@@ -200,185 +213,311 @@ export default function ProfilePage() {
     );
 
   return (
-    <WorkspaceShell kind="account" title="Your profile">
-      <Card className="profile-card">
-        <section aria-labelledby="entitlement-heading">
-          <h2 id="entitlement-heading">Listing allowance</h2>
-          {profile?.entitlement.configured ? (
-            <p>
-              {profile.entitlement.planName}: {profile.entitlement.used} of{' '}
-              {profile.entitlement.limit} used
-              {profile.entitlement.expiresAt
-                ? ` · Access ends ${new Date(profile.entitlement.expiresAt).toLocaleDateString()}`
-                : ''}
-            </p>
-          ) : (
-            <p>
-              Listing allowance is not configured yet. New listing submissions are unavailable until
-              it is set.
-            </p>
-          )}
-        </section>
+    <main className="profile-page">
+      <header className="profile-page-heading">
+        <p className="eyebrow">YOUR ACCOUNT</p>
+        <h1>Your profile</h1>
+        <p>Personal details, saved listings, and account activity in one place.</p>
+      </header>
+      <div className="profile-dashboard">
         {error && (
           <p role="alert" className="field-error">
             {error}
           </p>
         )}
-        {profile?.photoUrl && (
-          <Image
-            src={new URL(profile.photoUrl, `${apiBase}/`).toString()}
-            alt="Profile photo"
-            width={120}
-            height={120}
-            unoptimized
-          />
-        )}
-        <Input
-          label="Name"
-          autoComplete="name"
-          required
-          minLength={2}
-          maxLength={200}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-        />
-        <Input label="Email" type="email" value={profile?.email ?? ''} readOnly />
-        <Input
-          label="Phone"
-          autoComplete="tel"
-          value={phone}
-          onChange={(event) => setPhone(event.target.value)}
-        />
-        <Textarea
-          label="Bio"
-          maxLength={500}
-          value={bio}
-          onChange={(event) => setBio(event.target.value)}
-        />
-        {profile?.role === 'builder' && (
-          <>
-            <Input
-              label="Company"
-              autoComplete="organization"
-              value={company}
-              onChange={(event) => setCompany(event.target.value)}
-            />
-            <Input
-              label="Specializations"
-              hint="Separate entries with commas."
-              value={specializations}
-              onChange={(event) => setSpecializations(event.target.value)}
-            />
-          </>
-        )}
-        <Input
-          label="Profile photo"
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          hint="JPEG, PNG or WebP, smaller than 5 MB."
-          disabled={uploading}
-          onChange={(event) => void uploadPhoto(event.target.files?.[0])}
-        />
-        {uploading && <p role="status">Uploading photo…</p>}
-        <Button variant="primary" loading={saving} onClick={() => void save()}>
-          {saving ? 'Saving…' : 'Save profile'}
-        </Button>
-        <section className="profile-listings" aria-labelledby="saved-homes-title">
-          <h2 id="saved-homes-title">Saved homes</h2>
-          {!favorites.ready && <p role="status">Loading saved homes…</p>}
-          {favorites.error && (
-            <p role="alert" className="field-error">
-              {favorites.error}
-            </p>
-          )}
-          {favorites.ready && !favorites.error && favorites.items.length === 0 && (
-            <p className="muted">You have not saved any homes yet.</p>
-          )}
-          {favorites.items.some((item) => item.property) && (
-            <PropertyCards
-              properties={favorites.items.flatMap((item) => (item.property ? [item.property] : []))}
-            />
-          )}
-          {favorites.items
-            .filter((item) => item.unavailable)
-            .map((item) => (
-              <article className="card listing-row unavailable-favorite" key={item.propertyId}>
-                <div>
-                  <h3>Saved property unavailable</h3>
-                  <p>This listing is no longer available.</p>
-                </div>
-                <FavoriteButton propertyId={item.propertyId} />
-              </article>
-            ))}
-        </section>
-        {profile?.role === 'builder' && (
-          <section className="profile-listings" aria-labelledby="my-listings-title">
-            <h2 id="my-listings-title">My listings</h2>
-            {(propertiesLoading || propertiesOwnerId !== session.user.id) && (
-              <p role="status">Loading your listings…</p>
+        <Card className="profile-overview">
+          <div className="profile-overview-top">
+            <Avatar className="profile-avatar" size="lg">
+              <AvatarImage
+                src={
+                  profile?.photoUrl
+                    ? new URL(profile.photoUrl, `${apiBase}/`).toString()
+                    : undefined
+                }
+                alt=""
+              />
+              <AvatarFallback>
+                {profile?.name.trim().slice(0, 1).toUpperCase() || 'U'}
+              </AvatarFallback>
+            </Avatar>
+            <div className="profile-identity">
+              <p className="eyebrow">
+                {profile?.role === 'builder' ? 'Property professional' : 'Private account'}
+              </p>
+              <h2>{profile?.name}</h2>
+              {profile?.company && <p>{profile.company}</p>}
+            </div>
+            {!editing && (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setEditing(true);
+                  setError('');
+                }}
+              >
+                Edit profile
+              </Button>
             )}
-            {propertiesOwnerId === session.user.id && propertiesError && (
-              <p className="field-error" role="alert">
-                {propertiesError}
+          </div>
+          {!editing ? (
+            <>
+              <dl className="profile-details">
+                <div>
+                  <dt>Email</dt>
+                  <dd>{profile?.email}</dd>
+                </div>
+                <div>
+                  <dt>Phone</dt>
+                  <dd>{profile?.phone || 'Not added'}</dd>
+                </div>
+                {profile?.role === 'builder' && (
+                  <div>
+                    <dt>Specializations</dt>
+                    <dd>
+                      {profile.specializations.length
+                        ? profile.specializations.join(', ')
+                        : 'Not added'}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+              {profile?.bio && <p className="profile-bio">{profile.bio}</p>}
+              <p className="profile-photo-note">To change your portrait, edit your profile.</p>
+            </>
+          ) : (
+            <div className="profile-edit-panel">
+              <Input
+                label="Name"
+                autoComplete="name"
+                required
+                minLength={2}
+                maxLength={200}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+              />
+              <Input label="Email" type="email" value={profile?.email ?? ''} readOnly />
+              <Input
+                label="Phone"
+                autoComplete="tel"
+                value={phone}
+                onChange={(event) => setPhone(event.target.value)}
+              />
+              <Textarea
+                label="Bio"
+                maxLength={500}
+                value={bio}
+                onChange={(event) => setBio(event.target.value)}
+              />
+              {profile?.role === 'builder' && (
+                <>
+                  <Input
+                    label="Company"
+                    autoComplete="organization"
+                    value={company}
+                    onChange={(event) => setCompany(event.target.value)}
+                  />
+                  <Input
+                    label="Specializations"
+                    hint="Separate entries with commas."
+                    value={specializations}
+                    onChange={(event) => setSpecializations(event.target.value)}
+                  />
+                </>
+              )}
+              <Input
+                label="Profile photo"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                hint="JPEG, PNG or WebP, smaller than 5 MB."
+                disabled={uploading}
+                onChange={(event) => void uploadPhoto(event.target.files?.[0])}
+              />
+              {uploading && <p role="status">Uploading photo…</p>}
+              <div className="profile-edit-actions">
+                <Button variant="primary" disabled={saving} onClick={() => void save()}>
+                  {saving ? 'Saving…' : 'Save changes'}
+                </Button>
+                <Button variant="quiet" disabled={saving} onClick={cancelEdit}>
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          )}
+        </Card>
+        <Card className="profile-allowance">
+          <p className="eyebrow">Your plan</p>
+          <h2 id="entitlement-heading">Listing allowance</h2>
+          {profile?.entitlement.configured && profile.entitlement.limit !== null ? (
+            <p>
+              {profile.entitlement.planName} · {profile.entitlement.used} of{' '}
+              {profile.entitlement.limit} listings used
+              {profile.entitlement.expiresAt
+                ? ` · Access ends ${new Date(profile.entitlement.expiresAt).toLocaleDateString()}`
+                : ''}
+            </p>
+          ) : (
+            <p>Listing allowance is not configured yet. Contact support for plan availability.</p>
+          )}
+        </Card>
+        <Card className="profile-section-card">
+          <section className="profile-listings" aria-labelledby="saved-listings-title">
+            <div className="profile-section-heading">
+              <div>
+                <p className="eyebrow">YOUR COLLECTION</p>
+                <h2 id="saved-listings-title">Saved listings</h2>
+              </div>
+              {favorites.ready && favorites.items.length > 0 && (
+                <span className="profile-section-count">{favorites.items.length} saved</span>
+              )}
+            </div>
+            {!favorites.ready && <p role="status">Loading saved listings…</p>}
+            {favorites.error && (
+              <p role="alert" className="field-error">
+                {favorites.error}
               </p>
             )}
-            {!propertiesLoading &&
-              propertiesOwnerId === session.user.id &&
-              !propertiesError &&
-              properties.length === 0 && (
-                <p className="muted">You have not submitted any listings yet.</p>
-              )}
-            {propertiesOwnerId === session.user.id &&
-              properties.map((item) => (
-                <article className="card listing-row" key={item.id}>
+            {favorites.ready && !favorites.error && favorites.items.length === 0 && (
+              <div className="profile-empty-state">
+                <span className="profile-empty-icon" aria-hidden="true">
+                  <Bookmark />
+                </span>
+                <div>
+                  <h3>No saved listings yet</h3>
+                  <p>Listings you save will appear here for easy access.</p>
+                  <Link className="profile-empty-link" href="/just-for-you">
+                    Explore properties <ArrowRight aria-hidden="true" />
+                  </Link>
+                </div>
+              </div>
+            )}
+            {favorites.items.some((item) => item.property) && (
+              <PropertyCards
+                properties={favorites.items.flatMap((item) =>
+                  item.property ? [item.property] : [],
+                )}
+              />
+            )}
+            {favorites.items
+              .filter((item) => item.unavailable)
+              .map((item) => (
+                <article className="card listing-row unavailable-favorite" key={item.propertyId}>
                   <div>
-                    <h3>{item.title}</h3>
-                    <p>
-                      {item.city}, {item.country}
-                    </p>
-                    <Badge
-                      tone={
-                        item.status === 'available'
-                          ? 'success'
-                          : item.status === 'rejected'
-                            ? 'error'
-                            : 'pending'
-                      }
-                    >
-                      {item.status.replaceAll('_', ' ')}
-                    </Badge>
-                    {item.pendingEdit && <p>Changes waiting for admin review.</p>}
-                    {item.pendingDeletion && (
-                      <p>
-                        Removal waiting for admin review
-                        {item.deletionReason ? `: ${item.deletionReason}` : '.'}
-                      </p>
-                    )}
+                    <h3>Saved property unavailable</h3>
+                    <p>This listing is no longer available.</p>
                   </div>
-                  <div className="listing-actions">
-                    {!item.pendingEdit && !item.pendingDeletion && (
-                      <Link className="button button-secondary" href={`/edit-property/${item.id}`}>
-                        Request edit
-                      </Link>
-                    )}
-                    {!item.pendingDeletion && (
-                      <Button
-                        variant="danger"
-                        disabled={item.pendingEdit}
-                        onClick={() => void requestDeletion(item)}
-                      >
-                        Request removal
-                      </Button>
-                    )}
-                  </div>
+                  <FavoriteButton propertyId={item.propertyId} />
                 </article>
               ))}
-            <Link className="button button-primary" href="/sell">
-              Create a listing
-            </Link>
           </section>
+        </Card>
+        {profile?.role === 'builder' && (
+          <Card className="profile-section-card">
+            <section className="profile-listings" aria-labelledby="my-listings-title">
+              <div className="profile-section-heading">
+                <div>
+                  <p className="eyebrow">PROPERTY ACTIVITY</p>
+                  <h2 id="my-listings-title">My listings</h2>
+                </div>
+                {propertiesOwnerId === session.user.id && properties.length > 0 && (
+                  <span className="profile-section-count">{properties.length} total</span>
+                )}
+              </div>
+              {(propertiesLoading || propertiesOwnerId !== session.user.id) && (
+                <p role="status">Loading your listings…</p>
+              )}
+              {propertiesOwnerId === session.user.id && propertiesError && (
+                <p className="field-error" role="alert">
+                  {propertiesError}
+                </p>
+              )}
+              {!propertiesLoading &&
+                propertiesOwnerId === session.user.id &&
+                !propertiesError &&
+                properties.length === 0 && (
+                  <div className="profile-empty-state">
+                    <span className="profile-empty-icon" aria-hidden="true">
+                      <Building2 />
+                    </span>
+                    <div>
+                      <h3>Your property activity will appear here</h3>
+                      <p>
+                        Submitted properties and their review status will be collected in this
+                        space.
+                      </p>
+                      {profile?.entitlement.configured &&
+                      profile.entitlement.limit !== null &&
+                      profile.entitlement.used < profile.entitlement.limit ? (
+                        <Link className="profile-empty-link" href="/sell">
+                          Submit a property <ArrowRight aria-hidden="true" />
+                        </Link>
+                      ) : (
+                        <p className="profile-empty-note">
+                          Listing submission is currently unavailable.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
+              {propertiesOwnerId === session.user.id &&
+                properties.map((item) => (
+                  <article className="card listing-row" key={item.id}>
+                    <div>
+                      <h3>{item.title}</h3>
+                      <p>
+                        {item.city}, {item.country}
+                      </p>
+                      <Badge
+                        tone={
+                          item.status === 'available'
+                            ? 'success'
+                            : item.status === 'rejected'
+                              ? 'error'
+                              : 'pending'
+                        }
+                      >
+                        {item.status.replaceAll('_', ' ')}
+                      </Badge>
+                      {item.pendingEdit && <p>Changes waiting for admin review.</p>}
+                      {item.pendingDeletion && (
+                        <p>
+                          Removal waiting for admin review
+                          {item.deletionReason ? `: ${item.deletionReason}` : '.'}
+                        </p>
+                      )}
+                    </div>
+                    <div className="listing-actions">
+                      {!item.pendingEdit && !item.pendingDeletion && (
+                        <Link
+                          className="button button-secondary"
+                          href={`/edit-property/${item.id}`}
+                        >
+                          Request edit
+                        </Link>
+                      )}
+                      {!item.pendingDeletion && (
+                        <Button
+                          variant="danger"
+                          disabled={item.pendingEdit}
+                          onClick={() => void requestDeletion(item)}
+                        >
+                          Request removal
+                        </Button>
+                      )}
+                    </div>
+                  </article>
+                ))}
+              {properties.length > 0 &&
+                profile?.entitlement.configured &&
+                profile.entitlement.limit !== null &&
+                profile.entitlement.used < profile.entitlement.limit && (
+                  <Link className="button button-primary profile-listing-cta" href="/sell">
+                    Submit a property
+                  </Link>
+                )}
+            </section>
+          </Card>
         )}
-      </Card>
-    </WorkspaceShell>
+      </div>
+    </main>
   );
 }

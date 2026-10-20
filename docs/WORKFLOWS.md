@@ -53,7 +53,7 @@ These sequences consolidate the supplied proposal. Apply decision-status precede
 2. Display selected terms plus D41's approved replacement/no-carryover disclosure; submit only planId and idempotency key.
 3. Open Razorpay with server order, send completion data, verify server-side status/amount/currency/order/capture.
 4. Pending -> “Payment is being verified”; captured valid payment -> once-only entitlement, refresh profile, redirect /sell.
-5. Individual purchaser retains role and can encounter builder-only /sell guard. No automatic role conversion.
+5. Only builder accounts can submit sale properties. Individual accounts retain their role and do not see the submission action or access listing authoring routes. Admin accounts use moderation routes rather than public submission.
 6. After interruption discover only owned unresolved orders through D46 recovery, reconcile against provider records and reuse original application; never prompt another charge while outcome uncertain.
 7. No automatic background recovery; operator/user return needed for abandoned purchase. Refund/dispute ops not a new product UI.
 

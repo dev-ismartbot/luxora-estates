@@ -1,10 +1,20 @@
 'use client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useState, useSyncExternalStore, type ReactNode } from 'react';
-import { AccountBar } from './auth-provider';
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { ProfileSchema } from '@luxora/contracts';
+import { AccountBar, apiBase, auth, useAuth } from './auth-provider';
 import { CurrencySelect } from './currency';
-import { Button, Drawer } from './ui';
+import { Button } from './ui/button';
+import { Menu as MenuIcon } from 'lucide-react';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from './ui/sheet';
 import { NewsletterForm } from './newsletter-form';
 import { FloatingAdvisor } from './chat-advisor';
 
@@ -15,7 +25,16 @@ const publicItems = [
   { label: 'Agencies', href: '/agencies', ready: true },
   { label: 'Advisor', href: '/chat', ready: true },
 ];
-type NavItem = { label: string; href: string; ready: boolean };
+const headerItems = publicItems.filter((item) =>
+  ['/just-for-you', '/agencies'].includes(item.href),
+);
+const submitPropertyItem = {
+  label: 'Submit a property',
+  href: '/sell',
+  ready: true,
+  action: true,
+};
+type NavItem = { label: string; href: string; ready: boolean; action?: boolean };
 const subscribeHydration = () => () => undefined;
 const getClientHydrationSnapshot = () => true;
 const getServerHydrationSnapshot = () => false;
@@ -33,6 +52,7 @@ function NavItems({ items, onNavigate }: { items: NavItem[]; onNavigate?: () => 
           <Link
             key={item.href}
             href={item.href}
+            className={item.action ? 'header-submit-link' : undefined}
             aria-current={hydrated && pathname === item.href ? 'page' : undefined}
             onClick={onNavigate}
           >
@@ -50,6 +70,32 @@ function NavItems({ items, onNavigate }: { items: NavItem[]; onNavigate?: () => 
 }
 export function SiteShell({ children }: { children: ReactNode }) {
   const [menu, setMenu] = useState(false);
+  const [avatar, setAvatar] = useState<{ ownerId: string; url: string | null } | null>(null);
+  const { session, ready } = useAuth();
+  const avatarUrl = session && avatar?.ownerId === session.user.id ? avatar.url : null;
+  const canSubmitProperty = ready && session?.user.role === 'builder';
+  const desktopItems = canSubmitProperty ? [...headerItems, submitPropertyItem] : headerItems;
+  const mobileItems = canSubmitProperty ? [...publicItems, submitPropertyItem] : publicItems;
+
+  useEffect(() => {
+    if (!ready || !session) return;
+    let active = true;
+    void auth
+      .request('/users/profile')
+      .then(async (response) => {
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error('Profile photo could not be loaded.');
+        const profile = ProfileSchema.parse(body.data);
+        return profile.id === session.user.id && profile.photoUrl
+          ? new URL(profile.photoUrl, `${apiBase}/`).toString()
+          : null;
+      })
+      .then((url) => active && setAvatar({ ownerId: session.user.id, url }))
+      .catch(() => active && setAvatar({ ownerId: session.user.id, url: null }));
+    return () => {
+      active = false;
+    };
+  }, [ready, session]);
   return (
     <>
       <a className="skip-link" href="#main-content">
@@ -66,31 +112,41 @@ export function SiteShell({ children }: { children: ReactNode }) {
             </span>
           </Link>
           <nav className="desktop-nav" aria-label="Main">
-            <NavItems items={publicItems} />
+            <NavItems items={desktopItems} />
           </nav>
           <div className="header-actions">
-            <CurrencySelect />
-            <div className="desktop-account">
-              <AccountBar />
+            <div className="header-currency">
+              <CurrencySelect shadcn />
             </div>
-            <Button
-              className="mobile-menu-button"
-              variant="quiet"
-              onClick={() => setMenu(true)}
-              aria-haspopup="dialog"
-              aria-expanded={menu}
-            >
-              Menu <span aria-hidden="true">☰</span>
-            </Button>
+            <div className="desktop-account">
+              <AccountBar compact avatarUrl={avatarUrl} />
+            </div>
+            <Sheet open={menu} onOpenChange={setMenu}>
+              <SheetTrigger asChild>
+                <Button className="mobile-menu-button" variant="ghost" aria-label="Open menu">
+                  Menu <MenuIcon aria-hidden="true" />
+                </Button>
+              </SheetTrigger>
+              <SheetContent className="luxora-mobile-sheet" side="right">
+                <SheetHeader>
+                  <SheetTitle>Explore Luxora</SheetTitle>
+                  <SheetDescription className="sr-only">
+                    Main navigation and account links
+                  </SheetDescription>
+                </SheetHeader>
+                <nav className="mobile-nav" aria-label="Mobile main">
+                  <NavItems items={mobileItems} onNavigate={() => setMenu(false)} />
+                </nav>
+                <div className="mobile-currency">
+                  <span>Display currency</span>
+                  <CurrencySelect shadcn />
+                </div>
+                <AccountBar onNavigate={() => setMenu(false)} />
+              </SheetContent>
+            </Sheet>
           </div>
         </div>
       </header>
-      <Drawer open={menu} onClose={() => setMenu(false)} title="Explore Luxora">
-        <nav className="mobile-nav" aria-label="Mobile main">
-          <NavItems items={publicItems} onNavigate={() => setMenu(false)} />
-        </nav>
-        <AccountBar onNavigate={() => setMenu(false)} />
-      </Drawer>
       <div id="main-content" tabIndex={-1} className="main-content">
         {children}
       </div>
@@ -147,6 +203,11 @@ export function WorkspaceShell({
 }) {
   const Content = embedded ? 'section' : 'main';
   const Heading = embedded ? 'h3' : 'h1';
+  const { session } = useAuth();
+  const workspaceItems =
+    kind === 'admin'
+      ? adminItems
+      : accountItems.filter((item) => item.href !== '/sell' || session?.user.role === 'builder');
   return (
     <div className="workspace container">
       <aside className="workspace-sidebar">
@@ -155,12 +216,12 @@ export function WorkspaceShell({
           className="workspace-desktop-nav"
           aria-label={kind === 'admin' ? 'Administration' : 'Account workspace'}
         >
-          <NavItems items={kind === 'admin' ? adminItems : accountItems} />
+          <NavItems items={workspaceItems} />
         </nav>
         <details className="workspace-mobile-nav">
           <summary>Workspace navigation</summary>
           <nav aria-label={kind === 'admin' ? 'Mobile administration' : 'Mobile account workspace'}>
-            <NavItems items={kind === 'admin' ? adminItems : accountItems} />
+            <NavItems items={workspaceItems} />
           </nav>
         </details>
       </aside>

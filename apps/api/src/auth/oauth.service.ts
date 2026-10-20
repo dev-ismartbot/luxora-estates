@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 import { z, SignupRoleSchema, type SignupRole } from '@luxora/contracts';
 import { DatabaseService } from '../db/database.service.js';
@@ -17,6 +17,7 @@ const statePayload = z.strictObject({
 
 @Injectable()
 export class OAuthService {
+  private readonly logger = new Logger(OAuthService.name);
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(AuthService) private readonly auth: AuthService,
@@ -69,7 +70,13 @@ export class OAuthService {
     if (!payload || payload.provider !== provider || error || !code)
       throw new ApiException('OAUTH_FAILED');
     const identity = await this.client.exchange(provider, code, payload.verifier, payload.nonce);
-    const userId = await this.auth.oauthUser(identity, payload.role);
+    let userId: string;
+    try {
+      userId = await this.auth.oauthUser(identity, payload.role);
+    } catch {
+      this.logger.warn(`OAuth account matching failed: provider=${provider}`);
+      throw new ApiException('OAUTH_FAILED');
+    }
     const exchange = opaqueToken();
     await this.database.db.insert(authFlows).values({
       tokenHash: tokenHash(exchange, 'flow'),

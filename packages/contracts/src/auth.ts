@@ -36,6 +36,8 @@ export const OAuthCallbackSchema = z.strictObject({
   scope: z.string().optional(),
   authuser: z.string().optional(),
   prompt: z.string().optional(),
+  // Google includes the RFC 9207 authorization-response issuer parameter.
+  iss: z.string().url().optional(),
 });
 export type AuthUser = z.infer<typeof AuthUserSchema>;
 export type AuthSession = z.infer<typeof SessionSchema>;
