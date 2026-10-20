@@ -33,7 +33,7 @@ pnpm check
 pnpm build
 pnpm verify:runtime
 ```
-`check` runs lint, typechecks, formatting and twenty-one auth/foundation/client/price tests. `pnpm test:db` also runs eight isolated local PostgreSQL/HTTP integration tests, including profile/media ownership, upload limits and soft deletion. `build` builds contracts, API and frontend in dependency order. `verify:runtime` builds, starts both compiled apps, checks HTTP/contract/CSS/CORS/404 and the preview's production exclusion, stops them, then checks the dev apps. Ports 3000 and 4000 must be free; stop `pnpm dev` first. Automated browser tests are not bundled; actual browser QA is recorded in the step reports.
+`check` runs lint, typechecks, formatting and unit tests. `pnpm test:db` runs isolated local PostgreSQL/HTTP integration tests, including auth, profile/media ownership, upload limits, listing lifecycle, payment recovery and chat. `build` builds contracts, API and frontend in dependency order. `verify:runtime` builds, starts both apps in production and development modes, checks HTTP/contract/CSS/CORS/404 and preview exclusion, then uses headless Chromium to verify the mobile menu, account signup navigation and mobile overflow. Install the Chromium binary once with `pnpm exec playwright install chromium`. Ports 3000 and 4000 must be free; stop `pnpm dev` first.
 
 ## Design system review
 

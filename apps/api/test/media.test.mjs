@@ -14,6 +14,8 @@ const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jL3sAAAAASUVORK5CYII=',
   'base64',
 );
+const PROPERTY_FILE_LIMIT = 30 * 1024 * 1024;
+const JPEG_PREFIX = Buffer.from([0xff, 0xd8, 0xff, 0x00]);
 
 async function register(fixture, role = 'individual') {
   const origin = 'http://localhost:3000';
@@ -167,6 +169,31 @@ test('profile upload checks auth, signatures, size, ownership and public seriali
   assert.deepEqual(body.data, []);
   const row = await fixture.db.select().from(users);
   assert.equal(row.length, 2);
+});
+
+test('property-media upload accepts exactly 30 MiB and rejects the next byte', async (t) => {
+  const fixture = await startAuthFixture();
+  t.after(fixture.close);
+  const builder = await register(fixture, 'builder');
+  const maximum = Buffer.alloc(PROPERTY_FILE_LIMIT);
+  JPEG_PREFIX.copy(maximum);
+
+  const accepted = await request(fixture, '/media/upload', builder.accessToken, {
+    method: 'POST',
+    body: multipart('property-media', maximum, 'maximum.jpg', 'image/jpeg'),
+  });
+  assert.equal(accepted.status, 201);
+  const metadata = (await accepted.json()).data;
+  assert.equal(metadata.sizeBytes, PROPERTY_FILE_LIMIT);
+  assert.equal(metadata.contentType, 'image/jpeg');
+
+  const overLimit = Buffer.alloc(PROPERTY_FILE_LIMIT + 1);
+  JPEG_PREFIX.copy(overLimit);
+  const rejected = await request(fixture, '/media/upload', builder.accessToken, {
+    method: 'POST',
+    body: multipart('property-media', overLimit, 'over-limit.jpg', 'image/jpeg'),
+  });
+  assert.equal(rejected.status, 413, await rejected.text());
 });
 
 test('builder profile fields and soft deletion enforce account and payment boundaries', async (t) => {

@@ -2,9 +2,9 @@
 
 ## Local development reload fix — 2026-10-20
 
-The terminal capture confirmed repeated `GET / 200` requests interleaved with millisecond Turbopack recompiles; the running server still used the old command without `--webpack`. The web `dev` script now explicitly selects webpack. Restarted the verified local web process with that script and restored the stopped local API. The homepage returned HTTP 200, rendered seeded inventory in Brave, and produced no additional homepage requests or recompiles during a 20-second idle observation. This verifies the local reload-storm workaround; the underlying Turbopack invalidation cause and the earlier native browser crash are not established by this check. Web typecheck, lint, package formatting and diff checks passed in the preceding fix pass. No dependency version, migration, hosted environment or numbered plan was changed. Manual work: none now; both local servers were restarted. Changes remain uncommitted.
+The terminal capture confirmed repeated `GET / 200` requests interleaved with millisecond Turbopack recompiles; the running server still used the old command without `--webpack`. The web `dev` script now explicitly selects webpack. Restarted the verified local web process with that script and restored the stopped local API. The homepage returned HTTP 200, rendered seeded inventory in Brave, and produced no additional homepage requests or recompiles during a 20-second idle observation. This verifies the local reload-storm workaround; the underlying Turbopack invalidation cause and the earlier native browser crash are not established by this check. Web typecheck, lint, package formatting and diff checks passed in the preceding fix pass. No migration, hosted environment or numbered plan was changed. The fix is included in commit `01153eb`.
 
-Updated: 2026-10-20. Steps 15–18 are implemented locally and remain uncommitted at their review checkpoints. Branch `codex/steps-5-8-auth-profile-media`; HEAD is `0694028 feat: implement payments and public forms`, which committed Steps 13–14. Chat uses the existing schema through 0015 (19 application tables, 19 foreign keys, 16 migration journal entries); no migration was needed or run for Step 15. Chat verification uses isolated local PostgreSQL/HTTP tests, deterministic provider mocks, and a local simulated Ollama HTTP server. The configuration-only check found no Groq key; real inference and hosted behavior remain unverified. No hosted access, deployment, commit or push was performed in Step 15. Plan/FREE values remain unseeded. Real OAuth, hosted cookies, Supabase Storage and hosted upload transport remain external gates.
+Updated: 2026-10-20. Steps 15–18 and the local reload fix are committed on branch `codex/steps-5-8-auth-profile-media` as `01153eb feat: complete chat, admin, and visual finish`, after `0694028 feat: implement payments and public forms` (Steps 13–14). Chat uses the existing schema through 0015 (19 application tables, 19 foreign keys, 16 migration journal entries); no migration was needed or run for Step 15. Chat verification uses isolated local PostgreSQL/HTTP tests, deterministic provider mocks, and a local simulated Ollama HTTP server. The configuration-only check found no Groq key; real inference and hosted behavior remain unverified. Plan/FREE values remain unseeded. Real OAuth, hosted cookies, Supabase Storage and hosted upload transport remain external gates.
 
 Hosting decision (2026-10-14): Initial release uses `main`, one Vercel frontend project, one Render NestJS service and one Supabase project. A second hosted environment is deferred until after project completion. Local development remains supported; existing `APP_ENV` values remain valid. Hosted release values are `APP_ENV=prod` and `NODE_ENV=production`.
 
@@ -104,23 +104,25 @@ Phase 1 documentation pass (2026-10-15): D44–D52 select reversible technical d
 
 The user delegates remaining technical implementation choices to Codex and expects to adjust them later if needed. Use the documented reversible defaults and make module-specific choices with tests and explicit evidence; do not infer unknown legacy constants, seed commercial plan values, set a retention schedule, or claim hosted/provider behavior without verification. This delegation creates no new migration or prerequisite for Step 5.
 
-Plan baseline locked 2026-10-15 at twenty numbered steps. The user requests a review/commit checkpoint after each step. `IMPLEMENTATION_PLAN.md` defines change control: do not add phases or repeatedly move work into new prerequisites; numbered scope changes require an explicit user request or an evidenced constraint and user decision. Status corrections may continue. Steps 5–14 are in prior commits; Steps 15–18 are implemented locally and are included in the current review/commit checkpoint. Steps 19–20 remain pending.
+Plan baseline locked 2026-10-15 at twenty numbered steps. The user requests a review/commit checkpoint after each step. `IMPLEMENTATION_PLAN.md` defines change control: do not add phases or repeatedly move work into new prerequisites; numbered scope changes require an explicit user request or an evidenced constraint and user decision. Status corrections may continue. Steps 5–18 are represented in local history; Step 19 is the current implementation and verification step. Step 20 remains pending.
 
-Documentation checks for this pass: `pnpm format:check` and `git diff --check` pass. No tests, migrations, provider calls or deployment were run for this documentation-only update.
+Step 19 outcome — 2026-10-20: complete locally, pending its review/commit checkpoint. Added the main/PR CI workflow with a disposable PostgreSQL service, guarded migrations, all existing integration tests and Chromium runtime checks. Added exact property-media upload boundary coverage. `pnpm check`, all 42 DB/HTTP tests, `pnpm verify:runtime --api-port=14101 --web-port=13101`, frozen-lockfile install, read-only schema verification, format and diff checks passed. No application migration, provider access, deployment or GitHub workflow run occurred. Evidence and release gates: `docs/STEP_19_VERIFICATION.md`.
 
 ## Step 3 outcome
 
 Partial by verification evidence. Local hosting configuration and a single-environment inventory are ready. Git `main` and `origin` exist locally. `develop` is no longer required for the initial release. Render's Singapore region and `free` web service plan are specified in the Blueprint. The user confirms that frontend and backend were deployed and Supabase was created using the documented guidance. Actual project IDs/URLs, Supabase region/plan, runtime health, provider settings, database state and automatic-deployment behavior have not been independently checked. Step 3 itself did not implement domain features.
 
-## Next action — Step 19
+## Next action — Step 20 (after Step 19 review/commit)
 ```text
-Complete Step 19: follow the locked prompt in IMPLEMENTATION_PLAN.md. Stop after that step and retain its review/commit checkpoint.
+Complete Step 20 only after the Step 19 review/commit checkpoint and explicit release authorization. Follow the locked prompt in IMPLEMENTATION_PLAN.md and do not treat Step 19 local readiness as production release authorization.
 ```
+
+Step 19 is complete locally and remains uncommitted for its review checkpoint. The GitHub Actions workflow has not run because no push/PR was made. Verify existing provider identities, actual CI branch protection and deployment gating, OAuth/cookie/storage/provider behavior, and hosting limits during the authorized project-end release pass. No manual work is required now.
 
 ## Manual work
 Manual work: none now, per the user's request to defer manual actions until project end. At that pass, supply real FREE and paid plan values/currency before configuring or selling plans, provide Razorpay test credentials and complete a test transaction, review the browser checkout and payment recovery, and verify provider/hosted behavior. Live KYC/activation remains a later release action. No business values were seeded. A second hosted environment remains deferred until after project completion.
 
-Chat-specific final checks: securely configure the chosen model/provider, run real conversation evaluations and record accuracy/latency, then verify Step 16 browser flows and hosted cookies/stream buffering/deadlines. The Step 15 configuration-only check found no Groq key; no inference was attempted. These checks do not block Step 17 implementation and do block claims of client demo/release readiness.
+Chat-specific final checks: securely configure the chosen model/provider, run real conversation evaluations and record accuracy/latency, then verify hosted cookies/stream buffering/deadlines. The Step 15 configuration-only check found no Groq key; no inference was attempted. These checks do not block local Steps 15–19 implementation and do block claims of client demo/release readiness.
 
 ## Completion log
 | Step | Status | Evidence |
@@ -158,7 +160,7 @@ Complete locally with documented asset/performance handoff. The home pavilion is
 
 The approved-source `.blend`/compressed `.glb`, model provenance and measured representative-device Web Vitals/GPU budgets remain a named artist/performance handoff. No WebGL device benchmark or complete human visual/accessibility review was claimed. See `STEP_18_VERIFICATION.md` for actual evidence and acceptance limits.
 
-Manual work: none now, per the request to defer manual tasks until project end. At the final pass, obtain the approved model source/export and license/provenance record, measure LCP/INP/CLS and scene budgets on representative devices, and complete visual/reduced-motion/screen-reader review. These do not block Step 19 local implementation; production visual sign-off remains a release gate. No migration, provider access, deployment, commit or push occurred. Step 18 remains uncommitted for review.
+Manual work: none now, per the request to defer manual tasks until project end. At the final pass, obtain the approved model source/export and license/provenance record, measure LCP/INP/CLS and scene budgets on representative devices, and complete visual/reduced-motion/screen-reader review. These remain release gates. Step 18 was included in commit `01153eb`.
 
 ## Step 7 outcome
 
@@ -222,18 +224,18 @@ Complete locally at the review/commit checkpoint. Shared chat schemas, a modular
 
 Final `pnpm check` passed lint, types, formatting and all 32 API/workspace tests. Final `pnpm --filter @luxora/api test:db` passed all 41 local database/HTTP tests. The read-only local verifier passed with nineteen application tables, nineteen FKs/PKs, twelve unique constraints and sixteen journal entries. `git diff --check` passed. Real provider reasoning/latency/cost, hosted cookie/stream behavior and Step 16 UI/client acceptance remain unverified. No hosted access, migration, deployment, commit or push was performed in Step 15. See `STEP_15_VERIFICATION.md`.
 
-Manual work: none now. Deferred provider/model evaluation and hosted/browser checks do not block Step 16 implementation; they remain necessary before claiming client/release readiness. Stop at the Step 15 review/commit checkpoint; Steps 16–20 remain pending.
+Manual work: none now. Deferred provider/model evaluation and hosted/browser checks remain necessary before claiming client/release readiness. Step 15 and subsequent Steps 16–18 are included in commit `01153eb`; Step 19 is current.
 
 
 ## Step 16 outcome — 2026-10-20
 
 Complete locally: full-page and floating advisor share owner-scoped history, validated POST SSE, partial responses, retry/Stop, property actions and persisted appointment requests. Local browser checks exercised search/comparison, navigation/reload history, appointment receipt, WhatsApp link generation, keyboard focus/Escape, responsive layouts and honest unavailable/disconnect recovery. No real inference or hosted access occurred; temporary local QA schemas were removed. See `STEP_16_VERIFICATION.md` for changed files, actual checks and limitations.
 
-Manual work: none now. Real-provider quality evaluations, native device/assistive-technology review and hosted transport checks remain deferred to the final manual/release pass; they do not block Step 17 implementation. Changes remain uncommitted for the Step 16 review/commit checkpoint. Steps 17–20 remain pending.
+Manual work: none now. Real-provider quality evaluations, native device/assistive-technology review and hosted transport checks remain deferred to the final manual/release pass. Step 16 is included in commit `01153eb`; Steps 17–18 are complete and Step 19 is current.
 
 
 ## Step 17 outcome — 2026-10-20
 
 Complete locally. Admin metrics and user management use server-derived, allowlisted data and the shared retention/payment-safe deletion service. Legal aliases/footer paths and both standalone/catch-all not-found experiences are implemented; metadata includes titles, descriptions, keywords, Open Graph defaults and property-specific data. User scaling is enabled. The parity rescan reviewed all 226 source/add/fix rows; completed rows now point to evidence, and remaining rows retain their assigned future step, explicit API-only disposition, or named Q02/Q03/Q05/Q09/Q12–Q15 gate. Synthetic property fixtures remain isolated to QA; no application-facing dummy inventory was added.
 
-Manual work: none now. Before release, provide approved terms/privacy/contact copy, operating jurisdiction and responsible-operator details (Q13), and the category retention schedule (Q02). Provider, hosted and final user review remain deferred to Step 20. No provider, migration, deployment, commit or push occurred. Step 17 remains uncommitted for review. Steps 18–20 remain pending.
+Manual work: none now. Before release, provide approved terms/privacy/contact copy, operating jurisdiction and responsible-operator details (Q13), and the category retention schedule (Q02). Provider, hosted and final user review remain deferred to Step 20. No provider, migration or deployment occurred. Step 17 is included in commit `01153eb`; Step 19 is current.
