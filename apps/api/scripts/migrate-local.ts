@@ -21,7 +21,8 @@ if (
   process.env.NODE_ENV !== 'development' ||
   !['postgres:', 'postgresql:'].includes(parsedUrl.protocol) ||
   !['localhost', '127.0.0.1', '[::1]'].includes(parsedUrl.hostname) ||
-  parsedUrl.pathname !== '/luxora_estates_local'
+  parsedUrl.pathname !== '/luxora_estates_local' ||
+  Boolean(parsedUrl.search || parsedUrl.hash)
 ) {
   throw new Error(
     'Local migration requires APP_ENV=local, NODE_ENV=development and localhost/luxora_estates_local',

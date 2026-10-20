@@ -2,11 +2,15 @@
 
 Status: partial schema coverage because policy gates remain open. Migrations `0000`–`0009` were applied to and verified in `localhost/luxora_estates_local`. No hosted database was contacted.
 
+Step 6 subsequently added append-only `0010_polite_shatterstar.sql` for refresh session IDs, OAuth identities and one-use auth flows. The current verifier covers nineteen tables and sixteen journal entries. Counts below document the earlier Step 4 boundary; current auth additions are in `STEP_6_VERIFICATION.md` and later schema additions in their step verification reports.
+
+Step 8 subsequently added append-only `0011_known_mockingbird.sql` with profile-photo media reference and builder specializations. Migration `0012_flowery_zuras.sql` removes the legacy unique constraint on user names; names may repeat while email remains unique. Migration `0013_heavy_ares.sql` allows only one active builder account per normalized company name (D53). See `STEP_8_VERIFICATION.md` for Step 8 schema evidence and `PROJECT_STATE.md` for later schema counts and user corrections.
+
 ## Implemented tables
 
 | Table | Fields and relationships |
 |---|---|
-| `users` | UUID ID; unique name/email; optional password hash for OAuth users; role; optional phone/bio/company; creation and last-login timestamps; nullable `deleted_at` soft-delete marker. |
+| `users` | UUID ID; unique email; name may repeat; optional password hash for OAuth users; role; optional phone/bio/company; creation and last-login timestamps; nullable `deleted_at` soft-delete marker. The initial `0000` migration's unique name constraint was removed by append-only `0012_flowery_zuras.sql`. Active builder company names are unique after trim/case-fold by `0013_heavy_ares.sql`; soft-deleted builders release the name. |
 | `refresh_sessions` | Unique token hash primary key (no raw refresh token), restrictive user FK with user-ID index, creation/expiry timestamps and nullable revocation timestamp. No transport, rotation, device metadata or cleanup policy is encoded. |
 | `properties` | UUID ID; owner FK; title, description, text property/listing type and moderation status; separate street/city/country/ZIP; integer bedrooms/bathrooms; nullable paired `latitude`/`longitude` numeric(9,6); nullable JSON string-array `features`; nullable structured `price_mode`, `price_currency`, `price_amount`, `price_minimum`, `price_maximum`; nullable `legacy_price_text` for display fallback; creation/update timestamps; nullable `deleted_at` soft-delete marker. |
 | `property_media` | UUID ID; existing restrictive, required `owner_id` user FK; optional property FK for uploaded media awaiting attachment; URL, kind, nullable text `upload_status`, optional room type/thumbnail/order; creation timestamp. |
@@ -25,7 +29,7 @@ Status: partial schema coverage because policy gates remain open. Migrations `00
 
 No seed data or plan prices/allowances were invented. `property_views` is absent. PostgreSQL's default `NO ACTION` FK behavior preserves related rows until deletion policy is resolved; no cascade or retention policy is encoded.
 
-This is a conservative foundation, not a complete domain schema. Q01/Q02/Q03/Q04/Q05/Q06/Q07/Q08/Q11 remain for auth transport, deletion/retention, unproven property rules, cross-currency search/sort semantics, moderation, plans, payments, chat, public-form policy and media. Text status/type fields deliberately lack unverified enum constraints; application mutations must not treat that as approval for arbitrary values. No domain endpoint or API persistence workflow is implemented yet.
+This is a conservative foundation, not a complete domain schema. Later D44–D52 decisions resolve Q01/Q04/Q06/Q07/Q08/Q10/Q11 for implementation; those application behaviors are not encoded by these migrations. Q02 retention and Q05 actual plan values require business input, Q03 remains a nonblocking legacy evidence gap, and Q09/Q12–Q15 require feature or deployment checks. Text status/type fields deliberately lack unverified enum constraints; application mutations must not treat that as approval for arbitrary values. No domain endpoint or API persistence workflow is implemented yet.
 
 `0003_cloudy_prism.sql` adds coordinate pair/range checks; a JSON array-of-strings check; structured price shapes for fixed/starting (`price_amount`), range (`price_minimum`/`price_maximum`) and contact (no amount); the five approved currencies; positive, at-most-two-decimal amounts; and maximum >= minimum. Price columns are nullable to preserve existing/unstructured records, while new submission validation belongs in the future API. Numeric price amounts remain in `price_currency`; there is no normalized INR price, exchange rate, budget conversion or price-sort rule. No amenity-search behavior, new bedroom/bathroom bounds, address limits, property-type allowlist or optional-field rule is encoded.
 
@@ -51,3 +55,5 @@ D32–D43 approve hashed opaque refresh-session persistence, soft-deleted accoun
 4. Run `pnpm --filter @luxora/api db:verify:local` to verify the sixteen tables, soft-delete columns, indexes, property checks, media upload status, moderation-request FKs, plan/payment, public-form and chat-context columns/constraints, snapshot trigger and Drizzle migration journal in that local database. Do not point either command at Supabase.
 
 Local verification found sixteen tables, eighteen foreign keys, sixteen primary keys, eleven additional unique constraints and ten Drizzle migration journal entries. Both `users.deleted_at` and `properties.deleted_at` are nullable timestamps. `refresh_sessions.token_hash` is unique through its primary key; `refresh_sessions.user_id` has an index and `NO ACTION` FK. The initial credential issue was previously resolved. No seed records were inserted.
+
+The guarded read-only verifier was rerun on 2026-10-15 before Step 5 and passed with the same sixteen tables, eighteen foreign keys, sixteen primary keys, eleven additional unique constraints and ten journal entries. No migration or provider connection was performed in that check.

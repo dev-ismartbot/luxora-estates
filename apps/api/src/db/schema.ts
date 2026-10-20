@@ -14,6 +14,8 @@ import {
   time,
   timestamp,
   unique,
+  uniqueIndex,
+  primaryKey,
   uuid,
 } from 'drizzle-orm/pg-core';
 
@@ -28,13 +30,22 @@ export const users = pgTable(
     phone: text('phone'),
     bio: text('bio'),
     company: text('company'),
+    photoMediaId: uuid('photo_media_id'),
+    specializations: jsonb('specializations')
+      .$type<string[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
   },
   (table) => [
     unique('users_email_unique').on(table.email),
-    unique('users_name_unique').on(table.name),
+    uniqueIndex('users_builder_company_unique')
+      .on(sql`lower(btrim(${table.company}))`)
+      .where(
+        sql`${table.role} = 'builder' and ${table.company} is not null and ${table.deletedAt} is null`,
+      ),
   ],
 );
 
@@ -42,6 +53,7 @@ export const refreshSessions = pgTable(
   'refresh_sessions',
   {
     tokenHash: text('token_hash').primaryKey(),
+    sessionId: uuid('session_id').notNull().defaultRandom().unique(),
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id),
@@ -50,6 +62,36 @@ export const refreshSessions = pgTable(
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
   },
   (table) => [index('refresh_sessions_user_id_idx').on(table.userId)],
+);
+
+export const oauthIdentities = pgTable(
+  'oauth_identities',
+  {
+    provider: text('provider').notNull(),
+    subject: text('subject').notNull(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.provider, table.subject] }),
+    index('oauth_identities_user_id_idx').on(table.userId),
+  ],
+);
+
+export const authFlows = pgTable(
+  'auth_flows',
+  {
+    tokenHash: text('token_hash').primaryKey(),
+    kind: text('kind').notNull(),
+    browserHash: text('browser_hash').notNull(),
+    payload: jsonb('payload').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    consumedAt: timestamp('consumed_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('auth_flows_expires_at_idx').on(table.expiresAt)],
 );
 
 export const properties = pgTable(
@@ -203,6 +245,10 @@ export const paymentOrders = pgTable(
     planSnapshot: jsonb('plan_snapshot').$type<Record<string, unknown>>().notNull(),
     chargedAmount: numeric('charged_amount').notNull(),
     chargedCurrency: text('charged_currency').notNull(),
+    providerOrderId: text('provider_order_id'),
+    providerReceipt: text('provider_receipt'),
+    idempotencyKey: text('idempotency_key'),
+    idempotencyPayloadHash: text('idempotency_payload_hash'),
     status: text('status').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
   },
@@ -211,6 +257,15 @@ export const paymentOrders = pgTable(
     unique('payment_orders_id_user_plan_unique').on(table.id, table.userId, table.planId),
     index('payment_orders_user_id_idx').on(table.userId),
     index('payment_orders_plan_id_idx').on(table.planId),
+    uniqueIndex('payment_orders_provider_order_unique')
+      .on(table.providerOrderId)
+      .where(sql`${table.providerOrderId} is not null`),
+    uniqueIndex('payment_orders_user_idempotency_unique')
+      .on(table.userId, table.idempotencyKey)
+      .where(sql`${table.idempotencyKey} is not null`),
+    uniqueIndex('payment_orders_provider_receipt_unique')
+      .on(table.providerReceipt)
+      .where(sql`${table.providerReceipt} is not null`),
   ],
 );
 
@@ -373,14 +428,30 @@ export const newsletterSubscriptions = pgTable(
   ],
 );
 
-type ChatFilters = {
-  country?: string;
-  city?: string;
-  propertyType?: string;
-  minBedrooms?: number;
-  maxPriceInr?: string;
-  coordinates?: { latitude: number; longitude: number };
-};
+export const publicFormIdempotency = pgTable(
+  'public_form_idempotency',
+  {
+    id: uuid('id').primaryKey(),
+    formType: text('form_type').notNull(),
+    idempotencyKey: text('idempotency_key').notNull(),
+    payloadHash: text('payload_hash').notNull(),
+    // The form type selects which receipt table owns this UUID.
+    responseId: uuid('response_id').notNull(),
+    responseStatus: integer('response_status').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique('public_form_idempotency_type_key_unique').on(table.formType, table.idempotencyKey),
+    check(
+      'public_form_idempotency_form_type',
+      sql`${table.formType} in ('enquiry', 'appointment', 'newsletter')`,
+    ),
+    check('public_form_idempotency_hash', sql`${table.payloadHash} ~ '^[a-f0-9]{64}$'`),
+    check('public_form_idempotency_status', sql`${table.responseStatus} in (200, 201)`),
+  ],
+);
+
+type ChatFilters = Partial<import('@luxora/contracts').ChatFilters>;
 
 type ChatMessage = {
   role: 'user' | 'assistant';

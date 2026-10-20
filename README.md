@@ -1,6 +1,6 @@
 # Luxora Estates
 
-The Step 2 monorepo foundation is initialized: Next.js frontend, NestJS backend and shared contracts. **Database/provider integration and deployment are pending.**
+Luxora Estates is a feature-parity rebuild of a luxury real-estate marketplace. The pnpm monorepo, backend foundation, authentication, design system and Step 8 profile/media implementation are complete locally. Twelve append-only migrations and local profile/media/authentication checks are verified against PostgreSQL. **Real OAuth, hosted cookies, Supabase Storage and hosted upload transport remain unverified; listings, discovery, payments and chat workflows remain pending.**
 
 Start with [GETTING_STARTED.md](docs/GETTING_STARTED.md). Actual checks and limitations are in [STEP_2_VERIFICATION.md](docs/STEP_2_VERIFICATION.md).
 
@@ -26,13 +26,14 @@ Start with [GETTING_STARTED.md](docs/GETTING_STARTED.md). Actual checks and limi
 | [OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md)               | Missing facts and contradictions with resolution gates                           |
 | [ENVIRONMENTS.md](docs/ENVIRONMENTS.md)                   | Dev/prod boundaries and release sequence                                         |
 | [PROJECT_STATE.md](docs/PROJECT_STATE.md)                 | Honest completion status and exact next step                                     |
+| [STEP_5_VERIFICATION.md](docs/STEP_5_VERIFICATION.md)     | Backend foundation behavior, operational defaults and local verification         |
 | [VALIDATION_REPORT.md](docs/VALIDATION_REPORT.md)         | Documentary checks, not application test results                                 |
 
 ## How to use with Codex on your computer
 
-Extract the ZIP. Open the contained `luxora-estates` folder as the project workspace. Keep `AGENTS.md` at its root. Ask Codex to read it and complete Step 3 from `docs/IMPLEMENTATION_PLAN.md`.
+Open this repository as the project workspace. Keep `AGENTS.md` at its root. Read `docs/PROJECT_STATE.md` and request only the next numbered step from `docs/IMPLEMENTATION_PLAN.md`; Step 8 is next after the Step 7 review checkpoint. Authentication evidence is in [STEP_6_VERIFICATION.md](docs/STEP_6_VERIFICATION.md); design system evidence and the internal preview are in [STEP_7_VERIFICATION.md](docs/STEP_7_VERIFICATION.md).
 
-The chosen Windows parent directory is up to you. This package has no node_modules, credentials, live inventory, Git remote or app runtime. Step 2 has added the actual workspace files; run the setup commands before starting them. The original audit is included as a source snapshot; do not rewrite it to pretend old defects never existed.
+Use `docs/GETTING_STARTED.md` for local setup. The repository has a Git remote; hosted resource details and upload transit limits are not verified in repository documentation. The original audit is included as a source snapshot; do not rewrite it to pretend old defects never existed.
 
 ## Step 1 acceptance
 
