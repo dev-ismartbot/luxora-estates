@@ -1,0 +1,116 @@
+[
+  {
+    "table": "properties",
+    "dataCategory": "Research candidate records",
+    "status": "300 candidates; no import approved",
+    "nextAction": "Dataset supplied; missing mandatory unit-level facts and ownership require review"
+  },
+  {
+    "table": "property_media",
+    "dataCategory": "Authorized property photos/videos",
+    "status": "No files copied",
+    "nextAction": "Source permission and actual uploaded files required"
+  },
+  {
+    "table": "users",
+    "dataCategory": "Actual registered accounts",
+    "status": "No accounts fabricated",
+    "nextAction": "Real owners register; publisher names do not imply membership or affiliation"
+  },
+  {
+    "table": "subscription_plans",
+    "dataCategory": "Operator business configuration",
+    "status": "No values invented",
+    "nextAction": "Operator supplies plan prices, currencies, allowances and durations"
+  },
+  {
+    "table": "system_settings",
+    "dataCategory": "Operator business configuration",
+    "status": "Not changed",
+    "nextAction": "Admin configures FREE_PROPERTY_LIMIT using a chosen value"
+  },
+  {
+    "table": "refresh_sessions",
+    "dataCategory": "Authentication activity",
+    "status": "Leave empty until generated",
+    "nextAction": "Created by successful login and refresh"
+  },
+  {
+    "table": "oauth_identities",
+    "dataCategory": "Verified provider identity",
+    "status": "Leave empty until generated",
+    "nextAction": "Created through genuine OAuth sign-in"
+  },
+  {
+    "table": "auth_flows",
+    "dataCategory": "Short-lived authentication state",
+    "status": "Leave empty until generated",
+    "nextAction": "Created by authentication routes"
+  },
+  {
+    "table": "favorites",
+    "dataCategory": "User activity",
+    "status": "Leave empty until generated",
+    "nextAction": "Created when an actual user saves a listing"
+  },
+  {
+    "table": "property_edit_requests",
+    "dataCategory": "Moderation activity",
+    "status": "Leave empty until generated",
+    "nextAction": "Created by owner-requested listing changes"
+  },
+  {
+    "table": "property_deletion_requests",
+    "dataCategory": "Moderation activity",
+    "status": "Leave empty until generated",
+    "nextAction": "Created by owner-requested removal"
+  },
+  {
+    "table": "payment_orders",
+    "dataCategory": "Payment evidence",
+    "status": "Leave empty until generated",
+    "nextAction": "Owned provider-backed orders only; test fixtures belong in isolated test DB"
+  },
+  {
+    "table": "verified_payment_events",
+    "dataCategory": "Verified financial evidence",
+    "status": "Leave empty until generated",
+    "nextAction": "Only actual verified provider events"
+  },
+  {
+    "table": "entitlement_history",
+    "dataCategory": "Account entitlement evidence",
+    "status": "Leave empty until generated",
+    "nextAction": "Created by real application entitlement transitions"
+  },
+  {
+    "table": "enquiries",
+    "dataCategory": "Customer contact activity",
+    "status": "Leave empty until generated",
+    "nextAction": "Actual consented form submissions; no harvested contact records"
+  },
+  {
+    "table": "appointments",
+    "dataCategory": "Customer visit requests",
+    "status": "Leave empty until generated",
+    "nextAction": "Actual requested visits; do not invent scheduled activity"
+  },
+  {
+    "table": "newsletter_subscriptions",
+    "dataCategory": "Consented subscriptions",
+    "status": "Leave empty until generated",
+    "nextAction": "Actual opt-ins only"
+  },
+  {
+    "table": "public_form_idempotency",
+    "dataCategory": "Request deduplication state",
+    "status": "Leave empty until generated",
+    "nextAction": "Server creates this with genuine form submissions"
+  },
+  {
+    "table": "chat_filter_state",
+    "dataCategory": "Owner-scoped conversation state",
+    "status": "Leave empty until generated",
+    "nextAction": "Created by genuine application chats; no invented conversations"
+  }
+]

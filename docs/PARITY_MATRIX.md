@@ -1,5 +1,11 @@
 # Parity and traceability matrix
 
+Demo-only coverage: the existing local fixture seeder now includes all 19 tables and can export `data/demo/all-19-tables-demo.sql` without connecting to a DB. Export validation does not establish provider integration, production data completeness or seller authorization.
+
+Research-only inventory dataset: 300 residential-development candidates and a 19-table data disposition are in `data/property-research/README.md`. This is not production inventory, an account seed or a claim of provider integration; live ownership, media authorization, unit specifications and availability remain unverified.
+
+Release operations: `HOSTED_DATABASE_SETUP.md` documents guarded hosted migration and first-admin tools. Local target validation is tested; hosted schema/admin mutations and provider acceptance remain unverified. No product UI or role editor is added.
+
 The 2026-10-20 D55 editorial redesign changes presentation only. D56 applies shadcn/ui to Chunk 1. D58 changes `/profile` to an overview-first page; D60 makes it a single cohesive responsive page without the account-workspace sidebar. D59 confirms builder-only listing authoring and supersedes the prior temporary expansion to individual accounts. Visual implementation and local checks are recorded in `EDITORIAL_DESIGN.md`, `DESIGN_REFRESH_VERIFICATION.md`, `CHUNK_1_VERIFICATION.md`, and `PROFILE_PAGE_REDESIGN.md`.
 
 Status: source items are mapped. Authentication has local verification evidence; OAuth/provider and later domain features retain their specific pending gates. Mapping coverage is not test coverage or full feature completion. The unmodified source audit remains authoritative for observed behavior; explicit accepted corrections and labeled proposals are reconciled through DECISIONS and OPEN_QUESTIONS.
