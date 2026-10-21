@@ -7,7 +7,7 @@ import { getProperty, searchProperties } from '../lib/discovery';
 import { apiBase } from '../lib/api-config';
 import { Price } from './currency';
 import { displayPrice, PropertyCards } from './property-cards';
-import { ErrorState } from './ui';
+import { Dialog, Button, ErrorState } from './ui';
 import { FavoriteButton } from './favorites';
 import { EnquiryDialog } from './enquiry-dialog';
 
@@ -26,6 +26,7 @@ export function PropertyDetailPage({ id }: { id: string }) {
   const [loadedId, setLoadedId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [shareMessage, setShareMessage] = useState('');
+  const [galleryOpen, setGalleryOpen] = useState(false);
   const [enquiryOpen, setEnquiryOpen] = useState(false);
 
   async function shareProperty(title: string) {
@@ -150,12 +151,14 @@ export function PropertyDetailPage({ id }: { id: string }) {
                 key={active.id}
                 className="property-gallery-main"
                 src={resolveMedia(active.url)}
-                alt={`${property.title} — image ${activeMedia + 1}`}
+                alt={active.altText || `${property.title} — image ${activeMedia + 1}`}
               />
             )
           ) : (
             <div className="property-gallery-main property-image-placeholder">Luxora Estates</div>
           )}
+          {active && <Button onClick={() => setGalleryOpen(true)}>View full gallery</Button>}
+          {active?.caption && <p>{active.caption}</p>}
           {property.media.length > 1 && (
             <div className="gallery-thumbnails" aria-label="Property media">
               {property.media.map((media, index) => (
@@ -184,6 +187,22 @@ export function PropertyDetailPage({ id }: { id: string }) {
             {property.propertyType} · {property.listingType}
           </p>
           <h1>{property.title}</h1>
+          <p className="field-hint">
+            Updated {new Date(property.updatedAt).toLocaleDateString()} ·{' '}
+            {property.specifications?.verificationStatus === 'verified'
+              ? 'Verified listing'
+              : 'Owner supplied · Not independently verified'}
+          </p>
+          {property.specifications?.sourceUrl && (
+            <a
+              className="text-link"
+              href={property.specifications.sourceUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              View source ↗
+            </a>
+          )}
           <p className="property-detail-location">
             {property.street}, {property.city}, {property.country} {property.zip}
           </p>
@@ -272,6 +291,107 @@ export function PropertyDetailPage({ id }: { id: string }) {
           </Link>
         </div>
       </section>
+      <Dialog
+        open={galleryOpen}
+        onClose={() => setGalleryOpen(false)}
+        title={property.title}
+        className="gallery-lightbox"
+      >
+        <div
+          onKeyDown={(event) => {
+            if (event.key === 'ArrowRight')
+              setActiveMedia((value) => (value + 1) % property.media.length);
+            if (event.key === 'ArrowLeft')
+              setActiveMedia(
+                (value) => (value - 1 + property.media.length) % property.media.length,
+              );
+          }}
+        >
+          {active &&
+            (active.kind === 'video' ? (
+              <video
+                src={resolveMedia(active.url)}
+                controls
+                aria-label={active.altText || 'Property video'}
+              />
+            ) : (
+              <img src={resolveMedia(active.url)} alt={active.altText || property.title} />
+            ))}
+          <p>{active?.caption}</p>
+          <div className="pagination">
+            <Button
+              onClick={() =>
+                setActiveMedia(
+                  (value) => (value - 1 + property.media.length) % property.media.length,
+                )
+              }
+            >
+              Previous
+            </Button>
+            <span>
+              {activeMedia + 1} / {property.media.length}
+            </span>
+            <Button onClick={() => setActiveMedia((value) => (value + 1) % property.media.length)}>
+              Next
+            </Button>
+          </div>
+        </div>
+      </Dialog>
+      {property.specifications && (
+        <section className="discovery-section">
+          <h2>Property specifications</h2>
+          <dl className="specification-grid">
+            {property.specifications.areas.map((area, index) => (
+              <div key={index}>
+                <dt>{area.basis.replaceAll('_', ' ')} area</dt>
+                <dd>
+                  {area.amount} {area.unit}
+                </dd>
+              </div>
+            ))}
+            {Object.entries(property.specifications)
+              .filter(
+                ([key, value]) =>
+                  ![
+                    'areas',
+                    'sourceUrl',
+                    'sourceReference',
+                    'verifiedAt',
+                    'verificationStatus',
+                    'addressVisibility',
+                  ].includes(key) && value !== undefined,
+              )
+              .map(([key, value]) => (
+                <div key={key}>
+                  <dt>{key.replace(/([A-Z])/g, ' $1')}</dt>
+                  <dd>{String(value).replaceAll('_', ' ')}</dd>
+                </div>
+              ))}
+          </dl>
+          <p className="field-hint">
+            Information supplied by the listing owner. Confirm measurements and legal details before
+            purchase.
+          </p>
+        </section>
+      )}
+      {property.latitude !== null && property.longitude !== null && (
+        <section className="discovery-section">
+          <h2>Location</h2>
+          <p>
+            {property.specifications?.addressVisibility === 'approximate'
+              ? 'Approximate area. The owner can share the exact address.'
+              : property.street}
+          </p>
+          <a
+            href={`https://www.openstreetmap.org/?mlat=${property.latitude}&mlon=${property.longitude}#map=14/${property.latitude}/${property.longitude}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-link"
+          >
+            View on map →
+          </a>
+        </section>
+      )}
       <EnquiryDialog property={property} open={enquiryOpen} onClose={() => setEnquiryOpen(false)} />
       <section className="discovery-section" aria-labelledby="similar-title">
         <div className="section-heading">

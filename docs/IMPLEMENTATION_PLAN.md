@@ -1,5 +1,7 @@
 # Implementation plan — sequential 20 steps
 
+Explicit user override, 20 October 2026: autonomous implementation of the audit/enterprise proposal is now authorized without numbered-step/chunk checkpoints. The historical 20-step baseline remains below for traceability; current work and acceptance evidence are tracked in ENTERPRISE_IMPLEMENTATION_STATUS.md. This does not authorize hosted data mutation or deployment.
+
 Baseline locked 2026-10-15. Complete one numbered step at a time and report results before continuing. Steps 3–4 have sufficient local preparation for the later backend steps, with their remaining hosted and domain checks assigned to the relevant later gates. Current completion and next-step status are in PROJECT_STATE.md. Prompts below define scope and acceptance, not permission to start a later step.
 
 ## Plan change control

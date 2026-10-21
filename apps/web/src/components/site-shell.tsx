@@ -182,9 +182,11 @@ export function SiteShell({ children }: { children: ReactNode }) {
 const accountItems: NavItem[] = [
   { label: 'Overview', href: '/profile', ready: true },
   { label: 'Submit a property', href: '/sell', ready: true },
+  { label: 'Organizations & inventory', href: '/inventory', ready: true },
   { label: 'Plans', href: '/subscription', ready: true },
 ];
 const adminItems: NavItem[] = [
+  { label: 'Security', href: '/admin/security', ready: true },
   { label: 'Overview', href: '/admin', ready: true },
   { label: 'Properties', href: '/admin/properties', ready: true },
   { label: 'Users', href: '/admin/users', ready: true },
@@ -207,7 +209,10 @@ export function WorkspaceShell({
   const workspaceItems =
     kind === 'admin'
       ? adminItems
-      : accountItems.filter((item) => item.href !== '/sell' || session?.user.role === 'builder');
+      : accountItems.filter(
+          (item) =>
+            !['/sell', '/inventory'].includes(item.href) || session?.user.role === 'builder',
+        );
   return (
     <div className="workspace container">
       <aside className="workspace-sidebar">

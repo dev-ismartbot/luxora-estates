@@ -1,4 +1,6 @@
 import { sql } from 'drizzle-orm';
+import { organizations, developments, realAssets, mediaAssets } from './enterprise-schema.js';
+import type { PropertySpecifications } from '@luxora/contracts';
 import {
   check,
   date,
@@ -26,6 +28,9 @@ export const users = pgTable(
     name: text('name').notNull(),
     email: text('email').notNull(),
     passwordHash: text('password_hash'),
+    mfaSecretEncrypted: text('mfa_secret_encrypted'),
+    mfaEnabledAt: timestamp('mfa_enabled_at', { withTimezone: true }),
+    mfaLastStep: integer('mfa_last_step'),
     role: text('role').notNull(),
     phone: text('phone'),
     bio: text('bio'),
@@ -36,6 +41,7 @@ export const users = pgTable(
       .notNull()
       .default(sql`'[]'::jsonb`),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true }),
     lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
   },
@@ -60,6 +66,8 @@ export const refreshSessions = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    mfaVerifiedAt: timestamp('mfa_verified_at', { withTimezone: true }),
+    authenticatedAt: timestamp('authenticated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [index('refresh_sessions_user_id_idx').on(table.userId)],
 );
@@ -101,11 +109,19 @@ export const properties = pgTable(
     ownerId: uuid('owner_id')
       .notNull()
       .references(() => users.id),
+    organizationId: uuid('organization_id').references(() => organizations.id),
+    assetId: uuid('asset_id').references(() => realAssets.id),
+    developmentId: uuid('development_id').references(() => developments.id),
+    specifications: jsonb('specifications')
+      .$type<PropertySpecifications>()
+      .notNull()
+      .default({ areas: [], addressVisibility: 'exact', verificationStatus: 'unverified' }),
     title: text('title').notNull(),
     description: text('description').notNull(),
     propertyType: text('property_type').notNull(),
     listingType: text('listing_type').notNull(),
     status: text('status').notNull(),
+    publicationExpiresAt: timestamp('publication_expires_at', { withTimezone: true }),
     street: text('street').notNull(),
     city: text('city').notNull(),
     country: text('country').notNull(),
@@ -126,6 +142,19 @@ export const properties = pgTable(
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
   },
   (table) => [
+    index('properties_owner_state_idx').on(table.ownerId, table.status),
+    index('properties_public_location_idx')
+      .on(table.country, table.city, table.status)
+      .where(sql`${table.deletedAt} is null`),
+    index('properties_published_date_idx')
+      .on(table.createdAt, table.id)
+      .where(sql`${table.status}='available' and ${table.deletedAt} is null`),
+    index('properties_organization_idx').on(table.organizationId),
+    check('properties_rooms_nonnegative', sql`${table.bedrooms}>=0 and ${table.bathrooms}>=0`),
+    check(
+      'properties_single_offer_target',
+      sql`${table.assetId} is null or ${table.developmentId} is null`,
+    ),
     check(
       'properties_coordinates_pair',
       sql`(${table.latitude} is null) = (${table.longitude} is null)`,
@@ -164,20 +193,31 @@ export const properties = pgTable(
   ],
 );
 
-export const propertyMedia = pgTable('property_media', {
-  id: uuid('id').primaryKey(),
-  propertyId: uuid('property_id').references(() => properties.id),
-  ownerId: uuid('owner_id')
-    .notNull()
-    .references(() => users.id),
-  url: text('url').notNull(),
-  kind: text('kind').notNull(),
-  uploadStatus: text('upload_status'),
-  roomType: text('room_type'),
-  thumbnailUrl: text('thumbnail_url'),
-  displayOrder: integer('display_order'),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-});
+export const propertyMedia = pgTable(
+  'property_media',
+  {
+    id: uuid('id').primaryKey(),
+    assetId: uuid('asset_id').references(() => mediaAssets.id),
+    altText: text('alt_text'),
+    caption: text('caption'),
+    category: text('category'),
+    propertyId: uuid('property_id').references(() => properties.id),
+    ownerId: uuid('owner_id')
+      .notNull()
+      .references(() => users.id),
+    url: text('url').notNull(),
+    kind: text('kind').notNull(),
+    uploadStatus: text('upload_status'),
+    roomType: text('room_type'),
+    thumbnailUrl: text('thumbnail_url'),
+    displayOrder: integer('display_order'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('property_media_listing_order_idx').on(t.propertyId, t.displayOrder),
+    index('property_media_owner_idx').on(t.ownerId),
+  ],
+);
 
 export const propertyEditRequests = pgTable(
   'property_edit_requests',
@@ -507,3 +547,5 @@ export const chatFilterState = pgTable(
     index('chat_filter_state_context_expires_at_idx').on(table.contextExpiresAt),
   ],
 );
+
+export * from './enterprise-schema.js';

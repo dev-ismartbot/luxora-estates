@@ -15,6 +15,7 @@ import { amenity, normalize, type Location } from './chat.interpretation.js';
 const visible = () =>
   and(
     eq(properties.status, 'available'),
+    sql`(${properties.publicationExpiresAt} is null or ${properties.publicationExpiresAt}>now())`,
     isNull(properties.deletedAt),
     eq(users.role, 'builder'),
     isNull(users.deletedAt),

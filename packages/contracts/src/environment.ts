@@ -47,6 +47,11 @@ export const ApiEnvironmentSchema = z
     JWT_EXPIRES_IN_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
     JWT_REFRESH_EXPIRES_IN_SECONDS: z.coerce.number().int().min(300).max(2_592_000).default(604800),
     AUTH_COOKIE_SAME_SITE: z.enum(['lax', 'none']).optional(),
+    ADMIN_MFA_REQUIRED: z.enum(['true', 'false']).default('false'),
+    MFA_ENCRYPTION_KEY: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{43}$/)
+      .optional(),
     AUTH_RATE_LIMIT: z.coerce.number().int().positive().max(1000).default(10),
     PUBLIC_WRITE_RATE_LIMIT: z.coerce.number().int().positive().max(1000).default(10),
     CHAT_SESSION_SECRET: z.string().min(32).optional(),
@@ -87,6 +92,25 @@ export const ApiEnvironmentSchema = z
     RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).max(3_600_000).default(60_000),
     RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().positive().max(1_000_000).default(120),
     RATE_LIMIT_MAX_KEYS: z.coerce.number().int().positive().max(100_000).default(10_000),
+    DB_TLS_CA_FILE: z.string().min(1).optional(),
+    DB_TLS_REQUIRED: z.enum(['true', 'false']).default('false'),
+    TRUST_PROXY_CIDRS: z
+      .string()
+      .refine(
+        (value) =>
+          value === '' ||
+          value.split(',').every((raw) => {
+            const entry = raw.trim();
+            return (
+              !entry.endsWith('/0') &&
+              z.union([z.ipv4(), z.ipv6(), z.cidrv4(), z.cidrv6()]).safeParse(entry).success
+            );
+          }),
+        'Use explicit trusted proxy IPs/CIDRs; blanket trust is not allowed.',
+      )
+      .default(''),
+    RESEND_API_KEY: z.string().min(1).optional(),
+    EMAIL_FROM: z.string().email().optional(),
     DB_POOL_MAX: z.coerce.number().int().min(1).max(50).default(10),
     DB_CONNECT_TIMEOUT_MS: z.coerce.number().int().min(100).max(30_000).default(2000),
     DB_STATEMENT_TIMEOUT_MS: z.coerce.number().int().min(100).max(120_000).default(10_000),
@@ -122,6 +146,21 @@ export const ApiEnvironmentSchema = z
       .optional(),
   })
   .superRefine((env, ctx) => {
+    if (env.ADMIN_MFA_REQUIRED === 'true' && !env.MFA_ENCRYPTION_KEY)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MFA_ENCRYPTION_KEY'],
+        message: 'Admin MFA requires an encryption key.',
+      });
+    if ((env.DB_TLS_REQUIRED === 'true' || env.DB_TLS_CA_FILE) && env.DATABASE_URL) {
+      const params = new URL(env.DATABASE_URL).searchParams;
+      if (['sslmode', 'sslcert', 'sslkey', 'sslrootcert'].some((key) => params.has(key)))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['DATABASE_URL'],
+          message: 'Remove TLS query overrides when explicit verified DB TLS is configured.',
+        });
+    }
     for (const currency of ['USD', 'EUR', 'GBP', 'AED'] as const) {
       const rate = env[`${currency}_TO_INR`];
       if (rate !== undefined && Number(rate) <= 0)
@@ -258,6 +297,7 @@ export const WebEnvironmentSchema = z
         return false;
       }
     }, 'API base URL cannot contain a query or fragment').optional(),
+    NEXT_PUBLIC_AUTH_TRANSPORT: z.enum(['auto', 'same-origin']).default('auto'),
     NEXT_PUBLIC_GEOAPIFY_API_KEY: z.string().min(1).optional(),
   })
   .superRefine((env, ctx) => {

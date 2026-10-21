@@ -11,6 +11,7 @@ export class AuthRequestError extends Error {
 }
 export function createAuthClient(options: {
   baseUrl: string;
+  authBaseUrl?: string;
   fetcher?: typeof fetch;
   onUnauthorized?: () => void;
   onOwnerChange?: () => void;
@@ -46,7 +47,7 @@ export function createAuthClient(options: {
   }
   async function csrf(): Promise<string> {
     if (!pendingCsrf)
-      pendingCsrf = fetcher(`${options.baseUrl}/auth/csrf`, {
+      pendingCsrf = fetcher(`${options.authBaseUrl ?? `${options.baseUrl}/auth`}/csrf`, {
         credentials: 'include',
         cache: 'no-store',
       })
@@ -59,7 +60,7 @@ export function createAuthClient(options: {
   }
   async function post(path: string, body: unknown): Promise<Response> {
     const token = await csrf();
-    return fetcher(`${options.baseUrl}/auth/${path}`, {
+    return fetcher(`${options.authBaseUrl ?? `${options.baseUrl}/auth`}/${path}`, {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token },
@@ -141,9 +142,7 @@ export function createAuthClient(options: {
         const headers = new Headers(init.headers);
         if (session) headers.set('Authorization', `Bearer ${session.accessToken}`);
         const url =
-          path === '/api/upload'
-            ? `${window.location.origin}/api/upload`
-            : `${options.baseUrl}${path}`;
+          path === '/api/upload' ? `${options.baseUrl}/media/upload` : `${options.baseUrl}${path}`;
         return fetcher(url, { ...init, credentials: 'include', headers });
       };
       const response = await send();

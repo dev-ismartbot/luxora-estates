@@ -29,7 +29,7 @@ import { ApiException } from '../http/api-exception.js';
 import type { ApiRequest } from '../http/request.js';
 import { ManualResponse, Serialize } from '../http/response.interceptor.js';
 import { ZodValidationPipe } from '../http/validation.pipe.js';
-import { Public, Roles } from '../security/authorization.js';
+import { Public, Roles, AllowPendingMfa } from '../security/authorization.js';
 import { AuthRateGuard } from './auth-rate.guard.js';
 import { AuthService, type IssuedSession } from './auth.service.js';
 import { AuthCookies } from './cookies.js';
@@ -63,6 +63,100 @@ export class AuthController {
       new Date(Date.now() + this.config.values.JWT_REFRESH_EXPIRES_IN_SECONDS * 1000),
     );
     return { csrfToken };
+  }
+  @Get('mfa/status')
+  @Roles('admin')
+  @AllowPendingMfa()
+  @Serialize(
+    z.object({
+      enabled: z.boolean(),
+      verified: z.boolean(),
+      configured: z.boolean(),
+      enrollmentAllowed: z.boolean(),
+      required: z.boolean(),
+    }),
+  )
+  mfaStatus(@Req() request: ApiRequest) {
+    return this.auth.mfaStatus(request.principal!.id, request.principal!.sessionId!);
+  }
+  @Post('mfa/enroll')
+  @Roles('admin')
+  @AllowPendingMfa()
+  @Serialize(z.object({ secret: z.string(), uri: z.string() }))
+  beginMfa(@Req() request: ApiRequest) {
+    return this.auth.beginMfa(request.principal!.id, request.principal!.sessionId!);
+  }
+  @Post('mfa/verify')
+  @Roles('admin')
+  @AllowPendingMfa()
+  @HttpCode(200)
+  @Serialize(z.object({ verified: z.boolean() }))
+  verifyMfa(
+    @Req() request: ApiRequest,
+    @Body(
+      new ZodValidationPipe(
+        z.strictObject({ code: z.string().regex(/^\d{6}$/), enroll: z.boolean().default(false) }),
+      ),
+    )
+    input: { code: string; enroll: boolean },
+  ) {
+    return this.auth.verifyMfa(
+      request.principal!.id,
+      request.principal!.sessionId!,
+      input.code,
+      input.enroll,
+    );
+  }
+  @Post('password/forgot')
+  @HttpCode(200)
+  @Serialize(z.strictObject({ accepted: z.boolean() }))
+  forgot(
+    @Req() request: ApiRequest,
+    @Body(new ZodValidationPipe(z.strictObject({ email: LoginSchema.shape.email })))
+    input: { email: string },
+  ) {
+    this.cookies.verifyCsrf(request);
+    return this.auth.requestRecovery(input.email, 'password_reset');
+  }
+  @Post('email/request')
+  @HttpCode(200)
+  @Serialize(z.strictObject({ accepted: z.boolean() }))
+  requestEmail(
+    @Req() request: ApiRequest,
+    @Body(new ZodValidationPipe(z.strictObject({ email: LoginSchema.shape.email })))
+    input: { email: string },
+  ) {
+    this.cookies.verifyCsrf(request);
+    return this.auth.requestRecovery(input.email, 'email_verify');
+  }
+  @Post('password/reset')
+  @HttpCode(200)
+  @Serialize(z.strictObject({ accepted: z.boolean() }))
+  reset(
+    @Req() request: ApiRequest,
+    @Body(
+      new ZodValidationPipe(
+        z.strictObject({
+          token: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+          password: RegisterSchema.shape.password,
+        }),
+      ),
+    )
+    input: { token: string; password: string },
+  ) {
+    this.cookies.verifyCsrf(request);
+    return this.auth.completeRecovery(input.token, 'password_reset', input.password);
+  }
+  @Post('email/verify')
+  @HttpCode(200)
+  @Serialize(z.strictObject({ accepted: z.boolean() }))
+  verifyEmail(
+    @Req() request: ApiRequest,
+    @Body(new ZodValidationPipe(z.strictObject({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) })))
+    input: { token: string },
+  ) {
+    this.cookies.verifyCsrf(request);
+    return this.auth.completeRecovery(input.token, 'email_verify');
   }
   @Post('register')
   @Serialize(SessionSchema)

@@ -92,6 +92,19 @@ export async function startAuthFixture(
       'newsletter_subscriptions',
       'public_form_idempotency',
       'chat_filter_state',
+      'organizations',
+      'organization_memberships',
+      'organization_offices',
+      'developments',
+      'buildings',
+      'unit_types',
+      'real_assets',
+      'listing_drafts',
+      'listing_revisions',
+      'listing_status_events',
+      'media_assets',
+      'audit_events',
+      'rate_limit_buckets',
     ])
       await admin.query(
         `CREATE TABLE "${namespace}"."${table}" (LIKE public."${table}" INCLUDING ALL)`,
@@ -121,6 +134,41 @@ export async function startAuthFixture(
     await admin.query(
       `ALTER TABLE "${namespace}".property_deletion_requests ADD FOREIGN KEY (requester_id) REFERENCES "${namespace}".users(id), ADD FOREIGN KEY (property_id) REFERENCES "${namespace}".properties(id)`,
     );
+    const newTables = [
+      'organizations',
+      'organization_memberships',
+      'organization_offices',
+      'developments',
+      'buildings',
+      'unit_types',
+      'real_assets',
+      'listing_drafts',
+      'listing_revisions',
+      'listing_status_events',
+      'media_assets',
+      'audit_events',
+    ];
+    const foreignKeys = await admin.query(
+      `SELECT c.conrelid::regclass::text AS source,pg_get_constraintdef(c.oid) AS definition FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid JOIN pg_namespace n ON n.oid=t.relnamespace WHERE c.contype='f' AND n.nspname='public' AND t.relname=ANY($1::text[])`,
+      [newTables],
+    );
+    for (const row of foreignKeys.rows) {
+      const source = row.source.replace(/^public\./, '').replaceAll('"', '');
+      if (!newTables.includes(source)) throw new Error('Unexpected fixture table');
+      const definition = row.definition.replace(
+        /REFERENCES (?:public\.)?([a-z_]+)\(/g,
+        `REFERENCES "${namespace}".$1(`,
+      );
+      await admin.query(`ALTER TABLE "${namespace}"."${source}" ADD ${definition}`);
+    }
+    for (const table of ['listing_revisions', 'listing_status_events', 'audit_events'])
+      await admin.query(
+        `CREATE TRIGGER fixture_immutable BEFORE UPDATE OR DELETE ON "${namespace}"."${table}" FOR EACH ROW EXECUTE FUNCTION public.luxora_immutable_event()`,
+      );
+    for (const table of ['real_assets', 'properties'])
+      await admin.query(
+        `CREATE TRIGGER fixture_scope BEFORE INSERT OR UPDATE ON "${namespace}"."${table}" FOR EACH ROW EXECUTE FUNCTION public.luxora_inventory_scope_guard()`,
+      );
     pool = new Pool({
       connectionString: settings.DATABASE_URL,
       options: `-c search_path=${namespace}`,

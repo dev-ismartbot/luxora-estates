@@ -1,4 +1,5 @@
 'use client';
+import { MediaPreview } from '../../../components/listing-media-manager';
 
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -9,7 +10,7 @@ import {
 } from '@luxora/contracts';
 import { auth, useAuth } from '../../../components/auth-provider';
 import { RoleGate } from '../../../components/role-gate';
-import { Badge, Button, Card, Skeleton, useToast } from '../../../components/ui';
+import { Badge, Button, Card, Skeleton, Textarea, useToast } from '../../../components/ui';
 
 type Tab = 'active' | 'pending' | 'requests';
 type Pending = AdminPendingRequests;
@@ -57,6 +58,8 @@ function ListingSummary({ property }: { property: OwnedProperty }) {
 export default function AdminPropertiesPage() {
   const { session, ready } = useAuth();
   const toast = useToast();
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
   const [tab, setTab] = useState<Tab>('pending');
   const [active, setActive] = useState<OwnedProperty[]>([]);
   const [pending, setPending] = useState<OwnedProperty[]>([]);
@@ -64,6 +67,7 @@ export default function AdminPropertiesPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
+  const [reason, setReason] = useState('');
   const [search, setSearch] = useState('');
 
   const refresh = useCallback(async () => {
@@ -73,21 +77,31 @@ export default function AdminPropertiesPage() {
     try {
       const [activeItems, pendingItems, requestItems] = await Promise.all([
         auth
-          .request('/properties/admin/active')
+          .request(
+            `/properties/management-page?status=available&page=${page}&limit=25&q=${encodeURIComponent(search)}`,
+          )
           .then((response) =>
             parseData(response, (value) =>
-              Array.isArray(value) ? value.map((item) => OwnedPropertySchema.parse(item)) : [],
+              (() => {
+                const result = value as { items: unknown[]; pagination: { total: number } };
+                if (tab === 'active') setTotal(result.pagination.total);
+                return result.items.map((item) => OwnedPropertySchema.parse(item));
+              })(),
             ),
           ),
         auth
-          .request('/properties/admin/pending')
+          .request(`/properties/management-page?status=pending&page=${page}&limit=25`)
           .then((response) =>
             parseData(response, (value) =>
-              Array.isArray(value) ? value.map((item) => OwnedPropertySchema.parse(item)) : [],
+              (() => {
+                const result = value as { items: unknown[]; pagination: { total: number } };
+                if (tab === 'pending') setTotal(result.pagination.total);
+                return result.items.map((item) => OwnedPropertySchema.parse(item));
+              })(),
             ),
           ),
         auth
-          .request('/properties/admin/pending-requests')
+          .request(`/properties/admin/pending-requests?page=${page}&limit=25`)
           .then((response) =>
             parseData(response, (value) => AdminPendingRequestsSchema.parse(value)),
           ),
@@ -100,7 +114,7 @@ export default function AdminPropertiesPage() {
     } finally {
       setLoading(false);
     }
-  }, [session]);
+  }, [session, page, search, tab]);
 
   useEffect(() => {
     if (ready && session?.user.role === 'admin') queueMicrotask(() => void refresh());
@@ -110,7 +124,11 @@ export default function AdminPropertiesPage() {
     setBusy(key);
     setError('');
     try {
-      const response = await auth.request(path, { method });
+      const response = await auth.request(path, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(reason.trim() ? { reason: reason.trim() } : {}),
+      });
       if (!response.ok) {
         const body = await response.json().catch(() => ({}));
         throw new Error(body.error?.message ?? 'The review action failed.');
@@ -139,13 +157,47 @@ export default function AdminPropertiesPage() {
           Review listing submissions, proposed changes, and removal requests. Every action rechecks
           the current listing state.
         </p>
+        <Textarea
+          label="Review decision reason"
+          hint="Record the evidence or explanation for your next decision."
+          value={reason}
+          maxLength={1000}
+          onChange={(event) => setReason(event.target.value)}
+        />
+        {tab === 'requests' && (
+          <nav className="pagination" aria-label="Review request pages">
+            <Button disabled={page === 1} onClick={() => setPage((value) => value - 1)}>
+              Previous
+            </Button>
+            <span>Page {page}</span>
+            <Button disabled={!requests.hasMore} onClick={() => setPage((value) => value + 1)}>
+              Next
+            </Button>
+          </nav>
+        )}
+        {tab !== 'requests' && (
+          <nav className="pagination" aria-label="Moderation pages">
+            <Button disabled={page === 1} onClick={() => setPage((value) => value - 1)}>
+              Previous
+            </Button>
+            <span>
+              Page {page} · {total} listings
+            </span>
+            <Button disabled={page * 25 >= total} onClick={() => setPage((value) => value + 1)}>
+              Next
+            </Button>
+          </nav>
+        )}
         <div className="admin-tabs" role="group" aria-label="Listing review queues">
           {(['active', 'pending', 'requests'] as const).map((name) => (
             <Button
               key={name}
               aria-pressed={tab === name}
               variant={tab === name ? 'primary' : 'secondary'}
-              onClick={() => setTab(name)}
+              onClick={() => {
+                setPage(1);
+                setTab(name);
+              }}
             >
               {name === 'active'
                 ? `Active (${active.length})`
@@ -253,25 +305,78 @@ export default function AdminPropertiesPage() {
                   <Card className="review-card" key={request.requestId}>
                     <ListingSummary property={request.property} />
                     <h4>Proposed version</h4>
-                    <dl className="proposal-fields">
-                      {Object.entries(request.proposedState)
-                        .filter(([key]) => key !== 'mediaIds')
-                        .map(([key, value]) => (
-                          <div key={key}>
-                            <dt>{key.replace(/[A-Z]/g, (char) => ` ${char.toLowerCase()}`)}</dt>
-                            <dd>
-                              {typeof value === 'object'
-                                ? JSON.stringify(value)
-                                : String(value ?? '—')}
-                            </dd>
+                    <div className="table-frame">
+                      <table className="data-table">
+                        <caption>Exact proposed changes</caption>
+                        <thead>
+                          <tr>
+                            <th>Field</th>
+                            <th>Current approved value</th>
+                            <th>Proposed value</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {Object.entries(request.proposedState)
+                            .filter(([key]) => !['mediaPreview'].includes(key))
+                            .map(([key, value]) => {
+                              const price = request.property.price;
+                              const values: Record<string, unknown> = {
+                                priceMode: price?.mode ?? null,
+                                priceCurrency: price?.currency ?? null,
+                                priceAmount: price && 'amount' in price ? price.amount : null,
+                                priceMinimum: price && 'minimum' in price ? price.minimum : null,
+                                priceMaximum: price && 'maximum' in price ? price.maximum : null,
+                                mediaIds: request.property.media.map((item) => item.id),
+                              };
+                              const before =
+                                key in values
+                                  ? values[key]
+                                  : (request.property as unknown as Record<string, unknown>)[key];
+                              const text = (item: unknown) =>
+                                typeof item === 'object'
+                                  ? JSON.stringify(item, null, 2)
+                                  : String(item ?? '—');
+                              if (text(before) === text(value)) return null;
+                              return (
+                                <tr key={key}>
+                                  <th scope="row">{key.replace(/([A-Z])/g, ' $1')}</th>
+                                  <td style={{ whiteSpace: 'pre-wrap' }}>
+                                    {text(
+                                      key === 'mediaIds'
+                                        ? request.property.media.map((item) => item.id)
+                                        : before,
+                                    )}
+                                  </td>
+                                  <td style={{ whiteSpace: 'pre-wrap' }}>{text(value)}</td>
+                                </tr>
+                              );
+                            })}
+                        </tbody>
+                      </table>
+                    </div>
+                    <h3>Proposed media</h3>
+                    <div className="media-queue">
+                      {(Array.isArray(request.proposedState.mediaPreview)
+                        ? request.proposedState.mediaPreview
+                        : []
+                      ).map((item: unknown) => {
+                        const media = item as {
+                          id: string;
+                          url: string;
+                          kind: string;
+                          altText?: string;
+                        };
+                        return (
+                          <div className="media-queue-item" key={media.id}>
+                            <MediaPreview
+                              url={media.url}
+                              kind={media.kind}
+                              label={media.altText ?? 'Proposed property media'}
+                            />
                           </div>
-                        ))}
-                    </dl>
-                    <p>
-                      {Array.isArray(request.proposedState.mediaIds)
-                        ? `${request.proposedState.mediaIds.length} media file(s) proposed.`
-                        : 'Media unavailable.'}
-                    </p>
+                        );
+                      })}
+                    </div>
                     <div className="listing-actions">
                       <Button
                         variant="primary"

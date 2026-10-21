@@ -9,7 +9,7 @@ import {
 } from '@luxora/contracts';
 import { auth, useAuth } from '../../../components/auth-provider';
 import { RoleGate } from '../../../components/role-gate';
-import { WorkspaceShell } from '../../../components/site-shell';
+import { OperationalChecks } from '../../../components/operational-checks';
 import { Button, Card, Input } from '../../../components/ui';
 
 async function data(response: Response) {
@@ -175,8 +175,8 @@ export default function AdminSettingsPage() {
     });
   }
   return (
-    <RoleGate role="admin">
-      <WorkspaceShell kind="admin" title="Plan and allowance settings">
+    <RoleGate role="admin" title="Plan and allowance settings">
+      <>
         {error && (
           <p role="alert" className="field-error">
             {error}
@@ -197,7 +197,9 @@ export default function AdminSettingsPage() {
               value={freeLimit}
               onChange={(e) => setFreeLimit(e.target.value)}
             />
-            <Button disabled={busy || freeLimit === ''}>Save allowance</Button>
+            <Button type="submit" disabled={busy || freeLimit === ''}>
+              Save allowance
+            </Button>
           </form>
         </Card>
         <Card>
@@ -287,10 +289,13 @@ export default function AdminSettingsPage() {
               onChange={(e) => setForm({ ...form, durationDays: e.target.value })}
               required
             />
-            <Button disabled={busy}>Add plan</Button>
+            <Button type="submit" disabled={busy}>
+              Add plan
+            </Button>
           </form>
         </Card>
-      </WorkspaceShell>
+        <OperationalChecks />
+      </>
     </RoleGate>
   );
 }

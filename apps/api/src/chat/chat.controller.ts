@@ -44,7 +44,7 @@ export class ChatController {
     const owner = this.sessions.owner(request, response);
     const releaseCapacity = this.limits.acquire(
       `${owner.kind}:${owner.id}`,
-      request.socket.remoteAddress ?? 'unknown',
+      request.ip ?? request.socket.remoteAddress ?? 'unknown',
       owner.kind === 'user',
     );
     let turn: ChatTurn | undefined;

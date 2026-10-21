@@ -1,0 +1,1 @@
+ALTER TABLE "properties" ADD COLUMN "publication_expires_at" timestamp with time zone;

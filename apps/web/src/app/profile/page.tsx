@@ -1,4 +1,5 @@
 'use client';
+import { ListingLifecycle } from '../../components/listing-lifecycle';
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -38,6 +39,8 @@ export default function ProfilePage() {
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
+  const [listingPage, setListingPage] = useState(1);
+  const [listingTotal, setListingTotal] = useState(0);
   const [properties, setProperties] = useState<OwnedProperty[]>([]);
   const [propertiesOwnerId, setPropertiesOwnerId] = useState<string | null>(null);
   const [propertiesError, setPropertiesError] = useState('');
@@ -50,11 +53,12 @@ export default function ProfilePage() {
       let active = true;
       if (session.user.role === 'builder') {
         auth
-          .request('/properties/my-properties')
+          .request(`/properties/management-page?page=${listingPage}&limit=20`)
           .then((response) =>
             readData(response, (value) => {
-              if (!Array.isArray(value)) throw new Error('Unexpected listing response.');
-              return value.map((item) => OwnedPropertySchema.parse(item));
+              const result = value as { items: unknown[]; pagination: { total: number } };
+              setListingTotal(result.pagination.total);
+              return result.items.map((item) => OwnedPropertySchema.parse(item));
             }),
           )
           .then((value) => {
@@ -98,7 +102,7 @@ export default function ProfilePage() {
         active = false;
       };
     }
-  }, [ready, session, router]);
+  }, [ready, session, router, listingPage]);
 
   async function save() {
     if (!profile) return;
@@ -419,7 +423,7 @@ export default function ProfilePage() {
                   <h2 id="my-listings-title">My listings</h2>
                 </div>
                 {propertiesOwnerId === session.user.id && properties.length > 0 && (
-                  <span className="profile-section-count">{properties.length} total</span>
+                  <span className="profile-section-count">{listingTotal} total</span>
                 )}
               </div>
               {(propertiesLoading || propertiesOwnerId !== session.user.id) && (
@@ -458,6 +462,25 @@ export default function ProfilePage() {
                     </div>
                   </div>
                 )}
+              {listingTotal > 20 && (
+                <nav className="pagination" aria-label="Your listing pages">
+                  <Button
+                    disabled={listingPage === 1}
+                    onClick={() => setListingPage((value) => value - 1)}
+                  >
+                    Previous
+                  </Button>
+                  <span>
+                    Page {listingPage} of {Math.ceil(listingTotal / 20)}
+                  </span>
+                  <Button
+                    disabled={listingPage * 20 >= listingTotal}
+                    onClick={() => setListingPage((value) => value + 1)}
+                  >
+                    Next
+                  </Button>
+                </nav>
+              )}
               {propertiesOwnerId === session.user.id &&
                 properties.map((item) => (
                   <article className="card listing-row" key={item.id}>
@@ -486,6 +509,10 @@ export default function ProfilePage() {
                       )}
                     </div>
                     <div className="listing-actions">
+                      <ListingLifecycle
+                        property={item}
+                        onChanged={() => window.location.reload()}
+                      />
                       {!item.pendingEdit && !item.pendingDeletion && (
                         <Link
                           className="button button-secondary"

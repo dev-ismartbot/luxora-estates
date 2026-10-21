@@ -1,5 +1,8 @@
 # Parity and traceability matrix
 
+20 October autonomous scope update: concrete audit corrections and enterprise workflows are implemented locally; see `ENTERPRISE_IMPLEMENTATION_STATUS.md` for behavior and checks, and `ENTERPRISE_MANUAL_SETUP.md` for provider/release gates. New inventory/MFA/recovery/expiry behavior extends the baseline; it does not prove hosted provider parity or approve legal/commercial defaults. Existing API-only LinkedIn, self-deletion and direct admin editing remain API-only; excluded products remain excluded.
+
+
 Demo-only coverage: the existing local fixture seeder now includes all 19 tables and can export `data/demo/all-19-tables-demo.sql` without connecting to a DB. Export validation does not establish provider integration, production data completeness or seller authorization.
 
 Research-only inventory dataset: 300 residential-development candidates and a 19-table data disposition are in `data/property-research/README.md`. This is not production inventory, an account seed or a claim of provider integration; live ownership, media authorization, unit specifications and availability remain unverified.
@@ -269,3 +272,7 @@ Use NOT IMPLEMENTED, IN PROGRESS, IMPLEMENTED (UNVERIFIED), VERIFIED or BLOCKED 
 | FOUND-03 | Step 5 configuration/Drizzle lifecycle and transactions, safe validation/serialization/errors/logging, default-deny auth/role/owner infrastructure, exact-origin CORS and bounded request/rate limits; real authentication/domain adapters remain pending | VERIFIED LOCALLY | STEP_5_VERIFICATION.md; eight backend tests, four original tests, two local DB tests and dev/prod runtime checks; identity/owner adapters are test-only |
 
 Step 6 evidence: `STEP_6_VERIFICATION.md` records real local authentication/session HTTP tests, client refresh coordination, cryptographic OIDC checks and rendered desktop/mobile auth QA. OAuth providers and hosted cookies remain unverified; registration's effective FREE allowance remains Step 12. Later domain rows remain pending. No row is marked complete solely because a build passed.
+
+### Chat UI refinement, 2026-10-21
+
+Chat UI parity retained with editorial redesign and shared textarea/buttons. Radix floating layout repaired; mobile launcher restored, composer grows, send/stop have accessible names, reset disabled during generation/empty conversation. Launcher hover/focus uses an explicit dark surface with light text. Local fixture browser verification covers desktop/mobile reply/reset/keyboard/dismissal/bounds; real model quality remains provider-unverified. No API contract changes.

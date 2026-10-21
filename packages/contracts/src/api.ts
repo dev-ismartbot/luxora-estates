@@ -4,7 +4,12 @@ export const AccountRoleSchema = z.enum(['individual', 'builder', 'admin']);
 export type AccountRole = z.infer<typeof AccountRoleSchema>;
 
 // Internal server identity; never accept this object from a request body or header.
-export const PrincipalSchema = z.strictObject({ id: z.uuid(), role: AccountRoleSchema });
+export const PrincipalSchema = z.strictObject({
+  id: z.uuid(),
+  role: AccountRoleSchema,
+  sessionId: z.uuid().optional(),
+  mfaPending: z.boolean().optional(),
+});
 export type Principal = z.infer<typeof PrincipalSchema>;
 
 export const ApiErrorResponseSchema = z.strictObject({

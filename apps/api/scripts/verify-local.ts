@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { config } from 'dotenv';
 import { Client } from 'pg';
 
@@ -162,7 +163,12 @@ try {
   if (
     names.join(',') !==
       'appointments,auth_flows,chat_filter_state,enquiries,entitlement_history,favorites,newsletter_subscriptions,oauth_identities,payment_orders,properties,property_deletion_requests,property_edit_requests,property_media,public_form_idempotency,refresh_sessions,subscription_plans,system_settings,users,verified_payment_events' ||
-    journal.rows[0]?.total !== 16 ||
+    journal.rows[0]?.total !==
+      (
+        JSON.parse(
+          readFileSync(new URL('../drizzle/meta/_journal.json', import.meta.url), 'utf8'),
+        ) as { entries: unknown[] }
+      ).entries.length ||
     userNameUniqueConstraint.rowCount !== 0 ||
     builderCompanyIndex.rowCount !== 1 ||
     !builderCompanyIndex.rows[0]?.indexdef.includes('lower(btrim(company))') ||
@@ -268,9 +274,13 @@ try {
     sessionColumns
       .map((row) => row.column_name)
       .sort()
-      .join(',') !== 'created_at,expires_at,revoked_at,session_id,token_hash,user_id' ||
+      .join(',') !==
+      'authenticated_at,created_at,expires_at,mfa_verified_at,revoked_at,session_id,token_hash,user_id' ||
     sessionColumns.find((row) => row.column_name === 'revoked_at')?.is_nullable !== 'YES' ||
-    sessionColumns.some((row) => row.column_name !== 'revoked_at' && row.is_nullable !== 'NO') ||
+    sessionColumns.some(
+      (row) =>
+        !['revoked_at', 'mfa_verified_at'].includes(row.column_name) && row.is_nullable !== 'NO',
+    ) ||
     !indexes.rows.some((row) => row.indexname === 'refresh_sessions_user_id_idx') ||
     !indexes.rows.some((row) => row.indexname === 'refresh_sessions_pkey') ||
     sessionForeignKey.rows[0]?.confdeltype !== 'a' ||
@@ -564,6 +574,69 @@ try {
     )
   )
     throw new Error('Auth schema is incomplete');
+  const enterpriseTables = [
+    'organizations',
+    'organization_memberships',
+    'organization_offices',
+    'developments',
+    'buildings',
+    'unit_types',
+    'real_assets',
+    'listing_drafts',
+    'listing_revisions',
+    'listing_status_events',
+    'media_assets',
+    'audit_events',
+    'rate_limit_buckets',
+  ];
+  const enterprise = await client.query<{ relname: string; relrowsecurity: boolean }>(
+    "select c.relname,c.relrowsecurity from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relname=any($1::text[])",
+    [enterpriseTables],
+  );
+  if (
+    enterprise.rows.length !== enterpriseTables.length ||
+    enterprise.rows.some((row) => !row.relrowsecurity)
+  )
+    throw new Error('Enterprise schema protection is incomplete');
+  const exposed = await client.query<{ total: number }>(
+    "select count(*)::int as total from pg_class c join pg_namespace n on n.oid=c.relnamespace cross join lateral aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) acl left join pg_roles r on r.oid=acl.grantee where n.nspname='public' and c.relkind='r' and (acl.grantee=0 or r.rolname in ('anon','authenticated'))",
+  );
+  if (exposed.rows[0]?.total !== 0)
+    throw new Error('Browser role grants remain on application tables');
+  const eventTriggers = await client.query<{ total: number }>(
+    'select count(*)::int as total from pg_trigger where not tgisinternal and tgname=any($1::text[])',
+    [
+      [
+        'listing_revisions_immutable',
+        'listing_status_events_immutable',
+        'audit_events_immutable',
+        'real_assets_scope_guard',
+        'properties_scope_guard',
+      ],
+    ],
+  );
+  if (eventTriggers.rows[0]?.total !== 5)
+    throw new Error('Required event/scope protections are missing');
+  const preserved = await client.query<{ properties: number }>(
+    'select count(*)::int as properties from properties',
+  );
+  const explained = await client.query<{
+    'QUERY PLAN': Array<{
+      Plan: { 'Actual Rows': number };
+      'Planning Time': number;
+      'Execution Time': number;
+    }>;
+  }>(
+    "EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) SELECT p.id FROM properties p JOIN users u ON u.id=p.owner_id WHERE p.status='available' AND p.deleted_at IS NULL AND (p.publication_expires_at IS NULL OR p.publication_expires_at>now()) AND u.deleted_at IS NULL AND u.role='builder' ORDER BY p.created_at DESC,p.id LIMIT 12",
+  );
+  const measured = explained.rows[0]?.['QUERY PLAN'][0];
+  if (!measured) throw new Error('Missing query plan');
+  process.stdout.write(
+    `Local bounded discovery plan: ${JSON.stringify({ rows: measured.Plan['Actual Rows'], planningMs: measured['Planning Time'], executionMs: measured['Execution Time'], inventoryCount: preserved.rows[0]?.properties })}. This small demo is not a production load benchmark.\n`,
+  );
+  process.stdout.write(
+    `Enterprise schema verified: ${enterprise.rows.length} added tables, RLS enabled, browser role grants absent, 5 event/scope triggers, ${preserved.rows[0]?.properties} retained listings.\n`,
+  );
   process.stdout.write(
     `Local schema verified: ${names.join(', ')}; constraints ${JSON.stringify(constraints.rows)}; migrations ${journal.rows[0].total}.\n`,
   );
@@ -572,7 +645,19 @@ try {
     error instanceof Error && 'code' in error && typeof error.code === 'string'
       ? error.code
       : 'unknown';
-  process.stderr.write(`Local verification failed (code: ${code}).\n`);
+  const known = [
+    'Schema or migration journal is incomplete',
+    'Payment schema or order immutability is incomplete',
+    'Public form schema is incomplete',
+    'Chat context schema is incomplete',
+    'Auth schema is incomplete',
+    'Enterprise schema protection is incomplete',
+    'Browser role grants remain on application tables',
+    'Required event/scope protections are missing',
+  ];
+  const stage =
+    error instanceof Error && known.includes(error.message) ? error.message : 'database_check';
+  process.stderr.write(`Local verification failed (code: ${code}; stage: ${stage}).\n`);
   process.exitCode = 1;
 } finally {
   await client.end();

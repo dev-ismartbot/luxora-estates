@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { PublicBuilderSchema } from './profile.js';
 import { PriceCurrencySchema, PropertyMediaSchema, PropertyPriceSchema } from './property.js';
+import { PropertySpecificationsSchema } from './inventory.js';
 
 const DecimalString = z.string().regex(/^\d+(?:\.\d{1,2})?$/);
 
@@ -10,6 +11,15 @@ export const PropertySearchQuerySchema = z
     city: z.string().trim().min(1).optional(),
     propertyType: z.string().trim().min(1).optional(),
     maxPriceInr: DecimalString.refine((value) => Number(value) > 0).optional(),
+    minPriceInr: DecimalString.refine((value) => Number(value) > 0).optional(),
+    sort: z.enum(['newest', 'price_asc', 'price_desc']).optional(),
+    minBathrooms: z.coerce.number().int().nonnegative().optional(),
+    furnishing: z.enum(['unfurnished', 'part_furnished', 'furnished']).optional(),
+    constructionStatus: z.enum(['planned', 'under_construction', 'ready']).optional(),
+    features: z.string().max(1000).optional(),
+    minAreaSqm: z.coerce.number().positive().optional(),
+    areaBasis: z.enum(['carpet', 'built_up', 'saleable', 'plot']).optional(),
+    builderId: z.uuid().optional(),
     minBedrooms: z.coerce.number().int().nonnegative().optional(),
     latitude: z.coerce.number().finite().min(-90).max(90).optional(),
     longitude: z.coerce.number().finite().min(-180).max(180).optional(),
@@ -33,6 +43,8 @@ export const PropertySearchQuerySchema = z
 
 export const PropertyCardSchema = z.strictObject({
   id: z.uuid(),
+  developmentId: z.uuid().nullable().optional(),
+  specifications: PropertySpecificationsSchema.optional(),
   title: z.string(),
   propertyType: z.string(),
   listingType: z.string(),
@@ -48,7 +60,12 @@ export const PropertyCardSchema = z.strictObject({
 });
 
 export const PropertyDetailSchema = z.strictObject({
+  publicationExpiresAt: z.iso.datetime().nullable().optional(),
   id: z.uuid(),
+  developmentId: z.uuid().nullable().optional(),
+  assetId: z.uuid().nullable().optional(),
+  organizationId: z.uuid().nullable().optional(),
+  specifications: PropertySpecificationsSchema.optional(),
   title: z.string(),
   description: z.string(),
   propertyType: z.string(),

@@ -1,5 +1,10 @@
 # Project state
 
+## Autonomous enterprise modernization — 2026-10-20
+
+The user explicitly authorized the audit/enterprise implementation without step/chunk pauses. Local changes add enterprise inventory, media authoring, SQL search/management pagination, drafts/lifecycle/audit/expiry, same-origin auth, recovery/verification, administrator MFA, shadcn/Radix consistency and database/runtime protections. Local migrations 0016–0022 applied, retaining 302 listings; 32 application tables now exist. Final verification: `pnpm check` passed (20 API/tooling + 24 client tests), `pnpm test:db` passed 49 tests, same-origin desktop/mobile browser checks passed, production build passed, and local schema/permission checks passed. Work and verification details: `ENTERPRISE_IMPLEMENTATION_STATUS.md`. Exact remaining operator work: `ENTERPRISE_MANUAL_SETUP.md`. Production data, migrations and deployments have not been changed. Broader policy/data-dependent enterprise candidates are explicitly distinguished from implemented capabilities. The previous 20-step history remains historical and is not silently marked complete by this scope change.
+
+
 ## Local commit checkpoint — 2026-10-20
 
 User authorized committing the 28 current local files. Corrected the four research artifact formatting failures and made JSON/HTML generators use the repository Prettier configuration. Final full pnpm check passed: lint, types, formatting, 19 API/tooling tests and 24 workspace/client tests. The generator follow-up passed targeted lint/format checks and regenerated the HTML without provider access. Changed-file credential-pattern scan found no matches. Existing audit findings remain open except the recorded formatting issue. This checkpoint groups hosted setup tools, guarded demo exports/loaders, research artifacts and audit/design documents. No push, deployment or hosted data mutation is part of this commit. Manual work: none for the local checkpoint; the audit's hosted configuration and release requirements remain pending.
@@ -307,3 +312,9 @@ Manual work: none now. Before release, provide approved terms/privacy/contact co
 ## Step 19 local review — 2026-10-20
 
 Reviewed the current local release candidate and ran `pnpm check`, `pnpm test:db` (42 tests), and `pnpm verify:runtime --api-port=14101 --web-port=13101`; all passed. Runtime verification covers the production build and Chromium mobile menu, signup and overflow flows in production and webpack development. During review, corrected a stale expected homepage heading in the runtime verifier and made the chat database test wait for asynchronous lease cleanup before asserting. `git diff --check` passed. The ordinary sandboxed test invocation could not bind localhost (`EACCES`); the same checks passed when rerun with the required local test-server permission. No production deployment, hosted mutation, commit, or push occurred. Step 19 is ready for the review/commit checkpoint; Step 20 remains pending and requires explicit release authorization.
+
+## Chat advisor UI refinement — 2026-10-21
+
+User requested a professional chat redesign and reported unreadable launcher hover colors. Updated chat-advisor.tsx/chat.css with restrained editorial welcome, shared shadcn textarea/buttons, growing composer, icon send/stop controls, quieter cards, and explicit dark launcher hover/focus colors. Corrected Radix dialog positioning/layout selectors and restored the mobile homepage launcher. Preserved streaming, ownership, retry, stop, favorites and visit flows; no backend/schema/provider changes.
+
+Checks: web TypeScript passed; ten chat client tests passed. Isolated Playwright verified a fixture SSE reply, reset, Enter/Shift+Enter, Escape dismissal, desktop and 390/320px floating bounds, visible composer and no horizontal overflow with reduced motion. Screenshots reviewed locally. Provider integration was not exercised. Manual work: none now; native software keyboard and hosted provider checks remain release checks. Local UI scope complete; uncommitted and not deployed.

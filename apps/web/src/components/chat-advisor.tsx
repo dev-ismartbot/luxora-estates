@@ -5,6 +5,8 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type { PropertyCard, PropertyDetail } from '@luxora/contracts';
 import { useChat } from './chat-provider';
 import { Button, Dialog } from './ui';
+import { Textarea } from './ui/textarea';
+import { ArrowUp, ArrowUpRight, MessageSquare, Plus, Square } from 'lucide-react';
 import { FavoriteButton } from './favorites';
 import { Price } from './currency';
 import { displayPrice } from './property-cards';
@@ -179,6 +181,12 @@ export function AdvisorPanel({
     follow = useRef(true);
   useChatViewport();
   useEffect(() => {
+    if (input.current) {
+      input.current.style.height = 'auto';
+      input.current.style.height = `${Math.min(input.current.scrollHeight, 144)}px`;
+    }
+  }, [state.draft, active]);
+  useEffect(() => {
     const frame = requestAnimationFrame(() => {
       if (active && scroll.current) {
         if (!state.turns.length) scroll.current.scrollTop = 0;
@@ -201,7 +209,8 @@ export function AdvisorPanel({
     >
       <div className="advisor-toolbar">
         <span>
-          <span className="advisor-dot" aria-hidden="true" /> Your property search
+          <span className="advisor-dot" aria-hidden="true" /> Property advisor{' '}
+          <small>AI assisted</small>
         </span>
         <Button
           variant="quiet"
@@ -209,9 +218,9 @@ export function AdvisorPanel({
             store.reset();
             input.current?.focus();
           }}
-          disabled={!state.ready}
+          disabled={!state.ready || !state.turns.length || state.busy}
         >
-          New conversation
+          <Plus size={15} aria-hidden="true" /> New chat
         </Button>
       </div>
       <div
@@ -227,17 +236,17 @@ export function AdvisorPanel({
         {!state.turns.length && (
           <div className="advisor-welcome">
             <span className="advisor-monogram" aria-hidden="true">
-              L
+              <MessageSquare size={22} strokeWidth={1.4} />
             </span>
-            <p className="eyebrow">A more considered search</p>
+            <p className="eyebrow">Your search, thoughtfully guided</p>
             <h2>
-              Find a place
+              A place to call
               <br />
-              that feels like you.
+              your own.
             </h2>
             <p>
-              Tell me your city, budget and the space you have in mind. We’ll explore the available
-              homes together.
+              Share a location, budget or property style. I’ll help you explore listings and compare
+              the details.
             </p>
             <div className="advisor-quick-prompts" aria-label="Start a property search">
               {['Show available properties', 'Find apartments', 'Find villas'].map((prompt) => (
@@ -252,7 +261,7 @@ export function AdvisorPanel({
                   }}
                 >
                   {prompt}
-                  <span aria-hidden="true">↗</span>
+                  <ArrowUpRight size={16} aria-hidden="true" />
                 </button>
               ))}
             </div>
@@ -340,17 +349,15 @@ export function AdvisorPanel({
       <form className="advisor-composer" onSubmit={send}>
         <label htmlFor={inputId}>Your message</label>
         <div className="advisor-input-row">
-          <textarea
+          <Textarea
             ref={input}
             id={inputId}
-            rows={2}
+            rows={1}
             maxLength={500}
             value={state.draft}
             disabled={!state.ready}
             aria-describedby={countId}
-            placeholder={
-              state.ready ? 'A villa in Hyderabad under ₹3 crore…' : 'Preparing your advisor…'
-            }
+            placeholder={state.ready ? 'Where would you like to live?' : 'Preparing your advisor…'}
             onChange={(event) => store.setDraft(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -361,7 +368,7 @@ export function AdvisorPanel({
           />
           {state.busy ? (
             <Button onClick={() => store.stop()} variant="secondary" aria-label="Stop response">
-              Stop
+              <Square size={16} aria-hidden="true" />
             </Button>
           ) : (
             <Button
@@ -370,12 +377,12 @@ export function AdvisorPanel({
               disabled={!state.ready || !state.draft.trim()}
               aria-label="Send message"
             >
-              Send <span aria-hidden="true">↗</span>
+              <ArrowUp size={19} aria-hidden="true" />
             </Button>
           )}
         </div>
         <div className="advisor-composer-meta">
-          <span>Enter to send · Shift + Enter for a new line</span>
+          <span>AI can make mistakes. Verify listing details.</span>
           <span id={countId}>{state.draft.length}/500</span>
         </div>
       </form>
@@ -387,12 +394,10 @@ export function FloatingAdvisor() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const { store } = useChat();
-  const launcher = useRef<HTMLButtonElement>(null);
   if (pathname === '/chat' || pathname.startsWith('/chat/')) return null;
   return (
     <div className="floating-advisor">
-      <button
-        ref={launcher}
+      <Button
         className="advisor-launcher"
         type="button"
         aria-label="Open property advisor"
@@ -400,9 +405,9 @@ export function FloatingAdvisor() {
         aria-expanded={open}
         onClick={() => setOpen(true)}
       >
-        <span aria-hidden="true">✧</span>
+        <MessageSquare size={19} strokeWidth={1.5} aria-hidden="true" />
         <span>Ask Luxora</span>
-      </button>
+      </Button>
       <Dialog
         open={open}
         onClose={() => {

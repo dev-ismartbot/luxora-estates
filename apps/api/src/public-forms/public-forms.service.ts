@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { AppointmentInput, EnquiryInput, NewsletterInput } from '@luxora/contracts';
 import { DatabaseService, type DatabaseTransaction } from '../db/database.service.js';
 import {
@@ -105,6 +105,7 @@ export class PublicFormsService {
         and(
           eq(properties.id, propertyId),
           eq(properties.status, 'available'),
+          sql`(${properties.publicationExpiresAt} is null or ${properties.publicationExpiresAt}>now())`,
           isNull(properties.deletedAt),
           eq(users.role, 'builder'),
           isNull(users.deletedAt),

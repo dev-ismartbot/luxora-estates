@@ -56,6 +56,21 @@ export function searchProperties(query: PropertySearchQuery = {}) {
   );
 }
 
+export function searchPropertyPage(query: PropertySearchQuery = {}) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries({
+    ...query,
+    page: query.page ?? 1,
+    limit: query.limit ?? 12,
+  }))
+    if (value !== undefined && value !== '') params.set(key, String(value));
+  return get(`/properties/search?${params}`, PropertySearchResultSchema).then((result) =>
+    Array.isArray(result)
+      ? { items: result, total: result.length, page: 1, limit: 12 }
+      : { items: result.items, ...result.pagination },
+  );
+}
+
 export const listBuilders = () => get('/users/builders', z.array(PublicBuilderSchema));
 export const getBuilder = (id: string) =>
   get(`/users/builders/${encodeURIComponent(id)}`, PublicBuilderSchema);

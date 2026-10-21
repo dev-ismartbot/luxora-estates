@@ -1,5 +1,7 @@
 # Decision register
 
+2026-10-20 scope update (CONFIRMED): the user explicitly authorized autonomous implementation of the audit and enterprise proposal, superseding numbered-step/chunk pauses and the earlier Chunk-1-only migration restriction for this work. Track delivery in ENTERPRISE_IMPLEMENTATION_STATUS.md. Preserve existing IDs, data, API-only LinkedIn/deletion/direct-edit dispositions, payment authority and architecture. Provider credentials/legal/commercial facts remain manual inputs; excluded rental/CRM/campaign/calendar/notification/role-editor/vector/handoff products are not silently added.
+
 Status vocabulary: **CONFIRMED** = explicit visible user instruction; **RECOVERED_ACCEPTED** = accepted earlier choice recovered with limited transcript evidence; **TECHNICAL_DEFAULT** = reversible engineering choice selected under the current instruction, not a recovered legacy rule or new feature; **WORKING_DESIGN** = proposal, not asserted blanket approval; **SUPERSEDED** = historical proposal replaced by a later decision; **OPEN** = conflict or missing fact. Source IDs are in SOURCE_REGISTER.md.
 
 | ID | Decision | Status | Source / gate |

@@ -8,8 +8,15 @@ import { Button } from './ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 
 export { apiBase };
+export const authBase =
+  process.env.NEXT_PUBLIC_AUTH_TRANSPORT === 'same-origin' ||
+  (typeof window !== 'undefined' &&
+    !['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname))
+    ? '/api/auth'
+    : `${apiBase}/auth`;
 export const auth = createAuthClient({
   baseUrl: apiBase,
+  authBaseUrl: authBase,
   withSessionLock: async (work) =>
     navigator.locks ? await navigator.locks.request('luxora:session', work) : await work(),
   onUnauthorized: () => {

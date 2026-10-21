@@ -24,7 +24,8 @@
     "db:seed:demo:local": "pnpm --filter @luxora/api db:seed:demo:local",
     "check": "pnpm lint && pnpm typecheck && pnpm format:check && pnpm test",
     "smoke": "node scripts/smoke.mjs",
-    "verify:runtime": "pnpm build && node scripts/verify-runtime.mjs"
+    "verify:runtime": "pnpm build && node scripts/verify-runtime.mjs",
+    "verify:enterprise:ui": "pnpm --filter @luxora/contracts build && pnpm --filter @luxora/api build && node scripts/verify-enterprise-ui.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

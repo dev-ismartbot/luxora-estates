@@ -1,16 +1,24 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   PropertyAllowanceSchema,
   PropertyInputSchema,
   PropertyPriceSchema,
-  UploadedMediaSchema,
+  PropertySpecificationsSchema,
+  propertyTypeOptions,
+  validPostcode,
+  type PropertySpecifications,
+  scaleMoneyAmount,
+  z,
   type OwnedProperty,
   type PropertyInput,
 } from '@luxora/contracts';
+import { AreaEditor } from './area-editor';
 import { auth } from './auth-provider';
-import { Button, Checkbox, Input, Select, Textarea, useToast } from './ui';
+import { Button, Dialog, Input, Select, Textarea, useToast } from './ui';
+import { ListingMediaManager, MediaPreview, type QueuedMedia } from './listing-media-manager';
+import { uploadMedia } from '../lib/media-upload';
 
 async function data<T>(response: Response, parse: (value: unknown) => T): Promise<T> {
   const body = await response.json().catch(() => ({}));
@@ -19,12 +27,7 @@ async function data<T>(response: Response, parse: (value: unknown) => T): Promis
 }
 
 function money(value: string, unit: string) {
-  const amount = Number(value);
-  if (!Number.isFinite(amount) || amount <= 0) return value;
-  if ((value.split('.')[1]?.length ?? 0) > 2)
-    throw new Error('Enter a price with no more than two decimal places.');
-  const factor = unit === 'lakh' ? 100_000 : unit === 'crore' ? 10_000_000 : 1;
-  return (amount * factor).toFixed(2);
+  return scaleMoneyAmount(value, unit === 'lakh' || unit === 'crore' ? unit : 'full');
 }
 
 export function PropertyForm({
@@ -35,7 +38,144 @@ export function PropertyForm({
   propertyId?: string;
 }) {
   const toast = useToast();
+  const [publicationExpiresAt, setPublicationExpiresAt] = useState(
+    initial?.publicationExpiresAt ?? '',
+  );
   const [title, setTitle] = useState(initial?.title ?? '');
+  const [specifications, setSpecifications] = useState<PropertySpecifications>(
+    initial?.specifications ?? {
+      areas: [],
+      addressVisibility: 'exact',
+      verificationStatus: 'unverified',
+    },
+  );
+  const [inventory, setInventory] = useState<{
+    organizations: { id: string; name: string }[];
+    developments: { id: string; name: string; organizationId: string }[];
+    assets: { id: string; reference: string; organizationId: string }[];
+  }>({ organizations: [], developments: [], assets: [] });
+  const [organizationId, setOrganizationId] = useState(initial?.organizationId ?? '');
+  const [target, setTarget] = useState(
+    initial?.assetId
+      ? `asset:${initial.assetId}`
+      : initial?.developmentId
+        ? `development:${initial.developmentId}`
+        : '',
+  );
+  const [draftId, setDraftId] = useState('');
+  const [draftVersion, setDraftVersion] = useState<number>();
+  const [drafts, setDrafts] = useState<{ id: string; title: string; version: number }[]>([]);
+  const [draftMessage, setDraftMessage] = useState('');
+  const refreshDrafts = useCallback(async () => {
+    try {
+      setDrafts(
+        await data(
+          await auth.request('/inventory/drafts'),
+          (value) => value as { id: string; title: string; version: number }[],
+        ),
+      );
+    } catch {
+      setDraftMessage('Drafts are temporarily unavailable.');
+    }
+  }, []);
+  useEffect(() => {
+    void auth
+      .request('/inventory')
+      .then((response) => data(response, (value) => value as typeof inventory))
+      .then(setInventory)
+      .catch(() => undefined);
+    void refreshDrafts();
+  }, [refreshDrafts]);
+  function fields() {
+    return {
+      title,
+      description,
+      propertyType,
+      street,
+      city,
+      country,
+      zip,
+      bedrooms,
+      bathrooms,
+      features,
+      priceMode,
+      currency,
+      amount,
+      minimum,
+      maximum,
+      unit,
+      specifications,
+      publicationExpiresAt,
+      organizationId,
+      target,
+    };
+  }
+  async function saveDraft() {
+    try {
+      const id = draftId || crypto.randomUUID();
+      const saved = await data(
+        await auth.request(`/inventory/drafts/${id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: title || 'Untitled listing',
+            propertyId,
+            payload: fields(),
+            version: draftVersion,
+          }),
+        }),
+        (value) => value as { id: string; version: number },
+      );
+      setDraftId(saved.id);
+      setDraftVersion(saved.version);
+      setDraftMessage(
+        'Draft saved. Files stay on this device; reselect them when resuming elsewhere.',
+      );
+      await refreshDrafts();
+    } catch (reason) {
+      setDraftMessage(reason instanceof Error ? reason.message : 'Draft could not be saved.');
+    }
+  }
+  async function resumeDraft(id: string) {
+    try {
+      const saved = await data(
+        await auth.request(`/inventory/drafts/${id}`),
+        (value) => value as { id: string; version: number; payload: ReturnType<typeof fields> },
+      );
+      const v = saved.payload;
+      setPublicationExpiresAt(v.publicationExpiresAt ?? '');
+      setTitle(v.title ?? '');
+      setDescription(v.description ?? '');
+      setPropertyType(v.propertyType ?? '');
+      setStreet(v.street ?? '');
+      setCity(v.city ?? '');
+      setCountry(v.country ?? '');
+      setZip(v.zip ?? '');
+      setBedrooms(v.bedrooms ?? '0');
+      setBathrooms(v.bathrooms ?? '0');
+      setFeatures(v.features ?? '');
+      setPriceMode(v.priceMode ?? 'fixed');
+      setCurrency(v.currency ?? 'INR');
+      setAmount(v.amount ?? '');
+      setMinimum(v.minimum ?? '');
+      setMaximum(v.maximum ?? '');
+      setUnit(v.unit ?? 'rupee');
+      setSpecifications(PropertySpecificationsSchema.parse(v.specifications ?? {}));
+      setOrganizationId(v.organizationId ?? '');
+      setTarget(v.target ?? '');
+      setDraftId(id);
+      setDraftVersion(saved.version);
+      setDraftMessage('Draft restored. Add media before submitting.');
+    } catch {
+      setDraftMessage('This draft could not be restored.');
+    }
+  }
+  const linkage = {
+    organizationId: organizationId || undefined,
+    assetId: target.startsWith('asset:') ? target.slice(6) : undefined,
+    developmentId: target.startsWith('development:') ? target.slice(12) : undefined,
+  };
+
   const [description, setDescription] = useState(initial?.description ?? '');
   const [propertyType, setPropertyType] = useState(initial?.propertyType ?? '');
   const [street, setStreet] = useState(initial?.street ?? '');
@@ -59,10 +199,26 @@ export function PropertyForm({
   );
   const [unit, setUnit] = useState('rupee');
   const [mediaIds, setMediaIds] = useState(initial?.media.map((item) => item.id) ?? []);
-  const [newFiles, setNewFiles] = useState<Array<{ file: File; mediaId?: string }>>([]);
+  const [newFiles, setNewFiles] = useState<QueuedMedia[]>([]);
+  const [mediaOrder, setMediaOrder] = useState(initial?.media.map((item) => item.id) ?? []);
+  const [rightsConfirmed, setRightsConfirmed] = useState(false);
+  const [location, setLocation] = useState<{
+    latitude: number;
+    longitude: number;
+    address: string;
+  } | null>(null);
+  const [locationBusy, setLocationBusy] = useState(false);
+  const currentAddress = [street, city, country, zip].join('|');
+  const uploadAbort = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState('');
   const [error, setError] = useState('');
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (error) errorRef.current?.focus();
+  }, [error]);
   const [allowance, setAllowance] = useState<{
     limit: number;
     used: number;
@@ -95,17 +251,29 @@ export function PropertyForm({
   }, [propertyId]);
 
   async function geocode() {
+    if (
+      initial &&
+      street === initial.street &&
+      city === initial.city &&
+      country === initial.country &&
+      zip === initial.zip &&
+      initial.latitude !== null &&
+      initial.longitude !== null
+    )
+      return { latitude: initial.latitude, longitude: initial.longitude };
+    if (location?.address === currentAddress)
+      return { latitude: location.latitude, longitude: location.longitude };
     const apiKey = process.env.NEXT_PUBLIC_GEOAPIFY_API_KEY;
     if (!apiKey)
       throw new Error(
-        'Address lookup is not configured. Add the Geoapify public key to the local web environment and restart the web app.',
+        'Address lookup is temporarily unavailable. Save your draft and try again later.',
       );
     const query = [street, city, country, zip].filter(Boolean).join(', ');
     const url = new URL('https://api.geoapify.com/v1/geocode/search');
     url.searchParams.set('text', query);
     url.searchParams.set('format', 'json');
     url.searchParams.set('apiKey', apiKey);
-    const response = await fetch(url);
+    const response = await fetch(url, { signal: AbortSignal.timeout(12_000) });
     if (!response.ok) throw new Error('The address could not be geocoded. Check it and try again.');
     const body = (await response.json()) as { results?: Array<{ lat?: number; lon?: number }> };
     const point = body.results?.[0];
@@ -118,6 +286,7 @@ export function PropertyForm({
     event.preventDefault();
     setBusy(true);
     setError('');
+    setFieldErrors({});
     setProgress('');
     try {
       if (!propertyId && (!allowance || allowance.remaining < 1))
@@ -134,6 +303,8 @@ export function PropertyForm({
             (!item.mediaId || mediaIds.includes(item.mediaId)),
         );
       if (!hasImage) throw new Error('Add at least one image to the listing.');
+      if (newFiles.length && !rightsConfirmed)
+        throw new Error('Confirm that you are authorized to publish the uploaded media.');
       const price =
         priceMode === 'contact'
           ? { mode: 'contact' as const, currency }
@@ -146,20 +317,73 @@ export function PropertyForm({
               }
             : { mode: priceMode as 'fixed' | 'starting', currency, amount: money(amount, unit) };
       const validPrice = PropertyPriceSchema.parse(price);
+      const draftInput = {
+        title,
+        description,
+        propertyType,
+        listingType: 'sale' as const,
+        street,
+        city,
+        country,
+        zip,
+        bedrooms: Number(bedrooms),
+        bathrooms: Number(bathrooms),
+        features: features
+          .split('\n')
+          .map((value) => value.trim())
+          .filter(Boolean),
+        price: validPrice,
+        publicationExpiresAt: publicationExpiresAt || undefined,
+        specifications,
+        ...linkage,
+      };
+      // Validate listing fields before uploading bytes. IDs/coordinates are validated after lookup.
+      z.object(PropertyInputSchema.shape)
+        .omit({ mediaIds: true, latitude: true, longitude: true })
+        .parse(draftInput);
+      if (!validPostcode(country, zip))
+        throw new Error('Check the postal code for the selected country.');
       setProgress('Finding the address on the map…');
       const point = await geocode();
+      if (!initial && location?.address !== currentAddress) {
+        setLocation({ ...point, address: currentAddress });
+        throw new Error('Review the map location below, then submit your listing.');
+      }
       const readyMedia = [...mediaIds];
+      const resolvedIds = new Map(
+        newFiles.filter((item) => item.mediaId).map((item) => [item.key, item.mediaId!]),
+      );
+      uploadAbort.current = new AbortController();
       const pendingFiles = newFiles.filter((item) => !item.mediaId);
       if (pendingFiles.length) {
         for (const [index, entry] of pendingFiles.entries()) {
           setProgress(`Uploading file ${index + 1} of ${pendingFiles.length}…`);
-          const form = new FormData();
-          form.set('purpose', 'property-media');
-          form.set('file', entry.file);
-          const uploaded = await data(
-            await auth.request('/api/upload', { method: 'POST', body: form }),
-            (value) => UploadedMediaSchema.parse(value),
-          );
+          let uploaded;
+          try {
+            uploaded = await uploadMedia(
+              entry.file,
+              'property-media',
+              (percent) =>
+                setNewFiles((current) =>
+                  current.map((item) =>
+                    item.key === entry.key
+                      ? { ...item, progress: percent, error: undefined }
+                      : item,
+                  ),
+                ),
+              uploadAbort.current.signal,
+            );
+          } catch (reason) {
+            setNewFiles((current) =>
+              current.map((item) =>
+                item.key === entry.key
+                  ? { ...item, error: reason instanceof Error ? reason.message : 'Upload failed.' }
+                  : item,
+              ),
+            );
+            throw reason;
+          }
+          resolvedIds.set(entry.key, uploaded.mediaId);
           readyMedia.push(uploaded.mediaId);
           setMediaIds((current) =>
             current.includes(uploaded.mediaId) ? current : [...current, uploaded.mediaId],
@@ -179,6 +403,23 @@ export function PropertyForm({
           !readyMedia.includes(entry.mediaId)
         )
           readyMedia.push(entry.mediaId);
+      for (const entry of newFiles) {
+        const id = resolvedIds.get(entry.key);
+        if (id) {
+          const metadata = await auth.request(`/media/${id}/metadata`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              altText: entry.altText ?? title,
+              caption: entry.caption ?? '',
+              category:
+                entry.category ?? (entry.file.type.startsWith('video/') ? 'video_tour' : 'other'),
+              rightsConfirmed,
+            }),
+          });
+          if (!metadata.ok) throw new Error('Media details could not be saved. Retry submission.');
+        }
+      }
       const input: PropertyInput = PropertyInputSchema.parse({
         title,
         description,
@@ -195,7 +436,12 @@ export function PropertyForm({
           .map((value) => value.trim())
           .filter(Boolean),
         price: validPrice,
-        mediaIds: readyMedia,
+        publicationExpiresAt: publicationExpiresAt || undefined,
+        specifications,
+        ...linkage,
+        mediaIds: mediaOrder
+          .map((key) => resolvedIds.get(key) ?? key)
+          .filter((id) => readyMedia.includes(id)),
         ...point,
       });
       setProgress(propertyId ? 'Sending your changes for review…' : 'Submitting your listing…');
@@ -207,21 +453,133 @@ export function PropertyForm({
         }),
         (value) => value,
       );
+      if (draftId)
+        await auth
+          .request(`/inventory/drafts/${draftId}`, { method: 'DELETE' })
+          .catch(() => undefined);
       toast(propertyId ? 'Edit request sent for review.' : 'Listing sent for review.', 'success');
       window.location.assign('/profile');
     } catch (reason) {
       const message =
-        reason instanceof Error ? reason.message : 'The listing could not be submitted.';
+        reason instanceof z.ZodError
+          ? reason.issues.map((issue) => `${issue.path.join(' ')}: ${issue.message}`).join(' · ')
+          : reason instanceof Error
+            ? reason.message
+            : 'The listing could not be submitted.';
+      if (reason instanceof z.ZodError)
+        setFieldErrors(
+          Object.fromEntries(reason.issues.map((issue) => [String(issue.path[0]), issue.message])),
+        );
       setError(message);
       toast(message, 'error');
     } finally {
       setBusy(false);
+      uploadAbort.current = null;
       setProgress('');
     }
   }
 
   return (
     <form className="property-form" onSubmit={(event) => void submit(event)}>
+      <div className="section-heading">
+        <div>
+          <p className="eyebrow">Listing workspace</p>
+          <h2>{propertyId ? 'Update your listing' : 'Create a listing'}</h2>
+        </div>
+        <Button type="button" disabled={busy} onClick={() => setPreviewOpen(true)}>
+          Preview listing
+        </Button>
+        <Button type="button" disabled={busy} onClick={() => void saveDraft()}>
+          Save draft
+        </Button>
+      </div>
+      <p role="status">{draftMessage}</p>
+      <div className="listing-completeness" aria-label="Listing completeness">
+        {[
+          {
+            name: 'Details',
+            done: !!title.trim() && !!description.trim() && !!propertyType.trim(),
+          },
+          { name: 'Price', done: priceMode === 'contact' || !!amount || (!!minimum && !!maximum) },
+          { name: 'Location', done: !!street.trim() && !!city.trim() && !!country.trim() },
+          { name: 'Media', done: mediaOrder.length > 0 },
+        ].map((section) => (
+          <span
+            key={section.name}
+            className={section.done ? 'badge badge-success' : 'badge badge-neutral'}
+          >
+            {section.done ? '✓' : '○'} {section.name}
+          </span>
+        ))}
+      </div>
+      {!propertyId && drafts.length > 0 && (
+        <Select
+          disabled={busy}
+          label="Resume a saved draft"
+          value={draftId}
+          onChange={(event) => {
+            if (event.target.value) void resumeDraft(event.target.value);
+          }}
+        >
+          <option value="">Choose a draft</option>
+          {drafts
+            .filter((item) => !('propertyId' in item && item.propertyId))
+            .map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.title}
+              </option>
+            ))}
+        </Select>
+      )}
+      <section>
+        <h2>Organization and inventory</h2>
+        <p className="field-hint">
+          Link a specific asset or development offer, or leave this as an independent listing.
+        </p>
+        <a className="text-link" href="/inventory">
+          Manage organizations and developments →
+        </a>
+        <Select
+          disabled={busy}
+          label="Organization"
+          value={organizationId}
+          onChange={(event) => {
+            setOrganizationId(event.target.value);
+            setTarget('');
+          }}
+        >
+          <option value="">Independent listing</option>
+          {inventory.organizations.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.name}
+            </option>
+          ))}
+        </Select>
+        {organizationId && (
+          <Select
+            disabled={busy}
+            label="Listing represents"
+            value={target}
+            onChange={(event) => setTarget(event.target.value)}
+          >
+            <option value="">Standalone property</option>
+            {inventory.assets
+              .filter((item) => item.organizationId === organizationId)
+              .map((item) => (
+                <option key={item.id} value={`asset:${item.id}`}>
+                  Asset · {item.reference}
+                </option>
+              ))}
+            {inventory.developments
+              .filter((item) => item.organizationId === organizationId)
+              .map((item) => (
+                <option key={item.id} value={`development:${item.id}`}>
+                  Development · {item.name}
+                </option>
+              ))}
+          </Select>
+        )}
+      </section>
       {!propertyId && (
         <p aria-live="polite" role={allowanceError ? 'alert' : undefined}>
           {allowanceLoading
@@ -232,44 +590,62 @@ export function PropertyForm({
         </p>
       )}
       {error && (
-        <p className="field-error" role="alert">
+        <p ref={errorRef} tabIndex={-1} className="field-error" role="alert">
           {error}
         </p>
       )}
       <section aria-labelledby="listing-details">
         <h2 id="listing-details">Property details</h2>
         <Input
+          disabled={busy}
           label="Listing title"
+          error={fieldErrors.title}
           required
           value={title}
           onChange={(event) => setTitle(event.target.value)}
         />
         <Textarea
+          disabled={busy}
           label="Description"
+          error={fieldErrors.description}
           required
           rows={6}
           value={description}
           onChange={(event) => setDescription(event.target.value)}
         />
         <Input
+          disabled={busy}
+          list="listing-property-types"
           label="Property type"
-          hint="Enter the type used for your listing."
+          error={fieldErrors.propertyType}
+          hint="For example: Apartment, Villa, House, Penthouse or Land."
           required
           value={propertyType}
           onChange={(event) => setPropertyType(event.target.value)}
         />
+        <datalist id="listing-property-types">
+          {propertyTypeOptions.map((value) => (
+            <option key={value} value={value} />
+          ))}
+        </datalist>
         <div className="form-grid">
           <Input
+            disabled={busy}
             label="Bedrooms"
+            error={fieldErrors.bedrooms}
             type="number"
+            min="0"
             step="1"
             required
             value={bedrooms}
             onChange={(event) => setBedrooms(event.target.value)}
           />
           <Input
+            disabled={busy}
             label="Bathrooms"
+            error={fieldErrors.bathrooms}
             type="number"
+            min="0"
             step="1"
             required
             value={bathrooms}
@@ -277,6 +653,7 @@ export function PropertyForm({
           />
         </div>
         <Textarea
+          disabled={busy}
           label="Features"
           hint="One feature per line."
           rows={4}
@@ -287,6 +664,7 @@ export function PropertyForm({
       <section aria-labelledby="listing-price">
         <h2 id="listing-price">Sale price</h2>
         <Select
+          disabled={busy}
           label="Price type"
           value={priceMode}
           onChange={(event) => setPriceMode(event.target.value as typeof priceMode)}
@@ -297,6 +675,7 @@ export function PropertyForm({
           <option value="contact">Contact for price</option>
         </Select>
         <Select
+          disabled={busy}
           label="Currency"
           value={currency}
           onChange={(event) => {
@@ -310,6 +689,7 @@ export function PropertyForm({
         </Select>
         {priceMode !== 'contact' && (
           <Select
+            disabled={busy}
             label="Amount units"
             hint="Enter INR as rupees, lakhs, or crores."
             value={unit}
@@ -327,6 +707,7 @@ export function PropertyForm({
         {priceMode === 'range' ? (
           <div className="form-grid">
             <Input
+              disabled={busy}
               label="Minimum price"
               type="number"
               min="0.01"
@@ -336,6 +717,7 @@ export function PropertyForm({
               onChange={(event) => setMinimum(event.target.value)}
             />
             <Input
+              disabled={busy}
               label="Maximum price"
               type="number"
               min="0.01"
@@ -348,6 +730,7 @@ export function PropertyForm({
         ) : (
           priceMode !== 'contact' && (
             <Input
+              disabled={busy}
               label="Price"
               type="number"
               min="0.01"
@@ -362,7 +745,9 @@ export function PropertyForm({
       <section aria-labelledby="listing-location">
         <h2 id="listing-location">Location</h2>
         <Input
+          disabled={busy}
           label="Street address"
+          error={fieldErrors.street}
           autoComplete="street-address"
           required
           value={street}
@@ -370,14 +755,18 @@ export function PropertyForm({
         />
         <div className="form-grid">
           <Input
+            disabled={busy}
             label="City"
+            error={fieldErrors.city}
             autoComplete="address-level2"
             required
             value={city}
             onChange={(event) => setCity(event.target.value)}
           />
           <Input
+            disabled={busy}
             label="Country"
+            error={fieldErrors.country}
             autoComplete="country-name"
             required
             value={country}
@@ -385,71 +774,308 @@ export function PropertyForm({
           />
         </div>
         <Input
+          disabled={busy}
           label="ZIP / postal code"
+          error={fieldErrors.zip}
           autoComplete="postal-code"
-          required
           value={zip}
           onChange={(event) => setZip(event.target.value)}
         />
-        <p className="field-hint">
-          The address is geocoded when submitted to place the listing on the map.
-        </p>
+        <Button
+          loading={locationBusy}
+          onClick={async () => {
+            setLocationBusy(true);
+            try {
+              const point = await geocode();
+              setLocation({ ...point, address: currentAddress });
+              setError('');
+            } catch (reason) {
+              setError(reason instanceof Error ? reason.message : 'Location unavailable.');
+            } finally {
+              setLocationBusy(false);
+            }
+          }}
+        >
+          Find location on map
+        </Button>
+        {location?.address === currentAddress && (
+          <div className="location-confirmation">
+            <p>
+              Map location: {location.latitude.toFixed(5)}, {location.longitude.toFixed(5)}
+            </p>
+            <a
+              className="text-link"
+              href={`https://www.openstreetmap.org/?mlat=${location.latitude}&mlon=${location.longitude}#map=17/${location.latitude}/${location.longitude}`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Review location on map →
+            </a>
+            <p className="field-hint">
+              Check that this matches the property. Update the address and look up again if needed.
+            </p>
+          </div>
+        )}
+      </section>
+      <section>
+        <h2>Specifications</h2>
+        <Input
+          disabled={busy}
+          label="Publication expiry (optional, UTC)"
+          type="datetime-local"
+          value={publicationExpiresAt ? publicationExpiresAt.slice(0, 16) : ''}
+          onChange={(event) =>
+            setPublicationExpiresAt(event.target.value ? `${event.target.value}:00.000Z` : '')
+          }
+          hint="The listing stops appearing publicly at this UTC time. Leave blank if no expiry is set."
+        />
+        <AreaEditor
+          disabled={busy}
+          areas={specifications.areas}
+          onChange={(areas) => setSpecifications({ ...specifications, areas })}
+        />
+        <div className="form-grid">
+          <Input
+            disabled={busy}
+            label="Floor"
+            type="number"
+            step="1"
+            value={specifications.floor ?? ''}
+            onChange={(event) =>
+              setSpecifications({
+                ...specifications,
+                floor: event.target.value ? Number(event.target.value) : undefined,
+              })
+            }
+          />
+          <Input
+            disabled={busy}
+            label="Total floors"
+            type="number"
+            min="1"
+            step="1"
+            value={specifications.totalFloors ?? ''}
+            onChange={(event) =>
+              setSpecifications({
+                ...specifications,
+                totalFloors: event.target.value ? Number(event.target.value) : undefined,
+              })
+            }
+          />
+          <Input
+            disabled={busy}
+            label="Parking spaces"
+            type="number"
+            min="0"
+            step="1"
+            value={specifications.parkingSpaces ?? ''}
+            onChange={(event) =>
+              setSpecifications({
+                ...specifications,
+                parkingSpaces: event.target.value ? Number(event.target.value) : undefined,
+              })
+            }
+          />
+          <Select
+            disabled={busy}
+            label="Furnishing"
+            value={specifications.furnishing ?? ''}
+            onChange={(event) =>
+              setSpecifications({
+                ...specifications,
+                furnishing: (event.target.value ||
+                  undefined) as PropertySpecifications['furnishing'],
+              })
+            }
+          >
+            <option value="">Not specified</option>
+            {['unfurnished', 'part_furnished', 'furnished'].map((value) => (
+              <option key={value} value={value}>
+                {value.replaceAll('_', ' ')}
+              </option>
+            ))}
+          </Select>
+          <Select
+            disabled={busy}
+            label="Tenure"
+            value={specifications.tenure ?? ''}
+            onChange={(event) =>
+              setSpecifications({
+                ...specifications,
+                tenure: (event.target.value || undefined) as PropertySpecifications['tenure'],
+              })
+            }
+          >
+            <option value="">Not specified</option>
+            {['freehold', 'leasehold', 'other'].map((value) => (
+              <option key={value}>{value}</option>
+            ))}
+          </Select>
+          <Select
+            disabled={busy}
+            label="Construction status"
+            value={specifications.constructionStatus ?? ''}
+            onChange={(event) =>
+              setSpecifications({
+                ...specifications,
+                constructionStatus: (event.target.value ||
+                  undefined) as PropertySpecifications['constructionStatus'],
+              })
+            }
+          >
+            <option value="">Not specified</option>
+            {['planned', 'under_construction', 'ready'].map((value) => (
+              <option value={value} key={value}>
+                {value.replaceAll('_', ' ')}
+              </option>
+            ))}
+          </Select>
+          <Input
+            disabled={busy}
+            label="Possession date"
+            type="date"
+            value={specifications.possessionDate ?? ''}
+            onChange={(event) =>
+              setSpecifications({
+                ...specifications,
+                possessionDate: event.target.value || undefined,
+              })
+            }
+          />
+          <Input
+            disabled={busy}
+            label="Year built"
+            type="number"
+            min="1000"
+            max="9999"
+            value={specifications.yearBuilt ?? ''}
+            onChange={(event) =>
+              setSpecifications({
+                ...specifications,
+                yearBuilt: event.target.value ? Number(event.target.value) : undefined,
+              })
+            }
+          />
+          <Select
+            disabled={busy}
+            label="Public map precision"
+            value={specifications.addressVisibility}
+            onChange={(event) =>
+              setSpecifications({
+                ...specifications,
+                addressVisibility: event.target.value as 'exact' | 'approximate',
+              })
+            }
+          >
+            <option value="exact">Show exact address</option>
+            <option value="approximate">Show approximate area only</option>
+          </Select>
+          <Input
+            disabled={busy}
+            label="Source URL (optional)"
+            type="url"
+            value={specifications.sourceUrl ?? ''}
+            onChange={(event) =>
+              setSpecifications({ ...specifications, sourceUrl: event.target.value || undefined })
+            }
+          />
+          <Input
+            disabled={busy}
+            label="Reference (optional)"
+            value={specifications.sourceReference ?? ''}
+            onChange={(event) =>
+              setSpecifications({
+                ...specifications,
+                sourceReference: event.target.value || undefined,
+              })
+            }
+          />
+        </div>
       </section>
       <section aria-labelledby="listing-media">
         <h2 id="listing-media">Photos and video</h2>
-        {initial?.media.length ? (
-          <fieldset>
-            <legend>Current listing media</legend>
-            {initial.media.map((item) => (
-              <Checkbox
-                key={item.id}
-                label={`${item.kind} · ${item.id}`}
-                checked={mediaIds.includes(item.id)}
-                onChange={(event) =>
-                  setMediaIds((current) =>
-                    event.target.checked
-                      ? [...current, item.id]
-                      : current.filter((id) => id !== item.id),
-                  )
-                }
-              />
-            ))}
-          </fieldset>
-        ) : null}
-        {newFiles
-          .filter((item) => item.mediaId)
-          .map((item) => (
-            <Checkbox
-              key={item.mediaId}
-              label={`Uploaded ${item.file.name}`}
-              checked={mediaIds.includes(item.mediaId!)}
-              onChange={(event) =>
-                setMediaIds((current) =>
-                  event.target.checked
-                    ? [...current, item.mediaId!]
-                    : current.filter((id) => id !== item.mediaId),
-                )
-              }
-            />
-          ))}
-        <Input
-          label="Add media"
-          type="file"
-          accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"
-          multiple
-          onChange={(event) =>
-            setNewFiles((current) => [
-              ...current.filter((item) => item.mediaId),
-              ...Array.from(event.target.files ?? []).map((file) => ({ file })),
-            ])
-          }
-          hint="Up to 15 total files. Include at least one image. Each file can be up to 30 MB."
+        <ListingMediaManager
+          existing={initial?.media}
+          state={{ selectedIds: mediaIds, files: newFiles, order: mediaOrder }}
+          disabled={busy}
+          onChange={(next) => {
+            setMediaIds(next.selectedIds);
+            setNewFiles(next.files);
+            setMediaOrder(next.order);
+          }}
         />
+        {newFiles.length > 0 && (
+          <label className="checkbox">
+            <input
+              type="checkbox"
+              checked={rightsConfirmed}
+              disabled={busy}
+              onChange={(event) => setRightsConfirmed(event.target.checked)}
+            />
+            I own these files or have permission to publish them with this listing.
+          </label>
+        )}
+        {busy && (
+          <Button type="button" variant="secondary" onClick={() => uploadAbort.current?.abort()}>
+            Cancel upload
+          </Button>
+        )}
         <p aria-live="polite" role={progress ? 'status' : undefined}>
           {progress ||
             `${mediaIds.length + newFiles.filter((item) => !mediaIds.includes(item.mediaId ?? '')).length} file(s) selected or attached.`}
         </p>
       </section>
+      <Dialog
+        open={previewOpen}
+        onClose={() => setPreviewOpen(false)}
+        title="Listing preview"
+        description="Review your details before submitting for moderation."
+      >
+        <p className="eyebrow">{propertyType || 'Property type not set'}</p>
+        <h3>{title || 'Untitled listing'}</h3>
+        <p>{[street, city, country, zip].filter(Boolean).join(', ')}</p>
+        <p>
+          {bedrooms} bedrooms · {bathrooms} bathrooms
+        </p>
+        <p>
+          {priceMode === 'contact'
+            ? 'Contact for price'
+            : priceMode === 'range'
+              ? `${minimum} – ${maximum} ${unit} ${currency}`
+              : `${priceMode === 'starting' ? 'From ' : ''}${amount} ${unit === 'rupee' ? '' : unit} ${currency}`}
+        </p>
+        <p style={{ whiteSpace: 'pre-wrap' }}>{description || 'Add a description.'}</p>
+        <ul>
+          {features
+            .split('\n')
+            .filter(Boolean)
+            .map((value, index) => (
+              <li key={index}>{value}</li>
+            ))}
+        </ul>
+        <div className="media-queue">
+          {mediaOrder.map((key) => {
+            const file = newFiles.find((item) => item.key === key);
+            const attached = initial?.media.find((item) => item.id === key);
+            return (
+              <div className="media-queue-item" key={key}>
+                <MediaPreview
+                  file={file?.file}
+                  url={attached?.url}
+                  kind={
+                    file
+                      ? file.file.type.startsWith('video/')
+                        ? 'video'
+                        : 'image'
+                      : (attached?.kind ?? 'image')
+                  }
+                  label={file?.altText || attached?.altText || title}
+                />
+              </div>
+            );
+          })}
+        </div>
+      </Dialog>
       <Button
         type="submit"
         variant="primary"
