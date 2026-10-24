@@ -15,6 +15,7 @@ export function ListingLifecycle({
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(false);
   const [history, setHistory] = useState<
     { id: string; action: string; reason: string | null; createdAt: string }[]
   >([]);
@@ -26,12 +27,20 @@ export function ListingLifecycle({
   };
   async function show() {
     setOpen(true);
+    setError('');
+    setStatus('');
+    setReason('');
+    setHistory([]);
+    setHistoryLoading(true);
     try {
       const response = await auth.request(`/properties/${property.id}/history`);
       const body = await response.json();
-      if (response.ok) setHistory(body.data);
-    } catch {
-      setError('History unavailable.');
+      if (!response.ok) throw new Error(body.error?.message ?? 'History unavailable.');
+      setHistory(body.data);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'History unavailable.');
+    } finally {
+      setHistoryLoading(false);
     }
   }
   async function save() {
@@ -61,6 +70,7 @@ export function ListingLifecycle({
         onClose={() => setOpen(false)}
         title="Listing status & history"
         description={property.title}
+        className="builder-lifecycle-dialog"
       >
         {!!transitions[property.status]?.length &&
           !property.pendingEdit &&
@@ -96,9 +106,15 @@ export function ListingLifecycle({
               </Button>
             </>
           )}
-        <p role="alert">{error}</p>
+        {error && (
+          <p role="alert" className="field-error">
+            {error}
+          </p>
+        )}
         <h3>History</h3>
-        {history.length ? (
+        {historyLoading ? (
+          <p role="status">Loading history…</p>
+        ) : history.length ? (
           <ol>
             {history.map((item) => (
               <li key={item.id}>
@@ -109,7 +125,7 @@ export function ListingLifecycle({
             ))}
           </ol>
         ) : (
-          <p>No recorded changes yet.</p>
+          <p>{error ? 'History could not be loaded.' : 'No recorded changes yet.'}</p>
         )}
       </Dialog>
     </>

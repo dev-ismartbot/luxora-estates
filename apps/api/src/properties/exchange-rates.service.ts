@@ -64,7 +64,7 @@ export class ExchangeRatesService implements OnModuleInit {
               if (!response.ok) return null;
               const body: unknown = await response.json();
               if (!body || typeof body !== 'object') return null;
-              const rates = (body as { conversion_rates?: unknown }).conversion_rates;
+              const rates = (body as { rates?: unknown }).rates;
               const value =
                 rates && typeof rates === 'object'
                   ? (rates as Record<string, unknown>).INR

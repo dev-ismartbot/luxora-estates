@@ -11,6 +11,10 @@ Approved direction: the user rejected the former dark procedural-pavilion presen
 
 ## Current screen treatment
 
+### Cross-application consistency refinement — 2026-10-24
+
+The current interface uses Geist for account/authentication, administrative and builder workspace headings, dialog titles, tables, controls and chat result headings. Georgia remains the editorial face for public discovery titles and the wordmark. `ui-consistency.css` centralizes these functional typography rules, loading/empty/error surfaces, destructive actions, responsive table labels and touch targets. The current catalog uses a compact top search/filter/sort toolbar and three listing cards per desktop row; the historical filter-rail description below is superseded. Shared listing cards and the detail gallery have dedicated stylesheets. See `UI_UX_CONSISTENCY_AUDIT_2026-10-24.md` for coverage and remaining verification gaps.
+
 | Area | Visual treatment |
 |---|---|
 | Home | Full-bleed illustrative residence image with live accessible headline and search; clearly labeled as illustrative. Featured cards continue to use actual inventory media and facts. |

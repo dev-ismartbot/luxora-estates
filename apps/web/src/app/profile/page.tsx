@@ -14,9 +14,10 @@ import {
 import { apiBase, auth, useAuth } from '../../components/auth-provider';
 import { FavoriteButton, useFavorites } from '../../components/favorites';
 import { PropertyCards } from '../../components/property-cards';
-import { Badge, Button, Card, Input, Textarea, useToast } from '../../components/ui';
+import { Badge, Button, Card, Input, Textarea, Dialog, useToast } from '../../components/ui';
 import { Avatar, AvatarFallback, AvatarImage } from '../../components/ui/avatar';
-import { Bookmark, Building2, ArrowRight } from 'lucide-react';
+import { WorkspaceShell } from '../../components/site-shell';
+import { Bookmark, Building2, ArrowRight, Compass, Layers3, WalletCards } from 'lucide-react';
 
 async function readData<T>(response: Response, parse: (value: unknown) => T): Promise<T> {
   const body = await response.json().catch(() => ({}));
@@ -46,6 +47,10 @@ export default function ProfilePage() {
   const [propertiesError, setPropertiesError] = useState('');
   const [propertiesLoading, setPropertiesLoading] = useState(true);
   const [editing, setEditing] = useState(false);
+  const [removing, setRemoving] = useState<OwnedProperty | null>(null);
+  const [removalReason, setRemovalReason] = useState('');
+  const [removalBusy, setRemovalBusy] = useState(false);
+  const [removalError, setRemovalError] = useState('');
 
   useEffect(() => {
     if (ready && !session) router.replace('/login');
@@ -188,8 +193,9 @@ export default function ProfilePage() {
   }
 
   async function requestDeletion(property: OwnedProperty) {
-    if (!window.confirm(`Request removal of “${property.title}” from your listings?`)) return;
-    const reason = window.prompt('Optional reason for this removal request:') ?? '';
+    const reason = removalReason;
+    setRemovalBusy(true);
+    setRemovalError('');
     try {
       const updated = await readData(
         await auth.request(`/properties/request-delete/${property.id}`, {
@@ -200,12 +206,16 @@ export default function ProfilePage() {
         (value) => OwnedPropertySchema.parse(value),
       );
       setProperties((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      setRemoving(null);
+      setRemovalReason('');
       toast('Removal request sent for review.', 'success');
     } catch (reason) {
       const message =
         reason instanceof Error ? reason.message : 'Removal request could not be sent.';
-      setPropertiesError(message);
+      setRemovalError(message);
       toast(message, 'error');
+    } finally {
+      setRemovalBusy(false);
     }
   }
 
@@ -216,21 +226,41 @@ export default function ProfilePage() {
       </main>
     );
 
-  return (
-    <main className="profile-page">
-      <header className="profile-page-heading">
-        <p className="eyebrow">YOUR ACCOUNT</p>
-        <h1>Your profile</h1>
-        <p>Personal details, saved listings, and account activity in one place.</p>
-      </header>
-      <div className="profile-dashboard">
+  const isAdmin = profile?.role === 'admin';
+  const isProfessional = isAdmin || profile?.role === 'builder';
+  const ProfileContainer = isProfessional ? 'section' : 'main';
+  const content = (
+    <ProfileContainer className={`profile-page${isProfessional ? ' profile-page-workspace' : ''}`}>
+      {!isProfessional && (
+        <header className="profile-page-heading">
+          <p className="eyebrow">
+            {profile?.role === 'builder' ? 'YOUR ACCOUNT / PROPERTY PROFESSIONAL' : 'YOUR ACCOUNT'}
+          </p>
+          <h1>{profile?.role === 'builder' ? 'Your professional profile' : 'Your profile'}</h1>
+          <p>
+            {profile?.role === 'builder'
+              ? 'Manage your professional details and keep your listings in one place.'
+              : 'Your personal details, saved listings and account activity in one place.'}
+          </p>
+        </header>
+      )}
+      {isProfessional && (
+        <p className="admin-profile-intro">
+          {isAdmin
+            ? 'Your personal details and administration shortcuts.'
+            : 'Manage your professional details, listing allowance and property activity.'}
+        </p>
+      )}
+      <div
+        className={`profile-dashboard${profile?.role === 'builder' ? ' profile-dashboard-builder' : ''}`}
+      >
         {error && (
           <p role="alert" className="field-error">
             {error}
           </p>
         )}
-        <Card className="profile-overview">
-          <div className="profile-overview-top">
+        <Card className="profile-overview profile-grid-overview">
+          <div className="profile-overview-top" id="profile-overview">
             <Avatar className="profile-avatar" size="lg">
               <AvatarImage
                 src={
@@ -246,7 +276,11 @@ export default function ProfilePage() {
             </Avatar>
             <div className="profile-identity">
               <p className="eyebrow">
-                {profile?.role === 'builder' ? 'Property professional' : 'Private account'}
+                {isAdmin
+                  ? 'Administrator'
+                  : profile?.role === 'builder'
+                    ? 'Property professional'
+                    : 'Private account'}
               </p>
               <h2>{profile?.name}</h2>
               {profile?.company && <p>{profile.company}</p>}
@@ -289,7 +323,13 @@ export default function ProfilePage() {
               <p className="profile-photo-note">To change your portrait, edit your profile.</p>
             </>
           ) : (
-            <div className="profile-edit-panel">
+            <form
+              className="profile-edit-panel"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void save();
+              }}
+            >
               <Input
                 label="Name"
                 autoComplete="name"
@@ -332,90 +372,41 @@ export default function ProfilePage() {
                 label="Profile photo"
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
-                hint="JPEG, PNG or WebP, smaller than 5 MB."
+                hint="JPEG, PNG or WebP, smaller than 5 MB. Your photo is saved immediately after upload."
                 disabled={uploading}
                 onChange={(event) => void uploadPhoto(event.target.files?.[0])}
               />
               {uploading && <p role="status">Uploading photo…</p>}
               <div className="profile-edit-actions">
-                <Button variant="primary" disabled={saving} onClick={() => void save()}>
+                <Button variant="primary" type="submit" disabled={saving || uploading}>
                   {saving ? 'Saving…' : 'Save changes'}
                 </Button>
-                <Button variant="quiet" disabled={saving} onClick={cancelEdit}>
+                <Button variant="quiet" disabled={saving || uploading} onClick={cancelEdit}>
                   Cancel
                 </Button>
               </div>
-            </div>
+            </form>
           )}
-        </Card>
-        <Card className="profile-allowance">
-          <p className="eyebrow">Your plan</p>
-          <h2 id="entitlement-heading">Listing allowance</h2>
-          {profile?.entitlement.configured && profile.entitlement.limit !== null ? (
-            <p>
-              {profile.entitlement.planName} · {profile.entitlement.used} of{' '}
-              {profile.entitlement.limit} listings used
-              {profile.entitlement.expiresAt
-                ? ` · Access ends ${new Date(profile.entitlement.expiresAt).toLocaleDateString()}`
-                : ''}
-            </p>
-          ) : (
-            <p>Listing allowance is not configured yet. Contact support for plan availability.</p>
-          )}
-        </Card>
-        <Card className="profile-section-card">
-          <section className="profile-listings" aria-labelledby="saved-listings-title">
-            <div className="profile-section-heading">
-              <div>
-                <p className="eyebrow">YOUR COLLECTION</p>
-                <h2 id="saved-listings-title">Saved listings</h2>
-              </div>
-              {favorites.ready && favorites.items.length > 0 && (
-                <span className="profile-section-count">{favorites.items.length} saved</span>
-              )}
-            </div>
-            {!favorites.ready && <p role="status">Loading saved listings…</p>}
-            {favorites.error && (
-              <p role="alert" className="field-error">
-                {favorites.error}
-              </p>
-            )}
-            {favorites.ready && !favorites.error && favorites.items.length === 0 && (
-              <div className="profile-empty-state">
-                <span className="profile-empty-icon" aria-hidden="true">
-                  <Bookmark />
-                </span>
-                <div>
-                  <h3>No saved listings yet</h3>
-                  <p>Listings you save will appear here for easy access.</p>
-                  <Link className="profile-empty-link" href="/just-for-you">
-                    Explore properties <ArrowRight aria-hidden="true" />
-                  </Link>
-                </div>
-              </div>
-            )}
-            {favorites.items.some((item) => item.property) && (
-              <PropertyCards
-                properties={favorites.items.flatMap((item) =>
-                  item.property ? [item.property] : [],
-                )}
-              />
-            )}
-            {favorites.items
-              .filter((item) => item.unavailable)
-              .map((item) => (
-                <article className="card listing-row unavailable-favorite" key={item.propertyId}>
-                  <div>
-                    <h3>Saved property unavailable</h3>
-                    <p>This listing is no longer available.</p>
-                  </div>
-                  <FavoriteButton propertyId={item.propertyId} />
-                </article>
-              ))}
-          </section>
         </Card>
         {profile?.role === 'builder' && (
-          <Card className="profile-section-card">
+          <Card className="profile-allowance profile-grid-allowance">
+            <p className="eyebrow">Your plan</p>
+            <h2 id="entitlement-heading">Listing allowance</h2>
+            {profile.entitlement.configured && profile.entitlement.limit !== null ? (
+              <p>
+                {profile.entitlement.planName} · {profile.entitlement.used} of{' '}
+                {profile.entitlement.limit} listings used
+                {profile.entitlement.expiresAt
+                  ? ` · Access ends ${new Date(profile.entitlement.expiresAt).toLocaleDateString()}`
+                  : ''}
+              </p>
+            ) : (
+              <p>Listing allowance is not configured yet. Contact support for plan availability.</p>
+            )}
+          </Card>
+        )}
+        {profile?.role === 'builder' && (
+          <Card className="profile-section-card profile-grid-listings">
             <section className="profile-listings" aria-labelledby="my-listings-title">
               <div className="profile-section-heading">
                 <div>
@@ -525,7 +516,11 @@ export default function ProfilePage() {
                         <Button
                           variant="danger"
                           disabled={item.pendingEdit}
-                          onClick={() => void requestDeletion(item)}
+                          onClick={() => {
+                            setRemovalReason('');
+                            setRemovalError('');
+                            setRemoving(item);
+                          }}
                         >
                           Request removal
                         </Button>
@@ -544,7 +539,171 @@ export default function ProfilePage() {
             </section>
           </Card>
         )}
+        <Card className="profile-related-card profile-grid-related">
+          <p className="eyebrow">
+            {isAdmin
+              ? 'ADMINISTRATION'
+              : profile?.role === 'builder'
+                ? 'YOUR WORKSPACE'
+                : 'CURATED FOR YOU'}
+          </p>
+          <h2>
+            {isAdmin
+              ? 'Workspace shortcuts'
+              : profile?.role === 'builder'
+                ? 'Manage your work'
+                : 'Find somewhere extraordinary'}
+          </h2>
+          <p>
+            {isAdmin
+              ? 'Access platform management and account security.'
+              : profile?.role === 'builder'
+                ? 'Keep your portfolio and account details up to date.'
+                : 'Explore properties and save the listings that interest you.'}
+          </p>
+          <div className="profile-related-links">
+            {isAdmin ? (
+              <>
+                <Link href="/admin">
+                  <Layers3 aria-hidden="true" /> Dashboard overview{' '}
+                  <ArrowRight aria-hidden="true" />
+                </Link>
+                <Link href="/admin/security">
+                  <Bookmark aria-hidden="true" /> Account security <ArrowRight aria-hidden="true" />
+                </Link>
+                <Link href="/admin/users">
+                  <Building2 aria-hidden="true" /> Manage accounts <ArrowRight aria-hidden="true" />
+                </Link>
+              </>
+            ) : profile?.role === 'builder' ? (
+              <>
+                <Link href="/inventory">
+                  <Layers3 aria-hidden="true" /> Organizations &amp; inventory{' '}
+                  <ArrowRight aria-hidden="true" />
+                </Link>
+                <Link href="/subscription">
+                  <WalletCards aria-hidden="true" /> Plans <ArrowRight aria-hidden="true" />
+                </Link>
+                {profile.entitlement.configured &&
+                  profile.entitlement.limit !== null &&
+                  profile.entitlement.used < profile.entitlement.limit && (
+                    <Link href="/sell">
+                      <Building2 aria-hidden="true" /> Submit a property{' '}
+                      <ArrowRight aria-hidden="true" />
+                    </Link>
+                  )}
+                <Link href="#profile-overview">
+                  <Bookmark aria-hidden="true" /> Profile details <ArrowRight aria-hidden="true" />
+                </Link>
+              </>
+            ) : (
+              <Link href="/just-for-you">
+                <Compass aria-hidden="true" /> Explore properties <ArrowRight aria-hidden="true" />
+              </Link>
+            )}
+          </div>
+        </Card>
+        <Card className="profile-section-card profile-grid-saved">
+          <section className="profile-listings" aria-labelledby="saved-listings-title">
+            <div className="profile-section-heading">
+              <div>
+                <p className="eyebrow">YOUR COLLECTION</p>
+                <h2 id="saved-listings-title">Saved listings</h2>
+              </div>
+              {favorites.ready && favorites.items.length > 0 && (
+                <span className="profile-section-count">{favorites.items.length} saved</span>
+              )}
+            </div>
+            {!favorites.ready && <p role="status">Loading saved listings…</p>}
+            {favorites.error && (
+              <p role="alert" className="field-error">
+                {favorites.error}
+              </p>
+            )}
+            {favorites.ready && !favorites.error && favorites.items.length === 0 && (
+              <div className="profile-empty-state">
+                <span className="profile-empty-icon" aria-hidden="true">
+                  <Bookmark />
+                </span>
+                <div>
+                  <h3>No saved listings yet</h3>
+                  <p>Listings you save will appear here for easy access.</p>
+                  <Link className="profile-empty-link" href="/just-for-you">
+                    Explore properties <ArrowRight aria-hidden="true" />
+                  </Link>
+                </div>
+              </div>
+            )}
+            {favorites.items.some((item) => item.property) && (
+              <PropertyCards
+                properties={favorites.items.flatMap((item) =>
+                  item.property ? [item.property] : [],
+                )}
+              />
+            )}
+            {favorites.items
+              .filter((item) => item.unavailable)
+              .map((item) => (
+                <article className="card listing-row unavailable-favorite" key={item.propertyId}>
+                  <div>
+                    <h3>Saved property unavailable</h3>
+                    <p>This listing is no longer available.</p>
+                  </div>
+                  <FavoriteButton propertyId={item.propertyId} />
+                </article>
+              ))}
+          </section>
+        </Card>
       </div>
-    </main>
+      <Dialog
+        open={Boolean(removing)}
+        onClose={() => {
+          if (!removalBusy) setRemoving(null);
+        }}
+        title="Request listing removal"
+        description="The listing will be sent to administration for review. This does not immediately delete it."
+        className="builder-removal-dialog"
+      >
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (removing) void requestDeletion(removing);
+          }}
+        >
+          <p>
+            <strong>{removing?.title}</strong>
+          </p>
+          <Textarea
+            label="Reason (optional)"
+            value={removalReason}
+            onChange={(event) => setRemovalReason(event.target.value)}
+            disabled={removalBusy}
+          />
+          {removalError && (
+            <p role="alert" className="field-error">
+              {removalError}
+            </p>
+          )}
+          <div className="profile-edit-actions">
+            <Button disabled={removalBusy} onClick={() => setRemoving(null)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" loading={removalBusy}>
+              Send removal request
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+    </ProfileContainer>
+  );
+  return isProfessional ? (
+    <WorkspaceShell
+      kind={isAdmin ? 'admin' : 'account'}
+      title={isAdmin ? 'Your profile' : 'Your professional profile'}
+    >
+      {content}
+    </WorkspaceShell>
+  ) : (
+    content
   );
 }

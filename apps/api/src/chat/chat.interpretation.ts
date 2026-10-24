@@ -21,6 +21,14 @@ const aliases: Record<string, string> = {
 export const amenity = (value: string) => aliases[normalize(value)] ?? normalize(value);
 export function ruleResponse(message: string): { text: string; reset?: boolean } | undefined {
   const text = normalize(message).replace(/[.!?]+$/, '');
+  if (
+    /\b(?:exclude|avoid|without|no|only|not for)\b.{0,60}\b(?:muslims?|hindus?|christians?|jews?|black people|white people|foreigners|immigrants|disabled people|families with children)\b/.test(
+      text,
+    )
+  )
+    return {
+      text: 'I cannot help exclude people or steer housing choices by protected personal characteristics. I can help with objective criteria such as budget, location, bedrooms and accessibility features.',
+    };
   if (['new search', 'start over', 'reset', 'reset search', 'clear search'].includes(text))
     return {
       text: 'Let’s start a new search. Which city, budget and property type would you like?',
@@ -41,15 +49,123 @@ export function ruleResponse(message: string): { text: string; reset?: boolean }
   return undefined;
 }
 
-export type Location = { city: string; country: string };
+export type Location = { city: string; country: string; company?: string | null };
+export const locationName = (value: string) => {
+  const name = normalize(value);
+  return (
+    (
+      {
+        bangalore: 'bengaluru',
+        bombay: 'mumbai',
+        madras: 'chennai',
+        calcutta: 'kolkata',
+        'united states of america': 'united states',
+        usa: 'united states',
+        us: 'united states',
+        uk: 'united kingdom',
+        uae: 'united arab emirates',
+      } as Record<string, string>
+    )[name] ?? name
+  );
+};
+export const startsNewSearch = (message: string) =>
+  /^(?:please\s+)?(?:find|search(?:\s+for)?|show)\s+(?:(?:me|the|some|available|cheapest|newest|latest)\s+)*(?:properties|homes|listings|villas?|apartments?|flats?|houses?|penthouses?|plots?|townhouses?)\b/i.test(
+    message.trim(),
+  );
 export function localPlan(
   message: string,
   locations: Location[],
   previous: ChatFilters,
 ): ChatPlan | undefined {
-  const text = normalize(message).replace(/\bswimming pools?\b/g, 'pool');
+  let text = normalize(message).replace(/\bswimming pools?\b/g, 'pool');
+  for (const alias of ['bangalore', 'bombay', 'madras', 'calcutta', 'usa', 'us', 'uk', 'uae']) {
+    const canonical = locations
+      .flatMap((v) => [v.city, v.country])
+      .find((v) => locationName(v) === locationName(alias));
+    if (canonical)
+      text = text.replace(new RegExp('\\b' + alias + '\\b', 'g'), normalize(canonical));
+  }
+  if (previous.minArea && /^(carpet|built[ _-]up|saleable|plot)[.!?]*$/.test(text))
+    return ChatPlanSchema.parse({
+      intent: 'refine',
+      filters: { areaBasis: text.replace(/[.!?]/g, '').replace(/[ -]/, '_') },
+    });
+  if (/^(show more|more results|next results|next page|more properties)[.!?]*$/.test(text))
+    return ChatPlanSchema.parse({ intent: 'more', filters: {} });
+  const removal = text.match(
+    /^(?:remove|forget|drop) (?:the )?(.+?)(?: requirement| filter)?[.!?]*$/,
+  );
+  if (removal && !/budget/.test(removal[1]!))
+    return ChatPlanSchema.parse({
+      intent: 'refine',
+      filters: {},
+      removeAmenities: removal[1]!.split(/,| and /).map(amenity),
+    });
   const filters: Partial<ChatFilters> = {};
+  const bathrooms = text.match(
+    /(?:(at least|minimum|min|exactly|only|at most|maximum|max)\s+)?(\d{1,2})\s*bathrooms?\b/,
+  );
+  if (bathrooms) {
+    const amount = Number(bathrooms[2]);
+    if (/at most|maximum|max/.test(bathrooms[1] ?? '')) filters.maxBathrooms = amount;
+    else filters.minBathrooms = amount;
+    if (/exactly|only/.test(bathrooms[1] ?? '')) filters.maxBathrooms = amount;
+    text = text.replace(bathrooms[0], ' ');
+  }
+  const company = [
+    ...new Set(locations.map((v) => v.company).filter((v): v is string => Boolean(v))),
+  ].find((v) => text.includes(normalize(v)));
+  if (company) {
+    filters.company = company;
+    text = text.replace(normalize(company), ' ').replace(/\b(company|by)\b/g, ' ');
+  }
+  if (/\b(cheapest|lowest price|price ascending)\b/.test(text)) {
+    filters.sort = 'price_asc';
+    text = text.replace(/\b(cheapest|lowest price|price ascending)\b/g, ' ');
+  }
+  if (/\b(most expensive|highest price|price descending)\b/.test(text)) {
+    filters.sort = 'price_desc';
+    text = text.replace(/\b(most expensive|highest price|price descending)\b/g, ' ');
+  }
+  if (/\b(newest|latest)\b/.test(text)) {
+    filters.sort = 'newest';
+    text = text.replace(/\b(newest|latest)\b/g, ' ');
+  }
+
   const clear: ChatPlan['clear'] = [];
+  const area =
+    text.match(
+      /(?:(carpet|built[- ]up|saleable|plot)\s+)?area\s+(?:(?:between|from)\s+)?(\d[\d,]*(?:\.\d+)?)\s*(?:(?:and|to|-)\s*(\d[\d,]*(?:\.\d+)?))?\s*(square feet|square meters|sqft|sqm|acres?|hectares?)/,
+    ) ??
+    text.match(
+      /(?:above|over|at least|minimum)\s+(\d[\d,]*(?:\.\d+)?)\s*(square feet|square meters|sqft|sqm|acres?|hectares?)/,
+    );
+  if (area) {
+    if (area.length === 5) {
+      filters.minArea = area[2]!.replaceAll(',', '');
+      if (area[3]) filters.maxArea = area[3].replaceAll(',', '');
+      if (area[1]) filters.areaBasis = area[1].replace(/[- ]/, '_') as ChatFilters['areaBasis'];
+      const unit = area[4]!;
+      filters.areaUnit = /feet|sqft/.test(unit)
+        ? 'sqft'
+        : /meters|sqm/.test(unit)
+          ? 'sqm'
+          : /acre/.test(unit)
+            ? 'acre'
+            : 'hectare';
+    } else {
+      filters.minArea = area[1]!.replaceAll(',', '');
+      filters.areaUnit = /feet|sqft/.test(area[2]!)
+        ? 'sqft'
+        : /meters|sqm/.test(area[2]!)
+          ? 'sqm'
+          : /acre/.test(area[2]!)
+            ? 'acre'
+            : 'hectare';
+    }
+    text = text.replace(area[0], ' ');
+  }
+
   const references: number[] = [];
   for (const [word, number] of [
     ['first', 1],
@@ -136,8 +252,31 @@ export function localPlan(
       clear.push('minBedrooms');
     } else clear.push('maxBedrooms');
   }
-  if (/[$€£]|\b(usd|eur|gbp|aed|dollars?|dirhams?)\b/.test(text))
-    return clarify('Please specify your budget in INR so I can apply it accurately.');
+  const currency =
+    text.match(/\b(usd|eur|gbp|aed|inr)\b/)?.[1]?.toUpperCase() ??
+    (text.includes('€') ? 'EUR' : text.includes('£') ? 'GBP' : undefined);
+  if (currency === 'INR') filters.budgetCurrency = 'INR';
+  if (text.includes('$') && !currency)
+    return clarify('Which dollar currency do you mean? I support USD, INR, EUR, GBP and AED.');
+  if (currency && currency !== 'INR') {
+    const clean = text
+      .replace(/[$€£]/g, '')
+      .replace(/\b(usd|eur|gbp|aed)\b/g, '')
+      .trim();
+    const parsed = localPlan(clean, locations, previous);
+    return parsed
+      ? ChatPlanSchema.parse({
+          ...parsed,
+          filters: { ...parsed.filters, ...filters, budgetCurrency: currency },
+        })
+      : undefined;
+  }
+  if (
+    /\b(dollars?|dirhams?|bathrooms?|sqft|sqm|square feet|square meters|acres?|hectares?|company|cheapest|expensive|newest)\b/.test(
+      text,
+    )
+  )
+    return undefined;
   const amountPattern =
     '((?:\\d[\\d,]*(?:\\.\\d+)?)|(?:\\.\\d+))\\s*(crores?|cr|lakhs?|lacs?|lakh|lac|million|mn|m|thousand|k)?';
   if (
@@ -220,6 +359,8 @@ export function localPlan(
     const found = new RegExp(`\\b${feature}\\b`).exec(text);
     if (!found) continue;
     const before = text.slice(0, found.index).split(/[.;]/).at(-1) ?? '';
+    const after = text.slice(found.index + found[0].length);
+    const postfixOptional = /^\s+(?:is\s+)?(?:optional|preferred|nice to have)\b/.test(after);
     const modifier =
       [
         ...before.matchAll(
@@ -228,7 +369,7 @@ export function localPlan(
       ].at(-1)?.[1] ?? '';
     const category = /^(without|exclude|excluding|no|not)$/.test(modifier)
       ? 'excluded'
-      : /^(prefer|preferably|ideally|nice to have|optional)$/.test(modifier)
+      : postfixOptional || /^(prefer|preferably|ideally|nice to have|optional)$/.test(modifier)
         ? 'preferred'
         : 'required';
     filters[category] = [...new Set([...(filters[category] ?? []), amenity(feature)])];
@@ -241,6 +382,7 @@ export function localPlan(
     return ChatPlanSchema.parse({ intent: 'details', filters: {}, references: uniqueRefs });
   // Unsupported/unconsumed qualifiers go through the model rather than being silently ignored.
   const residual = text
+    .replace(/\b(is|now)\b/g, ' ')
     .replace(/swimming pool/g, 'pool')
     .replace(
       /\b(any city|all cities|any type|all types|no budget limit|any budget|remove budget|at most|no more than|nice to have|up to|less than|more than)\b/g,
@@ -259,7 +401,7 @@ export function localPlan(
   if (remaining.trim()) return undefined;
   if (Object.keys(filters).length || clear.length || /\b(properties|homes|listings)\b/.test(text))
     return ChatPlanSchema.parse({
-      intent: Object.keys(previous).length > 3 ? 'refine' : 'search',
+      intent: startsNewSearch(message) ? 'search' : 'refine',
       filters,
       clear,
     });
@@ -271,7 +413,23 @@ function escapeRegExp(value: string) {
 
 export function mergeFilters(previous: ChatFilters, plan: ChatPlan): ChatFilters {
   const next = { ...previous };
+  if (
+    plan.filters.budgetCurrency &&
+    plan.filters.budgetCurrency !== (previous.budgetCurrency ?? 'INR')
+  ) {
+    delete next.minPriceInr;
+    delete next.maxPriceInr;
+  }
   for (const key of plan.clear) delete next[key];
+  for (const category of ['required', 'preferred', 'excluded'] as const)
+    next[category] = (next[category] ?? []).filter(
+      (v) => !plan.removeAmenities.map(amenity).includes(amenity(v)),
+    );
+  for (const category of ['required', 'preferred', 'excluded'] as const) {
+    const moved = (plan.filters[category] ?? []).map(amenity);
+    for (const other of ['required', 'preferred', 'excluded'] as const)
+      if (other !== category) next[other] = next[other].filter((v) => !moved.includes(amenity(v)));
+  }
   for (const [key, value] of Object.entries(plan.filters)) {
     if (['required', 'preferred', 'excluded'].includes(key)) {
       const category = key as 'required' | 'preferred' | 'excluded';
@@ -288,6 +446,16 @@ export function mergeFilters(previous: ChatFilters, plan: ChatPlan): ChatFilters
   return ChatFiltersSchema.parse(next);
 }
 export function filterConflict(filters: ChatFilters) {
+  if ((filters.minArea || filters.maxArea) && (!filters.areaUnit || !filters.areaBasis))
+    return 'Which area unit and measurement basis should I use: carpet, built-up, saleable or plot area?';
+  if (filters.minArea && filters.maxArea && compareMoney(filters.minArea, filters.maxArea) > 0)
+    return 'Your minimum area exceeds your maximum. What area range should I use?';
+  if (
+    filters.minBathrooms !== undefined &&
+    filters.maxBathrooms !== undefined &&
+    filters.minBathrooms > filters.maxBathrooms
+  )
+    return 'Your bathroom range conflicts. How many bathrooms do you need?';
   if (
     filters.minPriceInr &&
     filters.maxPriceInr &&

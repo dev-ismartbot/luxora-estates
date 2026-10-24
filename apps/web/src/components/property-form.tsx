@@ -6,7 +6,6 @@ import {
   PropertyInputSchema,
   PropertyPriceSchema,
   PropertySpecificationsSchema,
-  propertyTypeOptions,
   validPostcode,
   type PropertySpecifications,
   scaleMoneyAmount,
@@ -14,6 +13,7 @@ import {
   type OwnedProperty,
   type PropertyInput,
 } from '@luxora/contracts';
+import { PropertyTypeSelect } from './property-type-select';
 import { AreaEditor } from './area-editor';
 import { auth } from './auth-provider';
 import { Button, Dialog, Input, Select, Textarea, useToast } from './ui';
@@ -66,6 +66,10 @@ export function PropertyForm({
   const [draftVersion, setDraftVersion] = useState<number>();
   const [drafts, setDrafts] = useState<{ id: string; title: string; version: number }[]>([]);
   const [draftMessage, setDraftMessage] = useState('');
+  const [draftBusy, setDraftBusy] = useState(false);
+  const [selectedDraft, setSelectedDraft] = useState('');
+  const [deleteDraftOpen, setDeleteDraftOpen] = useState(false);
+  const [deleteDraftError, setDeleteDraftError] = useState('');
   const refreshDrafts = useCallback(async () => {
     try {
       setDrafts(
@@ -111,6 +115,8 @@ export function PropertyForm({
     };
   }
   async function saveDraft() {
+    if (draftBusy || busy) return;
+    setDraftBusy(true);
     try {
       const id = draftId || crypto.randomUUID();
       const saved = await data(
@@ -127,6 +133,7 @@ export function PropertyForm({
         (value) => value as { id: string; version: number },
       );
       setDraftId(saved.id);
+      setSelectedDraft(saved.id);
       setDraftVersion(saved.version);
       setDraftMessage(
         'Draft saved. Files stay on this device; reselect them when resuming elsewhere.',
@@ -134,9 +141,13 @@ export function PropertyForm({
       await refreshDrafts();
     } catch (reason) {
       setDraftMessage(reason instanceof Error ? reason.message : 'Draft could not be saved.');
+    } finally {
+      setDraftBusy(false);
     }
   }
   async function resumeDraft(id: string) {
+    if (draftBusy || busy) return;
+    setDraftBusy(true);
     try {
       const saved = await data(
         await auth.request(`/inventory/drafts/${id}`),
@@ -168,6 +179,31 @@ export function PropertyForm({
       setDraftMessage('Draft restored. Add media before submitting.');
     } catch {
       setDraftMessage('This draft could not be restored.');
+    } finally {
+      setDraftBusy(false);
+    }
+  }
+  async function deleteSavedDraft() {
+    if (!selectedDraft || draftBusy) return;
+    setDraftBusy(true);
+    setDeleteDraftError('');
+    try {
+      const response = await auth.request(`/inventory/drafts/${selectedDraft}`, {
+        method: 'DELETE',
+      });
+      if (!response.ok) await data(response, (value) => value);
+      setDrafts((current) => current.filter((item) => item.id !== selectedDraft));
+      if (draftId === selectedDraft) {
+        setDraftId('');
+        setDraftVersion(undefined);
+      }
+      setSelectedDraft('');
+      setDeleteDraftOpen(false);
+      setDraftMessage('Saved draft deleted. The fields currently on this page have been kept.');
+    } catch (reason) {
+      setDeleteDraftError(reason instanceof Error ? reason.message : 'Draft could not be deleted.');
+    } finally {
+      setDraftBusy(false);
     }
   }
   const linkage = {
@@ -284,6 +320,7 @@ export function PropertyForm({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (draftBusy || busy) return;
     setBusy(true);
     setError('');
     setFieldErrors({});
@@ -481,19 +518,30 @@ export function PropertyForm({
 
   return (
     <form className="property-form" onSubmit={(event) => void submit(event)}>
-      <div className="section-heading">
+      <div className="listing-workspace-toolbar">
         <div>
-          <p className="eyebrow">Listing workspace</p>
-          <h2>{propertyId ? 'Update your listing' : 'Create a listing'}</h2>
+          <h2>{propertyId ? 'Update your listing' : 'Listing details'}</h2>
+          <p>Complete the details below. Save a draft to return to your work later.</p>
         </div>
-        <Button type="button" disabled={busy} onClick={() => setPreviewOpen(true)}>
-          Preview listing
-        </Button>
-        <Button type="button" disabled={busy} onClick={() => void saveDraft()}>
-          Save draft
-        </Button>
+        <div className="listing-toolbar-actions">
+          <Button disabled={busy || draftBusy} onClick={() => setPreviewOpen(true)}>
+            Preview listing
+          </Button>
+          <Button
+            variant="primary"
+            disabled={busy}
+            loading={draftBusy}
+            onClick={() => void saveDraft()}
+          >
+            Save draft
+          </Button>
+        </div>
       </div>
-      <p role="status">{draftMessage}</p>
+      {draftMessage && (
+        <p className="listing-draft-message" role="status">
+          {draftMessage}
+        </p>
+      )}
       <div className="listing-completeness" aria-label="Listing completeness">
         {[
           {
@@ -512,25 +560,81 @@ export function PropertyForm({
           </span>
         ))}
       </div>
-      {!propertyId && drafts.length > 0 && (
-        <Select
-          disabled={busy}
-          label="Resume a saved draft"
-          value={draftId}
-          onChange={(event) => {
-            if (event.target.value) void resumeDraft(event.target.value);
-          }}
-        >
-          <option value="">Choose a draft</option>
-          {drafts
-            .filter((item) => !('propertyId' in item && item.propertyId))
-            .map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.title}
-              </option>
-            ))}
-        </Select>
+      {drafts.filter((item) =>
+        propertyId
+          ? 'propertyId' in item && item.propertyId === propertyId
+          : !('propertyId' in item && item.propertyId),
+      ).length > 0 && (
+        <div className="listing-draft-panel">
+          <div className="listing-draft-heading">
+            <h3>Saved drafts</h3>
+            <p>Resume a saved copy or delete a draft you no longer need.</p>
+          </div>
+          <div className="listing-draft-controls">
+            <Select
+              disabled={busy || draftBusy}
+              label="Choose a draft"
+              value={selectedDraft}
+              onChange={(event) => setSelectedDraft(event.target.value)}
+            >
+              <option value="">Select a saved draft</option>
+              {drafts
+                .filter((item) =>
+                  propertyId
+                    ? 'propertyId' in item && item.propertyId === propertyId
+                    : !('propertyId' in item && item.propertyId),
+                )
+                .map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.title}
+                  </option>
+                ))}
+            </Select>
+            <Button
+              disabled={busy || draftBusy || !selectedDraft}
+              onClick={() => void resumeDraft(selectedDraft)}
+            >
+              Resume draft
+            </Button>
+            <Button
+              variant="quiet"
+              disabled={busy || draftBusy || !selectedDraft}
+              onClick={() => {
+                setDeleteDraftError('');
+                setDeleteDraftOpen(true);
+              }}
+            >
+              Delete draft
+            </Button>
+          </div>
+        </div>
       )}
+      <Dialog
+        open={deleteDraftOpen}
+        onClose={() => {
+          if (!draftBusy) setDeleteDraftOpen(false);
+        }}
+        title="Delete saved draft"
+        description="This permanently removes the saved draft. Your published listing and the fields currently on this page will not be changed."
+        className="draft-delete-dialog"
+      >
+        <p>
+          <strong>{drafts.find((item) => item.id === selectedDraft)?.title}</strong>
+        </p>
+        {deleteDraftError && (
+          <p role="alert" className="field-error">
+            {deleteDraftError}
+          </p>
+        )}
+        <div className="listing-toolbar-actions">
+          <Button disabled={draftBusy} onClick={() => setDeleteDraftOpen(false)}>
+            Cancel
+          </Button>
+          <Button variant="danger" loading={draftBusy} onClick={() => void deleteSavedDraft()}>
+            Delete draft
+          </Button>
+        </div>
+      </Dialog>
       <section>
         <h2>Organization and inventory</h2>
         <p className="field-hint">
@@ -613,21 +717,21 @@ export function PropertyForm({
           value={description}
           onChange={(event) => setDescription(event.target.value)}
         />
-        <Input
-          disabled={busy}
-          list="listing-property-types"
-          label="Property type"
-          error={fieldErrors.propertyType}
-          hint="For example: Apartment, Villa, House, Penthouse or Land."
-          required
-          value={propertyType}
-          onChange={(event) => setPropertyType(event.target.value)}
-        />
-        <datalist id="listing-property-types">
-          {propertyTypeOptions.map((value) => (
-            <option key={value} value={value} />
-          ))}
-        </datalist>
+        <div className="field">
+          <label htmlFor="listing-property-type">Property type</label>
+          <PropertyTypeSelect
+            id="listing-property-type"
+            value={propertyType}
+            onValueChange={setPropertyType}
+            required
+            disabled={busy}
+          />
+          {fieldErrors.propertyType && (
+            <p className="field-error" role="alert">
+              {fieldErrors.propertyType}
+            </p>
+          )}
+        </div>
         <div className="form-grid">
           <Input
             disabled={busy}

@@ -9,10 +9,12 @@ export function EnquiryDialog({
   property,
   open,
   onClose,
+  restoreFocus,
 }: {
   property: PropertyDetail;
   open: boolean;
   onClose: () => void;
+  restoreFocus?: () => void;
 }) {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -59,6 +61,7 @@ export function EnquiryDialog({
       onClose={onClose}
       title="Request a private viewing"
       description={`Send a viewing request for ${property.title}. This does not confirm a time.`}
+      restoreFocus={restoreFocus}
     >
       <form className="stacked-form" onSubmit={submit}>
         <Input

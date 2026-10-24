@@ -1,7 +1,9 @@
+'use client';
+
 import * as React from 'react';
 import { cn } from 'cn';
 
-function Input({ className, type, ...props }: React.ComponentProps<'input'>) {
+function Input({ className, type, onWheel, ...props }: React.ComponentProps<'input'>) {
   return (
     <input
       type={type}
@@ -11,6 +13,14 @@ function Input({ className, type, ...props }: React.ComponentProps<'input'>) {
         className,
       )}
       {...props}
+      onWheel={(event) => {
+        // Leave numeric editing before the browser applies its wheel step.
+        // Do not preventDefault: the page/dialog should continue scrolling.
+        if (type === 'number' && event.currentTarget === document.activeElement) {
+          event.currentTarget.blur();
+        }
+        onWheel?.(event);
+      }}
     />
   );
 }

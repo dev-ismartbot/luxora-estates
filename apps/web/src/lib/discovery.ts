@@ -8,6 +8,7 @@ import {
   PropertySearchResultSchema,
   PropertyStatsSchema,
   PublicBuilderSchema,
+  PaginatedPublicBuildersSchema,
   z,
   type PropertyCard,
   type PropertyDetail,
@@ -72,10 +73,26 @@ export function searchPropertyPage(query: PropertySearchQuery = {}) {
 }
 
 export const listBuilders = () => get('/users/builders', z.array(PublicBuilderSchema));
+export const listBuilderPage = (page: number, limit: number, query = '') => {
+  const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+  if (query.trim()) params.set('q', query.trim());
+  return get(`/users/builders?${params}`, PaginatedPublicBuildersSchema);
+};
 export const getBuilder = (id: string) =>
   get(`/users/builders/${encodeURIComponent(id)}`, PublicBuilderSchema);
 export const builderListings = (id: string) =>
   get(`/properties/builders/${encodeURIComponent(id)}`, z.array(PropertyCardSchema));
+export const builderListingsPage = (id: string, page: number, limit: number) => {
+  const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+  return get(
+    `/properties/builders/${encodeURIComponent(id)}?${params}`,
+    PropertySearchResultSchema,
+  ).then((result) =>
+    Array.isArray(result)
+      ? { items: result, total: result.length, page: 1, limit }
+      : { items: result.items, ...result.pagination },
+  );
+};
 export const getProperty = (id: string) =>
   get(`/properties/${encodeURIComponent(id)}`, PropertyDetailSchema);
 export const getCountries = () => get('/properties/countries', CountriesSchema);

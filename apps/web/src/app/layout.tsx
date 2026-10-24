@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import localFont from 'next/font/local';
 import './globals.css';
 import './chat.css';
+import './ui-consistency.css';
 import { AuthProvider } from '../components/auth-provider';
 import { SiteShell } from '../components/site-shell';
 import { ToastProvider } from '../components/ui';
@@ -24,18 +25,18 @@ const space = localFont({
 
 export const metadata: Metadata = {
   title: { default: 'Luxora Estates', template: '%s | Luxora Estates' },
-  description: 'A considered place to find your next home.',
-  keywords: ['luxury homes', 'property listings', 'real estate', 'property advisor'],
+  description: 'Discover exceptional properties for your next chapter.',
+  keywords: ['luxury properties', 'property listings', 'real estate', 'property advisor'],
   openGraph: {
     type: 'website',
     siteName: 'Luxora Estates',
     title: 'Luxora Estates',
-    description: 'A considered place to find your next home.',
+    description: 'Discover exceptional properties for your next chapter.',
   },
   twitter: {
     card: 'summary',
     title: 'Luxora Estates',
-    description: 'A considered place to find your next home.',
+    description: 'Discover exceptional properties for your next chapter.',
   },
 };
 export const viewport: Viewport = {

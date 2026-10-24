@@ -19,6 +19,39 @@ import {
 import { CurrencySelect, Price } from './currency';
 import { WorkspaceShell } from './site-shell';
 import { formatPrice, type DisplayPrice } from '../lib/price';
+import type { PropertyCard } from '@luxora/contracts';
+import { PropertyCards } from './property-cards';
+
+const cardFixture: PropertyCard = {
+  id: '00000000-0000-4000-8000-000000000001',
+  title: 'Example courtyard residence',
+  propertyType: 'Villa',
+  listingType: 'sale',
+  city: 'Bengaluru',
+  country: 'India',
+  bedrooms: 4,
+  bathrooms: 3,
+  price: { mode: 'fixed', currency: 'INR', amount: '24500000' },
+  legacyPriceText: null,
+  coverMedia: {
+    id: '00000000-0000-4000-8000-000000000011',
+    url: 'http://127.0.0.1:3000/luxora-editorial-hero.webp',
+    kind: 'image',
+    displayOrder: 0,
+    altText: 'Illustrative architectural artwork for this design example',
+  },
+  builder: {
+    id: '00000000-0000-4000-8000-000000000021',
+    name: 'Example builder',
+    company: 'Example Estates',
+    phone: null,
+    photoUrl: null,
+    bio: null,
+    specializations: [],
+    createdAt: '2026-01-01T00:00:00Z',
+  },
+  createdAt: '2026-01-01T00:00:00Z',
+};
 
 const samples = [
   { kind: 'fixed', currency: 'INR', amount: '12500000' },
@@ -32,6 +65,7 @@ export function DesignPreview() {
   const [drawer, setDrawer] = useState(false);
   const [validated, setValidated] = useState(false);
   const [message, setMessage] = useState('');
+  const [selectResult, setSelectResult] = useState('');
   const toast = useToast();
   return (
     <main className="preview container">
@@ -41,16 +75,85 @@ export function DesignPreview() {
         Component fixtures for review. All records, prices and actions below are examples, not
         inventory or commercial terms.
       </p>
+      <section className="preview-section" aria-labelledby="listing-cards-title">
+        <h2 id="listing-cards-title">Property card examples</h2>
+        <p className="muted">
+          Fictional design fixtures. The image is illustrative artwork; these are not available
+          properties.
+        </p>
+        <PropertyCards
+          properties={[
+            cardFixture,
+            {
+              ...cardFixture,
+              id: '00000000-0000-4000-8000-000000000002',
+              title: 'Example apartment with a longer title to review two-line wrapping',
+              propertyType: 'Apartment',
+              coverMedia: null,
+              bedrooms: 2,
+              bathrooms: 2,
+              price: { mode: 'contact', currency: 'INR' },
+            },
+            {
+              ...cardFixture,
+              id: '00000000-0000-4000-8000-000000000003',
+              title: 'Example penthouse',
+              propertyType: 'Penthouse',
+              coverMedia: {
+                ...cardFixture.coverMedia!,
+                url: 'http://127.0.0.1:3000/design-fixture-missing-photo.webp',
+              },
+              price: { mode: 'range', currency: 'INR', minimum: '35000000', maximum: '48000000' },
+            },
+          ]}
+        />
+      </section>
+      <section className="preview-section" aria-labelledby="select-check-title">
+        <h2 id="select-check-title">Dropdown form check</h2>
+        <p>
+          This local fixture does not save data. Check keyboard selection, required validation,
+          submitted values and Reset.
+        </p>
+        <form
+          className="stacked-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setSelectResult(JSON.stringify(Object.fromEntries(new FormData(event.currentTarget))));
+          }}
+        >
+          <Select label="Required selection" name="requiredChoice" required defaultValue="">
+            <option value="" disabled>
+              Choose an option
+            </option>
+            <option value="a">Option A</option>
+            <option value="b">Option B</option>
+          </Select>
+          <Select label="Reset to second option" name="resetChoice" defaultValue="second">
+            <option value="first">First option</option>
+            <option value="second">Second option</option>
+          </Select>
+          <Select label="Disabled selection" name="disabledChoice" disabled defaultValue="disabled">
+            <option value="disabled">Unavailable</option>
+          </Select>
+          <div>
+            <Button type="submit">Check values</Button>
+            <Button type="reset" onClick={() => setSelectResult('')}>
+              Reset
+            </Button>
+          </div>
+          <output aria-live="polite">{selectResult}</output>
+        </form>
+      </section>
       <section className="preview-section" aria-labelledby="tokens-title">
         <h2 id="tokens-title">Material & typography</h2>
         <div className="preview-grid">
           {[
-            ['Graphite', '#0A0B0D'],
-            ['Secondary', '#101216'],
-            ['Panel', '#14161A'],
-            ['Raised', '#1C1F25'],
-            ['Ivory', '#F3F1EC'],
-            ['Amber', '#C9A66B'],
+            ['Limestone', '#F5F2EC'],
+            ['Secondary', '#FBF9F5'],
+            ['Panel', '#FFFDFA'],
+            ['Raised', '#EEE9E1'],
+            ['Ink', '#181A18'],
+            ['Bronze', '#8B684B'],
           ].map(([label, color]) => (
             <div key={label}>
               <div className="swatch" style={{ background: color }} />
@@ -60,8 +163,8 @@ export function DesignPreview() {
             </div>
           ))}
         </div>
-        <h3>Space Grotesk / A considered perspective</h3>
-        <p>Geist / Readable details, clear choices. 0123456789</p>
+        <h3>Editorial headings / Georgia</h3>
+        <p>Interface text / Geist. Readable details, clear choices. 0123456789</p>
       </section>
       <section className="preview-section" aria-labelledby="controls-title">
         <h2 id="controls-title">Controls & states</h2>
@@ -227,8 +330,8 @@ export function DesignPreview() {
       <section className="preview-section" aria-labelledby="price-title">
         <h2 id="price-title">Currency & price formatting</h2>
         <p className="muted">
-          Select a display currency. No rate provider is connected in Step 7; cross-currency
-          examples explicitly show an unavailable rate.
+          Select a display currency. Conversion uses the shared exchange-rate service; original
+          prices remain visible when a rate is unavailable.
         </p>
         <CurrencySelect />
         <div className="preview-grid">
@@ -246,7 +349,7 @@ export function DesignPreview() {
       <section className="preview-section" aria-labelledby="shell-title">
         <h2 id="shell-title">Workspace shell fixtures</h2>
         <WorkspaceShell embedded kind="account" title="Account layout">
-          <Card>Account content area. Profile editing remains Step 8.</Card>
+          <Card>Account layout fixture. Open your profile to manage your account.</Card>
         </WorkspaceShell>
         <WorkspaceShell embedded kind="admin" title="Administration layout">
           <Card>Admin content area. No dashboard statistics or domain actions are simulated.</Card>

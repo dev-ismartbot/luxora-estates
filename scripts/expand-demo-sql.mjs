@@ -41,9 +41,7 @@ for (let index = 0; index < 294; index++) {
   const id = `d1000000-0000-4000-8000-${suffix}`;
   const owner = `d0000000-0000-4000-8000-00000000000${index % 2 ? 2 : 3}`;
   const title = `[DEMO] ${city} ${type} ${String(index + 7).padStart(3, '0')}`;
-  const features = JSON.stringify(
-    index % 2 ? ['Demo balcony', 'Demo gym'] : ['Demo garden', 'Demo pool'],
-  );
+  const features = JSON.stringify(index % 2 ? ['Balcony', 'Gym'] : ['Garden', 'Pool']);
   rows.push({ id, country, title });
   rows[rows.length - 1].sql =
     `INSERT INTO properties (id,owner_id,title,description,property_type,listing_type,status,street,city,country,zip,latitude,longitude,bedrooms,bathrooms,features,price_mode,price_currency,price_amount,created_at,updated_at,deleted_at) VALUES (${q(id)},${q(owner)},${q(title)},${q('FICTIONAL DEMO ONLY. This property, address, specifications and price are invented for application testing. It is not an available home or researched development.')},${q(type)},'sale','available',${q(`${index + 1} Fictional Demo Lane`)},${q(city)},${q(country)},'DEMO',NULL,NULL,${bedrooms},${bathrooms},${q(features)}::jsonb,'fixed',${q(currency)},${amount},now(),now(),NULL) ON CONFLICT (id) DO NOTHING;`;

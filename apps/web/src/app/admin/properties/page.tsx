@@ -10,10 +10,70 @@ import {
 } from '@luxora/contracts';
 import { auth, useAuth } from '../../../components/auth-provider';
 import { RoleGate } from '../../../components/role-gate';
-import { Badge, Button, Card, Skeleton, Textarea, useToast } from '../../../components/ui';
+import {
+  Badge,
+  Button,
+  Card,
+  Dialog,
+  Input,
+  Skeleton,
+  Textarea,
+  useToast,
+} from '../../../components/ui';
 
 type Tab = 'active' | 'pending' | 'requests';
 type Pending = AdminPendingRequests;
+type ModerationAction = {
+  key: string;
+  path: string;
+  method: 'PATCH' | 'DELETE';
+  title: string;
+  description: string;
+  confirmLabel: string;
+  variant: 'primary' | 'secondary' | 'danger';
+  supportsReason: boolean;
+};
+
+function ModerationPagination({
+  page,
+  total,
+  hasMore,
+  label,
+  onPageChange,
+}: {
+  page: number;
+  total?: number;
+  hasMore: boolean;
+  label: string;
+  onPageChange: (page: number) => void;
+}) {
+  const pageSize = 25;
+  const pageCount = total === undefined ? undefined : Math.ceil(total / pageSize);
+  if (!hasMore && page <= 1) return null;
+
+  return (
+    <nav className="admin-moderation-pagination" aria-label={`${label} pages`}>
+      <span className="admin-moderation-pagination-summary">
+        {total === undefined
+          ? `${label} · Page ${page}`
+          : `Showing ${total ? (page - 1) * pageSize + 1 : 0}–${Math.min(page * pageSize, total)} of ${total} ${label.toLowerCase()}`}
+      </span>
+      <div className="admin-moderation-pagination-controls">
+        <Button disabled={page <= 1} onClick={() => onPageChange(page - 1)}>
+          Previous
+        </Button>
+        {pageCount !== undefined && (
+          <span aria-live="polite">
+            Page {page} of {pageCount}
+          </span>
+        )}
+        <Button disabled={!hasMore} onClick={() => onPageChange(page + 1)}>
+          Next
+        </Button>
+      </div>
+    </nav>
+  );
+}
 async function parseData<T>(response: Response, parse: (value: unknown) => T): Promise<T> {
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(body.error?.message ?? 'The request could not be completed.');
@@ -60,14 +120,18 @@ export default function AdminPropertiesPage() {
   const toast = useToast();
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
+  const [activeTotal, setActiveTotal] = useState(0);
+  const [pendingTotal, setPendingTotal] = useState(0);
   const [tab, setTab] = useState<Tab>('pending');
   const [active, setActive] = useState<OwnedProperty[]>([]);
   const [pending, setPending] = useState<OwnedProperty[]>([]);
   const [requests, setRequests] = useState<Pending>({ editRequests: [], deletionRequests: [] });
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState('');
+  const [pendingAction, setPendingAction] = useState<ModerationAction | null>(null);
+  const [actionReason, setActionReason] = useState('');
+  const [actionError, setActionError] = useState('');
   const [error, setError] = useState('');
-  const [reason, setReason] = useState('');
   const [search, setSearch] = useState('');
 
   const refresh = useCallback(async () => {
@@ -84,6 +148,7 @@ export default function AdminPropertiesPage() {
             parseData(response, (value) =>
               (() => {
                 const result = value as { items: unknown[]; pagination: { total: number } };
+                setActiveTotal(result.pagination.total);
                 if (tab === 'active') setTotal(result.pagination.total);
                 return result.items.map((item) => OwnedPropertySchema.parse(item));
               })(),
@@ -95,6 +160,7 @@ export default function AdminPropertiesPage() {
             parseData(response, (value) =>
               (() => {
                 const result = value as { items: unknown[]; pagination: { total: number } };
+                setPendingTotal(result.pagination.total);
                 if (tab === 'pending') setTotal(result.pagination.total);
                 return result.items.map((item) => OwnedPropertySchema.parse(item));
               })(),
@@ -120,20 +186,39 @@ export default function AdminPropertiesPage() {
     if (ready && session?.user.role === 'admin') queueMicrotask(() => void refresh());
   }, [ready, session, refresh]);
 
-  async function act(key: string, path: string, method: string) {
-    setBusy(key);
+  function requestAction(action: ModerationAction) {
+    setActionReason('');
+    setActionError('');
+    setPendingAction(action);
+  }
+
+  async function act() {
+    if (!pendingAction) return;
+    const decisionReason = actionReason.trim();
+    if (pendingAction.supportsReason && decisionReason.length > 0 && decisionReason.length < 3) {
+      setActionError('Enter at least 3 characters, or leave the reason blank.');
+      return;
+    }
+    setBusy(pendingAction.key);
     setError('');
+    setActionError('');
     try {
-      const response = await auth.request(path, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(reason.trim() ? { reason: reason.trim() } : {}),
+      const response = await auth.request(pendingAction.path, {
+        method: pendingAction.method,
+        ...(pendingAction.supportsReason
+          ? {
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(decisionReason ? { reason: decisionReason } : {}),
+            }
+          : {}),
       });
       if (!response.ok) {
         const body = await response.json().catch(() => ({}));
         throw new Error(body.error?.message ?? 'The review action failed.');
       }
       toast('Review action completed.', 'success');
+      setPendingAction(null);
+      setActionReason('');
       await refresh();
     } catch (reason) {
       const message = reason instanceof Error ? reason.message : 'The review action failed.';
@@ -141,6 +226,7 @@ export default function AdminPropertiesPage() {
         `${message} The queues have been refreshed; review the current state before retrying.`,
       );
       toast(message, 'error');
+      setActionError(message);
       await refresh();
     } finally {
       setBusy('');
@@ -151,43 +237,12 @@ export default function AdminPropertiesPage() {
     `${item.title} ${item.city} ${item.country}`.toLowerCase().includes(search.toLowerCase()),
   );
   return (
-    <RoleGate role="admin">
+    <RoleGate role="admin" title="Listing moderation">
       <div className="admin-listings">
         <p>
           Review listing submissions, proposed changes, and removal requests. Every action rechecks
           the current listing state.
         </p>
-        <Textarea
-          label="Review decision reason"
-          hint="Record the evidence or explanation for your next decision."
-          value={reason}
-          maxLength={1000}
-          onChange={(event) => setReason(event.target.value)}
-        />
-        {tab === 'requests' && (
-          <nav className="pagination" aria-label="Review request pages">
-            <Button disabled={page === 1} onClick={() => setPage((value) => value - 1)}>
-              Previous
-            </Button>
-            <span>Page {page}</span>
-            <Button disabled={!requests.hasMore} onClick={() => setPage((value) => value + 1)}>
-              Next
-            </Button>
-          </nav>
-        )}
-        {tab !== 'requests' && (
-          <nav className="pagination" aria-label="Moderation pages">
-            <Button disabled={page === 1} onClick={() => setPage((value) => value - 1)}>
-              Previous
-            </Button>
-            <span>
-              Page {page} · {total} listings
-            </span>
-            <Button disabled={page * 25 >= total} onClick={() => setPage((value) => value + 1)}>
-              Next
-            </Button>
-          </nav>
-        )}
         <div className="admin-tabs" role="group" aria-label="Listing review queues">
           {(['active', 'pending', 'requests'] as const).map((name) => (
             <Button
@@ -200,9 +255,9 @@ export default function AdminPropertiesPage() {
               }}
             >
               {name === 'active'
-                ? `Active (${active.length})`
+                ? `Active (${activeTotal})`
                 : name === 'pending'
-                  ? `New listings (${pending.length})`
+                  ? `New listings (${pendingTotal})`
                   : `Requests (${requests.editRequests.length + requests.deletionRequests.length})`}
             </Button>
           ))}
@@ -218,10 +273,16 @@ export default function AdminPropertiesPage() {
           <>
             {tab === 'active' && (
               <>
-                <label className="field">
-                  <span>Search active listings</span>
-                  <input value={search} onChange={(event) => setSearch(event.target.value)} />
-                </label>
+                <Input
+                  label="Search active listings"
+                  type="search"
+                  placeholder="Title, city or country"
+                  value={search}
+                  onChange={(event) => {
+                    setSearch(event.target.value);
+                    setPage(1);
+                  }}
+                />
                 {activeResults.length === 0 ? (
                   <Card>
                     <p>No active listings match this search.</p>
@@ -233,66 +294,95 @@ export default function AdminPropertiesPage() {
                       <Button
                         variant="danger"
                         loading={busy === `delete-${property.id}`}
-                        onClick={() => {
-                          if (
-                            window.confirm(
-                              `Remove “${property.title}” from active listings? This hides it and releases its allowance.`,
-                            )
-                          )
-                            void act(
-                              `delete-${property.id}`,
-                              `/properties/admin/direct-delete/${property.id}`,
-                              'DELETE',
-                            );
-                        }}
+                        onClick={() =>
+                          requestAction({
+                            key: `delete-${property.id}`,
+                            path: `/properties/admin/direct-delete/${property.id}`,
+                            method: 'DELETE',
+                            title: `Remove “${property.title}”?`,
+                            description:
+                              'This will hide the property from public search and release its listing allowance.',
+                            confirmLabel: 'Remove listing',
+                            variant: 'danger',
+                            supportsReason: false,
+                          })
+                        }
                       >
                         Remove active listing
                       </Button>
                     </Card>
                   ))
                 )}
+                <ModerationPagination
+                  page={page}
+                  total={total}
+                  hasMore={page * 25 < total}
+                  label="Active listings"
+                  onPageChange={setPage}
+                />
               </>
             )}
-            {tab === 'pending' &&
-              (pending.length === 0 ? (
-                <Card>
-                  <p>No new listings are waiting for review.</p>
-                </Card>
-              ) : (
-                pending.map((property) => (
-                  <Card className="review-card" key={property.id}>
-                    <ListingSummary property={property} />
-                    <div className="listing-actions">
-                      <Button
-                        variant="primary"
-                        loading={busy === `approve-${property.id}`}
-                        onClick={() =>
-                          void act(
-                            `approve-${property.id}`,
-                            `/properties/admin/approve/${property.id}`,
-                            'PATCH',
-                          )
-                        }
-                      >
-                        Approve and publish
-                      </Button>
-                      <Button
-                        variant="danger"
-                        loading={busy === `reject-${property.id}`}
-                        onClick={() =>
-                          void act(
-                            `reject-${property.id}`,
-                            `/properties/admin/reject/${property.id}`,
-                            'PATCH',
-                          )
-                        }
-                      >
-                        Reject
-                      </Button>
-                    </div>
+            {tab === 'pending' && (
+              <>
+                {pending.length === 0 ? (
+                  <Card>
+                    <p>No new listings are waiting for review.</p>
                   </Card>
-                ))
-              ))}
+                ) : (
+                  pending.map((property) => (
+                    <Card className="review-card" key={property.id}>
+                      <ListingSummary property={property} />
+                      <div className="listing-actions">
+                        <Button
+                          variant="primary"
+                          loading={busy === `approve-${property.id}`}
+                          onClick={() =>
+                            requestAction({
+                              key: `approve-${property.id}`,
+                              path: `/properties/admin/approve/${property.id}`,
+                              method: 'PATCH',
+                              title: `Publish “${property.title}”?`,
+                              description:
+                                'The listing will become visible in public property search.',
+                              confirmLabel: 'Approve and publish',
+                              variant: 'primary',
+                              supportsReason: true,
+                            })
+                          }
+                        >
+                          Approve and publish
+                        </Button>
+                        <Button
+                          variant="danger"
+                          loading={busy === `reject-${property.id}`}
+                          onClick={() =>
+                            requestAction({
+                              key: `reject-${property.id}`,
+                              path: `/properties/admin/reject/${property.id}`,
+                              method: 'PATCH',
+                              title: `Reject “${property.title}”?`,
+                              description: 'The listing submission will be marked as rejected.',
+                              confirmLabel: 'Reject listing',
+                              variant: 'danger',
+                              supportsReason: true,
+                            })
+                          }
+                        >
+                          Reject
+                        </Button>
+                      </div>
+                    </Card>
+                  ))
+                )}
+                <ModerationPagination
+                  page={page}
+                  total={total}
+                  hasMore={page * 25 < total}
+                  label="New listings"
+                  onPageChange={setPage}
+                />
+              </>
+            )}
             {tab === 'requests' && (
               <>
                 <h2>Proposed edits</h2>
@@ -302,7 +392,7 @@ export default function AdminPropertiesPage() {
                   </Card>
                 )}
                 {requests.editRequests.map((request) => (
-                  <Card className="review-card" key={request.requestId}>
+                  <Card className="review-card review-card-edit" key={request.requestId}>
                     <ListingSummary property={request.property} />
                     <h4>Proposed version</h4>
                     <div className="table-frame">
@@ -382,11 +472,17 @@ export default function AdminPropertiesPage() {
                         variant="primary"
                         loading={busy === `edit-approve-${request.requestId}`}
                         onClick={() =>
-                          void act(
-                            `edit-approve-${request.requestId}`,
-                            `/properties/admin/approve-edit/${request.requestId}`,
-                            'PATCH',
-                          )
+                          requestAction({
+                            key: `edit-approve-${request.requestId}`,
+                            path: `/properties/admin/approve-edit/${request.requestId}`,
+                            method: 'PATCH',
+                            title: `Apply proposed changes to “${request.property.title}”?`,
+                            description:
+                              'The proposed edits will replace the current listing details.',
+                            confirmLabel: 'Approve changes',
+                            variant: 'primary',
+                            supportsReason: true,
+                          })
                         }
                       >
                         Approve changes
@@ -395,11 +491,16 @@ export default function AdminPropertiesPage() {
                         variant="danger"
                         loading={busy === `edit-reject-${request.requestId}`}
                         onClick={() =>
-                          void act(
-                            `edit-reject-${request.requestId}`,
-                            `/properties/admin/reject-edit/${request.requestId}`,
-                            'DELETE',
-                          )
+                          requestAction({
+                            key: `edit-reject-${request.requestId}`,
+                            path: `/properties/admin/reject-edit/${request.requestId}`,
+                            method: 'DELETE',
+                            title: `Reject proposed changes for “${request.property.title}”?`,
+                            description: 'The proposed version will be discarded.',
+                            confirmLabel: 'Reject changes',
+                            variant: 'danger',
+                            supportsReason: true,
+                          })
                         }
                       >
                         Reject changes
@@ -422,11 +523,16 @@ export default function AdminPropertiesPage() {
                         variant="danger"
                         loading={busy === `delete-approve-${request.property.id}`}
                         onClick={() =>
-                          void act(
-                            `delete-approve-${request.property.id}`,
-                            `/properties/admin/approve-delete/${request.property.id}`,
-                            'DELETE',
-                          )
+                          requestAction({
+                            key: `delete-approve-${request.property.id}`,
+                            path: `/properties/admin/approve-delete/${request.property.id}`,
+                            method: 'DELETE',
+                            title: `Approve removal of “${request.property.title}”?`,
+                            description: 'The property will be removed from public listings.',
+                            confirmLabel: 'Approve removal',
+                            variant: 'danger',
+                            supportsReason: true,
+                          })
                         }
                       >
                         Approve removal
@@ -435,11 +541,17 @@ export default function AdminPropertiesPage() {
                         variant="secondary"
                         loading={busy === `delete-reject-${request.property.id}`}
                         onClick={() =>
-                          void act(
-                            `delete-reject-${request.property.id}`,
-                            `/properties/admin/reject-delete/${request.property.id}`,
-                            'PATCH',
-                          )
+                          requestAction({
+                            key: `delete-reject-${request.property.id}`,
+                            path: `/properties/admin/reject-delete/${request.property.id}`,
+                            method: 'PATCH',
+                            title: `Keep “${request.property.title}” listed?`,
+                            description:
+                              'This rejects the removal request and restores the listing.',
+                            confirmLabel: 'Restore listing',
+                            variant: 'secondary',
+                            supportsReason: true,
+                          })
                         }
                       >
                         Restore listing
@@ -447,11 +559,75 @@ export default function AdminPropertiesPage() {
                     </div>
                   </Card>
                 ))}
+                <ModerationPagination
+                  page={page}
+                  hasMore={Boolean(requests.hasMore)}
+                  label="Review requests"
+                  onPageChange={setPage}
+                />
               </>
             )}
           </>
         )}
       </div>
+      <Dialog
+        open={pendingAction !== null}
+        onClose={() => {
+          setPendingAction(null);
+          setActionError('');
+        }}
+        title={pendingAction?.title ?? 'Confirm moderation action'}
+        description={pendingAction?.description}
+        className="moderation-action-dialog"
+      >
+        {pendingAction && (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void act();
+            }}
+          >
+            {pendingAction.supportsReason ? (
+              <Textarea
+                label="Decision reason (optional)"
+                hint="This note is saved with this decision. Leave blank if you do not need to record a reason."
+                value={actionReason}
+                maxLength={1000}
+                error={actionError}
+                onChange={(event) => {
+                  setActionReason(event.target.value);
+                  setActionError('');
+                }}
+              />
+            ) : (
+              <p className="muted moderation-audit-note">
+                This action is recorded in the listing audit history.
+              </p>
+            )}
+            {!pendingAction.supportsReason && actionError && (
+              <p className="field-error" role="alert">
+                {actionError}
+              </p>
+            )}
+            <div className="dialog-actions">
+              <Button
+                variant="secondary"
+                disabled={busy === pendingAction.key}
+                onClick={() => setPendingAction(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                variant={pendingAction.variant}
+                loading={busy === pendingAction.key}
+              >
+                {pendingAction.confirmLabel}
+              </Button>
+            </div>
+          </form>
+        )}
+      </Dialog>
     </RoleGate>
   );
 }

@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
 import { auth } from './auth-provider';
-import { Button, Input, Select, Textarea, ErrorState } from './ui';
+import { Button, Input, Select, Textarea, ErrorState, Card } from './ui';
 type Row = {
   id: string;
   name?: string;
@@ -33,6 +33,8 @@ export function InventoryWorkspace() {
   const [kind, setKind] = useState('organizations');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [formVersion, setFormVersion] = useState(0);
   const [message, setMessage] = useState('');
   const [organizationId, setOrganizationId] = useState('');
   const [developmentId, setDevelopmentId] = useState('');
@@ -50,12 +52,20 @@ export function InventoryWorkspace() {
     });
   }
   useEffect(() => {
-    queueMicrotask(() => void load().catch((reason) => setError(reason.message)));
+    queueMicrotask(
+      () =>
+        void load()
+          .catch((reason) =>
+            setError(reason instanceof Error ? reason.message : 'Inventory unavailable.'),
+          )
+          .finally(() => setLoading(false)),
+    );
   }, []);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
     setError('');
+    setMessage('');
     const form = event.currentTarget;
     const values = Object.fromEntries(new FormData(form));
     let input: Record<string, unknown>;
@@ -124,37 +134,64 @@ export function InventoryWorkspace() {
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error?.message ?? 'Record could not be saved.');
-      await load();
       form.reset();
-      setMessage('Saved successfully. You can now link this inventory to a listing.');
+      setDevelopmentId('');
+      setFormVersion((value) => value + 1);
+      setMessage('Record saved.');
+      try {
+        await load();
+      } catch {
+        setError(
+          'Your record was saved, but the inventory could not be refreshed. Retry loading before adding it again.',
+        );
+      }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Save failed.');
     } finally {
       setBusy(false);
     }
   }
-  const projects = inventory.developments.filter(
-    (item) => !organizationId || item.organizationId === organizationId,
-  );
+  const projects = inventory.developments.filter((item) => item.organizationId === organizationId);
   return (
     <section className="inventory-workspace">
       <div className="section-heading">
         <div>
-          <p className="eyebrow">Builder workspace</p>
-          <h2>Organizations & inventory</h2>
           <p>
-            Organize developments, configurations and individual properties before creating an
-            offer.
+            Start with an organization, then add its developments, buildings and units. Link this
+            inventory when submitting a listing.
           </p>
         </div>
         <Link href="/sell" className="button button-primary">
           Create listing
         </Link>
       </div>
-      {error && <ErrorState>{error}</ErrorState>}
-      <p role="status">{message}</p>
+      {error && (
+        <ErrorState>
+          {error}
+          <Button
+            disabled={busy || loading}
+            onClick={() => {
+              setError('');
+              setLoading(true);
+              void load()
+                .catch((reason) =>
+                  setError(reason instanceof Error ? reason.message : 'Inventory unavailable.'),
+                )
+                .finally(() => setLoading(false));
+            }}
+          >
+            Retry loading
+          </Button>
+        </ErrorState>
+      )}
+      {message && (
+        <p role="status" className="inventory-success">
+          {message}
+        </p>
+      )}
+      {loading && <p role="status">Loading inventory…</p>}
       <div className="inventory-layout">
-        <section>
+        <section className="inventory-records" aria-label="Your inventory">
           <h2>Your inventory</h2>
           {Object.entries(inventory).map(([key, items]) => (
             <section className="inventory-group" key={key}>
@@ -173,7 +210,10 @@ export function InventoryWorkspace() {
                           {item.city}, {item.country}
                         </span>
                       )}
-                      <small>{item.id}</small>
+                      <details className="inventory-reference">
+                        <summary>Record reference</summary>
+                        <code>{item.id}</code>
+                      </details>
                     </li>
                   ))}
                 </ul>
@@ -183,160 +223,217 @@ export function InventoryWorkspace() {
             </section>
           ))}
         </section>
-        <form className="property-form" onSubmit={(event) => void submit(event)}>
-          <h2>Add inventory</h2>
-          <Select
-            label="Record type"
-            value={kind}
-            onChange={(event) => {
-              setKind(event.target.value);
-              setMessage('');
-            }}
+        <Card className="inventory-editor">
+          <form
+            key={`${kind}:${organizationId}:${developmentId}:${formVersion}`}
+            className="inventory-form"
+            onSubmit={(event) => void submit(event)}
           >
-            {[
-              ['organizations', 'Organization'],
-              ['developments', 'Development'],
-              ['buildings', 'Building / tower'],
-              ['unit-types', 'Unit configuration'],
-              ['assets', 'Individual asset'],
-              ['offices', 'Office / branch'],
-            ].map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </Select>
-          {kind !== 'organizations' && (
-            <Select
-              label="Organization"
-              required
-              value={organizationId}
-              onChange={(event) => {
-                setOrganizationId(event.target.value);
-                setDevelopmentId('');
-              }}
-            >
-              <option value="">Choose organization</option>
-              {inventory.organizations.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </Select>
-          )}
-          {['buildings', 'unit-types', 'assets'].includes(kind) && (
-            <Select
-              label="Development"
-              required={kind !== 'assets'}
-              value={developmentId}
-              onChange={(event) => setDevelopmentId(event.target.value)}
-            >
-              <option value="">
-                {kind === 'assets' ? 'Standalone asset' : 'Choose development'}
-              </option>
-              {projects.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </Select>
-          )}
-          {kind !== 'assets' && <Input label="Name" name="name" required maxLength={160} />}
-          {kind === 'organizations' && (
-            <>
-              <Input label="Legal name" name="legalName" required maxLength={200} />
-              <Input
-                label="Country code"
-                name="countryCode"
-                hint="Two-letter ISO code, such as IN, US, GB or AE."
-                pattern="[A-Za-z]{2}"
-                maxLength={2}
-                required
-              />
-              <Input label="Website" name="website" type="url" />
-            </>
-          )}
-          {['developments', 'assets', 'offices'].includes(kind) && (
-            <>
-              <Input label="Country" name="country" required />
-              <Input label="City" name="city" required />
-            </>
-          )}
-          {kind === 'offices' && (
-            <>
-              <Input label="Office address" name="address" maxLength={500} />
-              <Input label="Office phone" name="phone" maxLength={40} />
-            </>
-          )}
-          {kind === 'developments' && (
-            <>
-              <Textarea label="Description" name="description" required maxLength={10000} />
-              <Select label="Construction status" name="status">
-                <option value="planned">Planned</option>
-                <option value="under_construction">Under construction</option>
-                <option value="ready">Ready</option>
-              </Select>
-              <Textarea label="Amenities" name="amenities" hint="One per line" />
-            </>
-          )}
-          {kind === 'buildings' && (
-            <Input label="Total floors" name="totalFloors" type="number" min="1" step="1" />
-          )}
-          {kind === 'unit-types' && (
-            <>
-              <Input label="Bedrooms" name="bedrooms" type="number" min="0" step="1" required />
-              <Input label="Bathrooms" name="bathrooms" type="number" min="0" step="1" required />
-              <Input label="Area" name="area" type="number" min="0.0001" step="0.0001" />
-              <Select label="Area unit" name="areaUnit">
-                {['sqft', 'sqm', 'acre', 'hectare'].map((value) => (
-                  <option key={value}>{value}</option>
+            <h2>Add inventory</h2>
+            <p className="muted">
+              Choose a record type. Required fields must be completed before saving.
+            </p>
+            <fieldset disabled={busy || loading}>
+              <Select
+                label="Record type"
+                value={kind}
+                onChange={(event) => {
+                  setKind(event.target.value);
+                  setMessage('');
+                  setError('');
+                  setDevelopmentId('');
+                }}
+              >
+                {[
+                  ['organizations', 'Organization'],
+                  ['developments', 'Development'],
+                  ['buildings', 'Building / tower'],
+                  ['unit-types', 'Unit configuration'],
+                  ['assets', 'Individual asset'],
+                  ['offices', 'Office / branch'],
+                ].map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
                 ))}
               </Select>
-              <Select label="Area basis" name="areaBasis">
-                {['carpet', 'built_up', 'saleable', 'plot'].map((value) => (
-                  <option key={value}>{value}</option>
-                ))}
-              </Select>
-            </>
-          )}
-          {kind === 'assets' && (
-            <>
-              <Input label="Unique asset reference" name="reference" required />
-              <Select label="Asset type" name="kind">
-                {['apartment', 'house', 'land', 'other'].map((value) => (
-                  <option key={value}>{value}</option>
-                ))}
-              </Select>
-              {developmentId && (
+              {kind !== 'organizations' && inventory.organizations.length === 0 && !loading && (
+                <p className="inventory-guidance">
+                  Create an organization first to add this record type.
+                </p>
+              )}
+              {['buildings', 'unit-types'].includes(kind) &&
+                organizationId &&
+                projects.length === 0 && (
+                  <p className="inventory-guidance">
+                    Add a development to this organization first.
+                  </p>
+                )}
+              {kind !== 'organizations' && (
+                <Select
+                  label="Organization"
+                  required
+                  value={organizationId}
+                  onChange={(event) => {
+                    setOrganizationId(event.target.value);
+                    setDevelopmentId('');
+                  }}
+                >
+                  <option value="">Choose organization</option>
+                  {inventory.organizations.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </Select>
+              )}
+              {['buildings', 'unit-types', 'assets'].includes(kind) && (
+                <Select
+                  label="Development"
+                  required={kind !== 'assets'}
+                  value={developmentId}
+                  onChange={(event) => setDevelopmentId(event.target.value)}
+                >
+                  <option value="">
+                    {kind === 'assets' ? 'Standalone asset' : 'Choose development'}
+                  </option>
+                  {projects.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </Select>
+              )}
+              {kind !== 'assets' && (
+                <Input
+                  label="Name"
+                  name="name"
+                  required
+                  minLength={kind === 'organizations' || kind === 'developments' ? 2 : 1}
+                  maxLength={kind === 'developments' ? 200 : 160}
+                />
+              )}
+              {kind === 'organizations' && (
                 <>
-                  <Select label="Building (optional)" name="buildingId">
-                    <option value="">Not specified</option>
-                    {inventory.buildings
-                      .filter((item) => item.developmentId === developmentId)
-                      .map((item) => (
-                        <option key={item.id} value={item.id}>
-                          {item.name}
-                        </option>
-                      ))}
+                  <Input
+                    label="Legal name"
+                    name="legalName"
+                    required
+                    minLength={2}
+                    maxLength={200}
+                  />
+                  <Input
+                    label="Country code"
+                    name="countryCode"
+                    hint="Two-letter ISO code, such as IN, US, GB or AE."
+                    pattern="[A-Za-z]{2}"
+                    maxLength={2}
+                    required
+                  />
+                  <Input label="Website" name="website" type="url" />
+                </>
+              )}
+              {['developments', 'assets', 'offices'].includes(kind) && (
+                <>
+                  <Input label="Country" name="country" required />
+                  <Input label="City" name="city" required />
+                </>
+              )}
+              {kind === 'offices' && (
+                <>
+                  <Input label="Office address" name="address" maxLength={500} />
+                  <Input label="Office phone" name="phone" maxLength={40} />
+                </>
+              )}
+              {kind === 'developments' && (
+                <>
+                  <Textarea label="Description" name="description" required maxLength={10000} />
+                  <Select label="Construction status" name="status">
+                    <option value="planned">Planned</option>
+                    <option value="under_construction">Under construction</option>
+                    <option value="ready">Ready</option>
                   </Select>
-                  <Select label="Unit configuration (optional)" name="unitTypeId">
-                    <option value="">Not specified</option>
-                    {inventory.unitTypes
-                      .filter((item) => item.developmentId === developmentId)
-                      .map((item) => (
-                        <option key={item.id} value={item.id}>
-                          {item.name}
-                        </option>
-                      ))}
+                  <Textarea label="Amenities" name="amenities" hint="One per line" />
+                </>
+              )}
+              {kind === 'buildings' && (
+                <Input label="Total floors" name="totalFloors" type="number" min="1" step="1" />
+              )}
+              {kind === 'unit-types' && (
+                <>
+                  <Input label="Bedrooms" name="bedrooms" type="number" min="0" step="1" required />
+                  <Input
+                    label="Bathrooms"
+                    name="bathrooms"
+                    type="number"
+                    min="0"
+                    step="1"
+                    required
+                  />
+                  <Input label="Area" name="area" type="number" min="0.0001" step="0.0001" />
+                  <Select label="Area unit" name="areaUnit">
+                    {['sqft', 'sqm', 'acre', 'hectare'].map((value) => (
+                      <option key={value}>{value}</option>
+                    ))}
+                  </Select>
+                  <Select label="Area basis" name="areaBasis">
+                    {['carpet', 'built_up', 'saleable', 'plot'].map((value) => (
+                      <option key={value}>{value}</option>
+                    ))}
                   </Select>
                 </>
               )}
-            </>
-          )}
-          <Button type="submit" variant="primary" loading={busy}>
-            Save record
-          </Button>
-        </form>
+              {kind === 'assets' && (
+                <>
+                  <Input label="Unique asset reference" name="reference" required />
+                  <Select label="Asset type" name="kind">
+                    {['apartment', 'house', 'land', 'other'].map((value) => (
+                      <option key={value}>{value}</option>
+                    ))}
+                  </Select>
+                  {developmentId && (
+                    <>
+                      <Select label="Building (optional)" name="buildingId">
+                        <option value="">Not specified</option>
+                        {inventory.buildings
+                          .filter((item) => item.developmentId === developmentId)
+                          .map((item) => (
+                            <option key={item.id} value={item.id}>
+                              {item.name}
+                            </option>
+                          ))}
+                      </Select>
+                      <Select label="Unit configuration (optional)" name="unitTypeId">
+                        <option value="">Not specified</option>
+                        {inventory.unitTypes
+                          .filter((item) => item.developmentId === developmentId)
+                          .map((item) => (
+                            <option key={item.id} value={item.id}>
+                              {item.name}
+                            </option>
+                          ))}
+                      </Select>
+                    </>
+                  )}
+                </>
+              )}
+            </fieldset>
+            <div className="inventory-form-actions">
+              <Button
+                type="submit"
+                variant="primary"
+                loading={busy}
+                disabled={
+                  loading ||
+                  (kind !== 'organizations' && !organizationId) ||
+                  (['buildings', 'unit-types'].includes(kind) && !developmentId)
+                }
+              >
+                Save record
+              </Button>
+            </div>
+          </form>
+        </Card>
       </div>
     </section>
   );

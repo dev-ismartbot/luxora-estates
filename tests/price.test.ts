@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { convertAmount, formatMoney, formatPrice, isCurrency } from '../apps/web/src/lib/price.js';
-import { convertCurrencyAmount } from '@luxora/contracts';
+import { ExchangeRatesSchema, convertCurrencyAmount } from '@luxora/contracts';
 
 test('money formatting retains decimals and integers beyond Number precision in all supported currencies', () => {
   for (const currency of ['INR', 'USD', 'EUR', 'GBP', 'AED'] as const) {
@@ -51,4 +51,27 @@ test('multi-currency conversion uses explicit INR rates and reports missing pair
   );
   assert.equal(convertCurrencyAmount('100', 'USD', 'AED', { ...rates, AED: null }), null);
   assert.throws(() => convertCurrencyAmount('1.001', 'USD', 'INR', rates));
+});
+
+test('live exchange-rate contract preserves precision separately from currency amounts', () => {
+  const snapshot = {
+    base: 'INR',
+    ratesToInr: {
+      INR: '1',
+      USD: '83.123456',
+      EUR: '90.12345',
+      GBP: '105.123456789',
+      AED: '22.654321',
+    },
+    updatedAt: '2026-10-22T00:00:00.000Z',
+  };
+  assert.deepEqual(ExchangeRatesSchema.parse(snapshot), snapshot);
+  for (const rate of ['0', '-1', 'NaN', 'Infinity'])
+    assert.equal(
+      ExchangeRatesSchema.safeParse({
+        ...snapshot,
+        ratesToInr: { ...snapshot.ratesToInr, USD: rate },
+      }).success,
+      false,
+    );
 });

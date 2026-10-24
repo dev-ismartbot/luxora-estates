@@ -12,6 +12,7 @@ import {
   useRef,
   useState,
   type ButtonHTMLAttributes,
+  type Ref,
   type InputHTMLAttributes,
   type ReactNode,
   type SelectHTMLAttributes,
@@ -28,6 +29,7 @@ export function Button({
 }: ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: 'primary' | 'secondary' | 'quiet' | 'danger';
   loading?: boolean;
+  ref?: Ref<HTMLButtonElement>;
 }) {
   return (
     <ShadcnButton
@@ -220,7 +222,7 @@ export function EmptyState({
         —
       </span>
       <h3>{title}</h3>
-      <p>{children}</p>
+      <div className="state-description">{children}</div>
       {action}
     </div>
   );
@@ -237,7 +239,7 @@ export function ErrorState({
   return (
     <div className="error-state" role="alert">
       <h3>{title}</h3>
-      <p>{children}</p>
+      <div className="state-description">{children}</div>
       {onRetry && <Button onClick={onRetry}>Try again</Button>}
     </div>
   );
@@ -297,6 +299,7 @@ export function Dialog({
   drawer = false,
   className = '',
   initialFocus,
+  restoreFocus,
 }: {
   open: boolean;
   onClose: () => void;
@@ -306,7 +309,9 @@ export function Dialog({
   drawer?: boolean;
   className?: string;
   initialFocus?: string;
+  restoreFocus?: () => void;
 }) {
+  const opener = useRef<HTMLElement | null>(null);
   return (
     <DialogPrimitive.Root
       open={open}
@@ -318,8 +323,19 @@ export function Dialog({
         <DialogPrimitive.Overlay className="modal-backdrop" />
         <DialogPrimitive.Content
           className={`${drawer ? 'dialog drawer' : 'dialog'} ${className}`.trim()}
-          aria-describedby={undefined}
+          {...(!description ? { 'aria-describedby': undefined } : {})}
+          onCloseAutoFocus={(event) => {
+            if (restoreFocus) {
+              event.preventDefault();
+              restoreFocus();
+            } else if (opener.current?.isConnected) {
+              event.preventDefault();
+              opener.current.focus();
+            }
+          }}
           onOpenAutoFocus={(event) => {
+            opener.current =
+              document.activeElement instanceof HTMLElement ? document.activeElement : null;
             if (initialFocus) {
               const target = event.currentTarget;
               if (target instanceof HTMLElement) {

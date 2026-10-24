@@ -2,7 +2,7 @@
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { authBase } from './auth-provider';
-import { Button, Input, Card } from './ui';
+import { Button, Input } from './ui';
 export function AccountRecovery({
   mode,
 }: {
@@ -67,55 +67,66 @@ export function AccountRecovery({
   }
   return (
     <main className="container auth-panel">
-      <Card>
-        <p className="eyebrow">Account security</p>
-        <h1>
-          {mode === 'forgot'
-            ? 'Reset your password'
-            : mode === 'reset'
-              ? 'Choose a new password'
-              : 'Verify your email'}
-        </h1>
-        <form onSubmit={(event) => void submit(event)}>
-          {(mode === 'forgot' || mode === 'request-verification') && (
-            <Input label="Email address" type="email" name="email" autoComplete="email" required />
-          )}
-          {mode === 'reset' && (
-            <Input
-              label="New password"
-              type="password"
-              name="password"
-              autoComplete="new-password"
-              minLength={8}
-              maxLength={1024}
-              pattern="(?=.*[A-Z])(?=.*[0-9]).*"
-              hint="At least 8 characters, including an uppercase letter and a number."
-              required
-            />
-          )}
-          <p role="status">{message}</p>
-          {error && (
-            <p role="alert" className="field-error">
-              {error}
-            </p>
-          )}
-          <Button
-            type="submit"
-            variant="primary"
-            loading={busy}
-            disabled={!!message && (mode === 'reset' || mode === 'verify')}
+      <p className="eyebrow">Account security</p>
+      <h1>
+        {mode === 'forgot'
+          ? 'Reset your password'
+          : mode === 'reset'
+            ? 'Choose a new password'
+            : 'Verify your email'}
+      </h1>
+      <p className="muted">
+        {mode === 'forgot'
+          ? 'Enter your account email to request a reset link.'
+          : mode === 'reset'
+            ? 'Choose a secure password for your account.'
+            : mode === 'request-verification'
+              ? 'Request a new verification link for your account email.'
+              : 'Confirm your email using the link sent to your inbox.'}
+      </p>
+      <form onSubmit={(event) => void submit(event)} aria-busy={busy}>
+        {(mode === 'forgot' || mode === 'request-verification') && (
+          <Input label="Email address" type="email" name="email" autoComplete="email" required />
+        )}
+        {mode === 'reset' && (
+          <Input
+            label="New password"
+            type="password"
+            name="password"
+            autoComplete="new-password"
+            minLength={8}
+            maxLength={1024}
+            pattern="(?=.*[A-Z])(?=.*[0-9]).*"
+            hint="At least 8 characters, including an uppercase letter and a number."
+            required
+          />
+        )}
+        {message && <p role="status">{message}</p>}
+        {error && (
+          <p role="alert" className="field-error">
+            {error}
+          </p>
+        )}
+        {(mode === 'reset' || mode === 'verify') && error && (
+          <Link
+            className="text-link"
+            href={mode === 'reset' ? '/forgot-password' : '/request-verification'}
           >
-            {mode === 'reset'
-              ? 'Update password'
-              : mode === 'verify'
-                ? 'Verify email'
-                : 'Send email'}
-          </Button>
-        </form>
-        <Link href="/login" className="text-link">
-          Return to sign in
-        </Link>
-      </Card>
+            Request a new link
+          </Link>
+        )}
+        <Button
+          type="submit"
+          variant="primary"
+          loading={busy}
+          disabled={!!message && (mode === 'reset' || mode === 'verify')}
+        >
+          {mode === 'reset' ? 'Update password' : mode === 'verify' ? 'Verify email' : 'Send email'}
+        </Button>
+      </form>
+      <Link href="/login" className="text-link">
+        Return to sign in
+      </Link>
     </main>
   );
 }

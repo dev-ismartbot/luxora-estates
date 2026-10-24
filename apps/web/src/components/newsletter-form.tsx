@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useRef, useState, type FormEvent } from 'react';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -54,6 +55,9 @@ export function NewsletterForm({ compact = false }: { compact?: boolean }) {
       <Button className="button button-primary" type="submit" disabled={pending}>
         {pending ? 'Subscribing…' : 'Subscribe'}
       </Button>
+      <p className="newsletter-privacy">
+        Your email is recorded for future updates. <Link href="/privacy">Privacy policy</Link>
+      </p>
       {error && (
         <p className="field-error newsletter-message" role="alert">
           {error}

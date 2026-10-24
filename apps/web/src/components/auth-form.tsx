@@ -72,7 +72,13 @@ export function AuthForm({
     <main className="auth-panel">
       <p className="auth-eyebrow">Luxora Estates</p>
       <h1>{role ? `Create your ${role} account` : 'Welcome back'}</h1>
-      <p>{role ? 'Find a home or share your properties.' : 'Sign in to your account.'}</p>
+      <p>
+        {role === 'builder'
+          ? 'Create your builder account to submit and manage listings.'
+          : role === 'individual'
+            ? 'Create an account to save properties and build your shortlist.'
+            : 'Sign in to your account.'}
+      </p>
       {error && (
         <div className="auth-error" role="alert">
           <p>{error}</p>
@@ -119,9 +125,11 @@ export function AuthForm({
         <Button variant="primary" type="submit" loading={busy}>
           {busy ? 'Please wait…' : role ? 'Create account' : 'Sign in'}
         </Button>
-        <a href="/forgot-password" className="text-link">
-          Forgot password?
-        </a>
+        {!role && (
+          <Link href="/forgot-password" className="text-link">
+            Forgot password?
+          </Link>
+        )}
       </form>
       <Button className="auth-secondary" onClick={google} disabled={busy}>
         Continue with Google

@@ -1,9 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useRouter } from 'next/navigation';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { getPropertyStats, listBuilders, searchProperties } from '../lib/discovery';
-import type { PropertyCard } from '@luxora/contracts';
+import { type PropertyCard } from '@luxora/contracts';
+import { PropertyTypeSelect } from './property-type-select';
 import { PropertyCards } from './property-cards';
 import { Alert, AlertDescription, AlertTitle } from './ui/alert';
 import { Button } from './ui/button';
@@ -80,6 +82,9 @@ async function cachedLocation(): Promise<HomeLocation | null> {
 }
 
 export function HomeDiscovery() {
+  const router = useRouter();
+  const searchEdited = useRef(false);
+  const [listingScope, setListingScope] = useState<'nearby' | 'city' | 'global'>('global');
   const [listings, setListings] = useState<Section<PropertyCard[]>>(emptySection([]));
   const [builders, setBuilders] = useState<Section<Awaited<ReturnType<typeof listBuilders>>>>(
     emptySection([]),
@@ -98,14 +103,17 @@ export function HomeDiscovery() {
       .then((value) => {
         if (active) {
           setLocation(value);
-          setCity(value?.city ?? '');
-          setCountry(value?.country ?? '');
+          if (!searchEdited.current) {
+            setCity(value?.city ?? '');
+            setCountry(value?.country ?? '');
+          }
         }
         return value;
       })
       .then(async (value) => {
         let result: PropertyCard[] = [];
         let error = '';
+        let scope: 'nearby' | 'city' | 'global' = 'global';
         if (value) {
           try {
             result = await searchProperties({
@@ -113,6 +121,7 @@ export function HomeDiscovery() {
               longitude: value.longitude,
               radiusKm: 250,
             });
+            if (result.length) scope = 'nearby';
           } catch {
             /* Try the reverse-geocoded city and then general results. */
           }
@@ -120,6 +129,7 @@ export function HomeDiscovery() {
         if (result.length === 0 && value?.city) {
           try {
             result = await searchProperties({ city: value.city, country: value.country });
+            if (result.length) scope = 'city';
           } catch {
             /* General search below supplies its own error state. */
           }
@@ -128,17 +138,20 @@ export function HomeDiscovery() {
           try {
             result = await searchProperties();
           } catch {
-            error = 'We could not load homes right now. Please try again shortly.';
+            error = 'We could not load properties right now. Please try again shortly.';
           }
         }
-        if (active) setListings({ data: result.slice(0, 6), loading: false, error });
+        if (active) {
+          setListings({ data: result.slice(0, 6), loading: false, error });
+          setListingScope(scope);
+        }
       })
       .catch(() => {
         if (active)
           setListings({
             data: [],
             loading: false,
-            error: 'We could not load homes right now. Please try again shortly.',
+            error: 'We could not load properties right now. Please try again shortly.',
           });
       });
     void listBuilders()
@@ -174,12 +187,12 @@ export function HomeDiscovery() {
     if (city.trim()) params.set('city', city.trim());
     if (country.trim()) params.set('country', country.trim());
     if (propertyType.trim()) params.set('propertyType', propertyType.trim());
-    window.location.assign(`/just-for-you${params.size ? `?${params.toString()}` : ''}`);
+    router.push(`/just-for-you${params.size ? `?${params.toString()}` : ''}`);
   }
 
   return (
-    <main>
-      <section className="hero editorial-hero" aria-label="Discover exceptional homes">
+    <main className="home-page">
+      <section className="hero editorial-hero" aria-label="Discover exceptional properties">
         <div className="hero-inner container">
           <div className="hero-copy">
             <p className="eyebrow">
@@ -189,7 +202,7 @@ export function HomeDiscovery() {
             <h1>
               A world of
               <br />
-              exceptional homes.
+              exceptional properties.
             </h1>
             <p className="hero-description">
               Explore remarkable spaces and discover a place that feels entirely your own.
@@ -200,7 +213,10 @@ export function HomeDiscovery() {
                 <Input
                   id="home-city"
                   value={city}
-                  onChange={(event) => setCity(event.target.value)}
+                  onChange={(event) => {
+                    searchEdited.current = true;
+                    setCity(event.target.value);
+                  }}
                   placeholder="Any city"
                 />
               </div>
@@ -209,21 +225,23 @@ export function HomeDiscovery() {
                 <Input
                   id="home-country"
                   value={country}
-                  onChange={(event) => setCountry(event.target.value)}
+                  onChange={(event) => {
+                    searchEdited.current = true;
+                    setCountry(event.target.value);
+                  }}
                   placeholder="Any country"
                 />
               </div>
               <div className="home-search-field">
                 <Label htmlFor="home-type">Property type</Label>
-                <Input
+                <PropertyTypeSelect
                   id="home-type"
                   value={propertyType}
-                  onChange={(event) => setPropertyType(event.target.value)}
-                  placeholder="Any type"
+                  onValueChange={setPropertyType}
                 />
               </div>
               <Button className="button button-primary" type="submit">
-                Search homes <span aria-hidden="true">→</span>
+                Search properties <span aria-hidden="true">→</span>
               </Button>
             </form>
             <div className="hero-actions">
@@ -239,15 +257,15 @@ export function HomeDiscovery() {
       <section className="discovery-section container" aria-labelledby="featured-title">
         <div className="section-heading">
           <div>
-            <p className="eyebrow">Selected homes</p>
-            <h2 id="featured-title">Remarkable homes. Extraordinary perspectives.</h2>
+            <p className="eyebrow">Selected properties</p>
+            <h2 id="featured-title">Remarkable properties. Exceptional possibilities.</h2>
           </div>
           <Link href="/just-for-you" className="text-link">
             Explore all properties <span aria-hidden="true">→</span>
           </Link>
         </div>
         {listings.loading ? (
-          <div className="property-grid">
+          <div className="listing-card-grid">
             {Array.from({ length: 3 }, (_, i) => (
               <Skeleton className="property-skeleton" key={i} aria-hidden="true" />
             ))}
@@ -265,8 +283,11 @@ export function HomeDiscovery() {
         )}
         {location?.city && (
           <p className="location-note">
-            Showing homes near {location.city}, with broader results when no nearby homes are
-            available.
+            {listingScope === 'nearby'
+              ? `Properties within 250 km of ${location.city}.`
+              : listingScope === 'city'
+                ? `Properties in ${location.city}.`
+                : `No nearby matches in ${location.city}. Showing properties across our marketplace.`}
           </p>
         )}
       </section>
@@ -275,7 +296,8 @@ export function HomeDiscovery() {
         <p className="eyebrow">THE LUXORA PERSPECTIVE</p>
         <h2 id="brand-note-title">
           Good architecture.
-          <br />A better sense of home.
+          <br />
+          Space for what comes next.
         </h2>
         <p>
           Spaces shaped by light, proportion and the way you live. A considered approach to finding
@@ -330,11 +352,11 @@ export function HomeDiscovery() {
             <>
               <div>
                 <strong>{stats.data.availableListings}</strong>
-                <span>Available homes</span>
+                <span>Available properties</span>
               </div>
               <div>
                 <strong>{stats.data.builderAccounts}</strong>
-                <span>Builder companies</span>
+                <span>Builder profiles</span>
               </div>
               <div>
                 <strong>{stats.data.countries}</strong>
@@ -347,10 +369,8 @@ export function HomeDiscovery() {
       <section className="newsletter-section container" aria-labelledby="newsletter-title">
         <div>
           <p className="eyebrow">A note from Luxora</p>
-          <h2 id="newsletter-title">A more considered way to find home.</h2>
-          <p>
-            Subscribe for occasional marketplace updates. We do not send an email from this form.
-          </p>
+          <h2 id="newsletter-title">A more considered property search.</h2>
+          <p>Register your interest in future marketplace updates.</p>
         </div>
         <NewsletterForm />
       </section>

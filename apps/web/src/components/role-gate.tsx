@@ -50,8 +50,7 @@ export function RoleGate({
         <Card>
           <p>Welcome, {session.user.name}.</p>
           <p className="muted">
-            Your workspace is ready. Management tools will appear as their project steps are
-            completed.
+            Use the workspace navigation to access your account and management tools.
           </p>
         </Card>
       )}

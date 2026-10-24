@@ -4,6 +4,11 @@ import { PriceCurrencySchema, PropertyMediaSchema, PropertyPriceSchema } from '.
 import { PropertySpecificationsSchema } from './inventory.js';
 
 const DecimalString = z.string().regex(/^\d+(?:\.\d{1,2})?$/);
+const ExchangeRateString = z
+  .string()
+  .max(64)
+  .regex(/^\d+(?:\.\d+)?$/)
+  .refine((value) => Number.isFinite(Number(value)) && Number(value) > 0);
 
 export const PropertySearchQuerySchema = z
   .strictObject({
@@ -111,10 +116,10 @@ export const ExchangeRatesSchema = z.strictObject({
   base: z.literal('INR'),
   ratesToInr: z.strictObject({
     INR: z.literal('1'),
-    USD: DecimalString.nullable(),
-    EUR: DecimalString.nullable(),
-    GBP: DecimalString.nullable(),
-    AED: DecimalString.nullable(),
+    USD: ExchangeRateString.nullable(),
+    EUR: ExchangeRateString.nullable(),
+    GBP: ExchangeRateString.nullable(),
+    AED: ExchangeRateString.nullable(),
   }),
   updatedAt: z.iso.datetime().nullable(),
 });

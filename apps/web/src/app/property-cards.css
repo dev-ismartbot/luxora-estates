@@ -1,0 +1,205 @@
+/* One shared card surface for home, catalog, agency inventory and related listings. */
+.listing-card-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+  align-items: stretch;
+}
+.listing-card {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--foreground);
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+.listing-card:hover,
+.listing-card:focus-within {
+  border-color: var(--primary);
+  box-shadow: 0 8px 24px rgb(32 34 30 / 7%);
+}
+.listing-card-link {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  color: inherit;
+  text-decoration: none;
+}
+.listing-card-link:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: -3px;
+  border-radius: 14px;
+}
+.listing-card-media {
+  position: relative;
+  flex-shrink: 0;
+  overflow: hidden;
+  aspect-ratio: 3 / 2;
+  background: var(--secondary);
+}
+.listing-card-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.listing-card-placeholder,
+.listing-card-media .property-photo-unavailable {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: var(--secondary);
+  color: var(--muted-foreground);
+  font: 400 13px / 1.5 var(--font-sans);
+}
+.listing-card-placeholder > svg {
+  margin: 0;
+}
+.listing-card-type {
+  position: absolute;
+  bottom: 14px;
+  left: 14px;
+  max-width: calc(100% - 28px);
+  padding: 5px 10px;
+  border: 1px solid rgb(255 255 255 / 70%);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--foreground);
+  font: 500 12px / 1.4 var(--font-sans);
+  overflow-wrap: anywhere;
+}
+.listing-card-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 20px;
+}
+.listing-card .listing-card-price {
+  margin: 0;
+  color: var(--foreground);
+  font: 600 21px / 1.3 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.listing-card-body h3 {
+  display: -webkit-box;
+  min-height: 2.8em;
+  overflow: hidden;
+  margin: 0;
+  color: var(--foreground);
+  font: 500 17px / 1.4 var(--font-sans);
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.listing-card .listing-card-location {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  color: var(--muted-foreground);
+  font: 400 13px / 1.5 var(--font-sans);
+}
+.listing-card-location svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.listing-card-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  margin: 2px 0 8px;
+  color: var(--foreground);
+  font: 400 13px / 1.5 var(--font-sans);
+}
+.listing-card-facts > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.listing-card-facts svg {
+  color: var(--muted-foreground);
+}
+.listing-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  font: 400 12px / 1.5 var(--font-sans);
+}
+.listing-card-builder {
+  flex: 1 1 120px;
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+.listing-card-view {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--primary);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.listing-card-save-wrap {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+}
+.listing-card-save[data-slot='button'] {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: 0 2px 8px rgb(32 34 30 / 8%);
+}
+.listing-card-save[data-slot='button']:hover,
+.listing-card-save[data-slot='button'][aria-pressed='true'] {
+  background: var(--secondary);
+  color: var(--primary);
+}
+.listing-card-save-error {
+  display: block;
+  position: absolute;
+  top: 52px;
+  right: 0;
+  width: 220px;
+  max-width: calc(100vw - 60px);
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--destructive);
+  font: 400 12px / 1.5 var(--font-sans);
+}
+@media (max-width: 1000px) {
+  .listing-card-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+  }
+}
+@media (max-width: 640px) {
+  .listing-card-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .listing-card {
+    transition: none;
+  }
+}

@@ -26,7 +26,7 @@ const publicItems = [
   { label: 'Advisor', href: '/chat', ready: true },
 ];
 const headerItems = publicItems.filter((item) =>
-  ['/just-for-you', '/agencies'].includes(item.href),
+  ['/', '/just-for-you', '/agencies'].includes(item.href),
 );
 const submitPropertyItem = {
   label: 'Submit a property',
@@ -69,9 +69,34 @@ function NavItems({ items, onNavigate }: { items: NavItem[]; onNavigate?: () => 
   );
 }
 export function SiteShell({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
   const [menu, setMenu] = useState(false);
   const [avatar, setAvatar] = useState<{ ownerId: string; url: string | null } | null>(null);
   const { session, ready } = useAuth();
+  const accountFlow = [
+    '/login',
+    '/signup',
+    '/auth/callback',
+    '/forgot-password',
+    '/reset-password',
+    '/request-verification',
+    '/verify-email',
+  ].some((route) => pathname === route || pathname.startsWith(`${route}/`));
+  const administration =
+    pathname === '/admin' ||
+    pathname.startsWith('/admin/') ||
+    (pathname === '/profile' && ['admin', 'builder'].includes(session?.user.role ?? '')) ||
+    (session?.user.role === 'builder' &&
+      ['/inventory', '/subscription', '/sell'].some((route) => pathname === route)) ||
+    (session?.user.role === 'builder' && pathname.startsWith('/edit-property/'));
+  useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 1100px)');
+    const closeOnDesktop = () => {
+      if (desktop.matches) setMenu(false);
+    };
+    desktop.addEventListener('change', closeOnDesktop);
+    return () => desktop.removeEventListener('change', closeOnDesktop);
+  }, []);
   const avatarUrl = session && avatar?.ownerId === session.user.id ? avatar.url : null;
   const canSubmitProperty = ready && session?.user.role === 'builder';
   const desktopItems = canSubmitProperty ? [...headerItems, submitPropertyItem] : headerItems;
@@ -116,7 +141,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
           </nav>
           <div className="header-actions">
             <div className="header-currency">
-              <CurrencySelect shadcn />
+              <CurrencySelect menu />
             </div>
             <div className="desktop-account">
               <AccountBar compact avatarUrl={avatarUrl} />
@@ -124,7 +149,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
             <Sheet open={menu} onOpenChange={setMenu}>
               <SheetTrigger asChild>
                 <Button className="mobile-menu-button" variant="ghost" aria-label="Open menu">
-                  Menu <MenuIcon aria-hidden="true" />
+                  <MenuIcon aria-hidden="true" />
                 </Button>
               </SheetTrigger>
               <SheetContent className="luxora-mobile-sheet" side="right">
@@ -139,7 +164,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
                 </nav>
                 <div className="mobile-currency">
                   <span>Display currency</span>
-                  <CurrencySelect shadcn />
+                  <CurrencySelect menu />
                 </div>
                 <AccountBar onNavigate={() => setMenu(false)} />
               </SheetContent>
@@ -150,32 +175,46 @@ export function SiteShell({ children }: { children: ReactNode }) {
       <div id="main-content" tabIndex={-1} className="main-content">
         {children}
       </div>
-      <footer className="site-footer container">
-        <section className="footer-newsletter" aria-labelledby="footer-newsletter-title">
-          <h2 id="footer-newsletter-title">Stay connected</h2>
-          <NewsletterForm compact />
-        </section>
-        <div className="footer-top">
-          <div>
-            <Link href="/" className="footer-brand">
-              LUXORA ESTATES
-            </Link>
-            <p>A considered place to live.</p>
+      {!administration && !accountFlow && (
+        <footer className="site-footer container">
+          {pathname !== '/' && (
+            <section className="footer-newsletter" aria-labelledby="footer-newsletter-title">
+              <h2 id="footer-newsletter-title">Stay connected</h2>
+              <p>Register your interest in future marketplace updates.</p>
+              <NewsletterForm compact />
+            </section>
+          )}
+          <div className="footer-top">
+            <div>
+              <Link href="/" className="footer-brand">
+                LUXORA ESTATES
+              </Link>
+              <p>Exceptional properties. Thoughtfully found.</p>
+            </div>
+            <nav aria-label="Footer">
+              <NavItems items={publicItems} />
+            </nav>
           </div>
-          <nav aria-label="Footer">
-            <NavItems items={publicItems} />
-          </nav>
-        </div>
-        <div className="footer-bottom">
-          <span>Architecture. Space. Possibility.</span>
-          <div className="footer-legal">
+          <div className="footer-bottom">
+            <span>Architecture. Space. Possibility.</span>
+            <div className="footer-legal">
+              <Link href="/terms">Terms</Link>
+              <Link href="/privacy">Privacy</Link>
+            </div>
+            <span>© {new Date().getFullYear()} Luxora Estates</span>
+          </div>
+        </footer>
+      )}
+      {accountFlow && (
+        <footer className="account-flow-footer container">
+          <span>© {new Date().getFullYear()} Luxora Estates</span>
+          <nav aria-label="Account legal links">
             <Link href="/terms">Terms</Link>
             <Link href="/privacy">Privacy</Link>
-          </div>
-          <span>© {new Date().getFullYear()} Luxora Estates</span>
-        </div>
-      </footer>
-      <FloatingAdvisor />
+          </nav>
+        </footer>
+      )}
+      {!administration && !accountFlow && <FloatingAdvisor />}
     </>
   );
 }
@@ -186,11 +225,12 @@ const accountItems: NavItem[] = [
   { label: 'Plans', href: '/subscription', ready: true },
 ];
 const adminItems: NavItem[] = [
-  { label: 'Security', href: '/admin/security', ready: true },
   { label: 'Overview', href: '/admin', ready: true },
   { label: 'Properties', href: '/admin/properties', ready: true },
   { label: 'Users', href: '/admin/users', ready: true },
   { label: 'Settings', href: '/admin/settings', ready: true },
+  { label: 'Security', href: '/admin/security', ready: true },
+  { label: 'My profile', href: '/profile', ready: true },
 ];
 export function WorkspaceShell({
   kind,
@@ -214,7 +254,9 @@ export function WorkspaceShell({
             !['/sell', '/inventory'].includes(item.href) || session?.user.role === 'builder',
         );
   return (
-    <div className="workspace container">
+    <div
+      className={`workspace container${kind === 'admin' ? ' administration-workspace' : session?.user.role === 'builder' ? ' builder-workspace' : ''}`}
+    >
       <aside className="workspace-sidebar">
         <p className="eyebrow">{kind === 'admin' ? 'Administration' : 'Your account'}</p>
         <nav
@@ -231,7 +273,7 @@ export function WorkspaceShell({
         </details>
       </aside>
       <Content className="workspace-content">
-        <p className="eyebrow">Luxora Estates</p>
+        <p className="eyebrow">{kind === 'admin' ? 'Administration' : 'Luxora Estates'}</p>
         <Heading className="page-title">{title}</Heading>
         {children}
       </Content>

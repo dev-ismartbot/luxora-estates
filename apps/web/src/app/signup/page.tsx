@@ -8,7 +8,7 @@ export default function SignupPage() {
       <div className="role-options">
         <Link href="/signup/individual">
           <h2>Individual</h2>
-          <p>Find and save homes you love.</p>
+          <p>Explore properties and save your shortlist.</p>
         </Link>
         <Link href="/signup/builder">
           <h2>Builder</h2>

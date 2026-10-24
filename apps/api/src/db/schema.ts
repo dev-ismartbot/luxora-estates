@@ -511,7 +511,17 @@ export const chatFilterState = pgTable(
     messages: jsonb('messages').$type<ChatMessage[]>().notNull(),
     resultHistory: jsonb('result_history').$type<ChatResultTurn[]>().notNull(),
     focusIds: jsonb('focus_ids').$type<string[]>().notNull(),
-    locality: jsonb('locality').$type<{ city: string | null; country: string | null }>().notNull(),
+    locality: jsonb('locality')
+      .$type<{
+        city: string | null;
+        country: string | null;
+        pending?: ChatFilters;
+        unsupportedTravel?: boolean;
+        seenIds?: string[];
+        lastRequestId?: string;
+        lastResultIds?: string[];
+      }>()
+      .notNull(),
     contextExpiresAt: timestamp('context_expires_at', { withTimezone: true }).notNull(),
     turnLockToken: uuid('turn_lock_token'),
     turnLockExpiresAt: timestamp('turn_lock_expires_at', { withTimezone: true }),

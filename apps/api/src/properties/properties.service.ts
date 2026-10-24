@@ -529,14 +529,22 @@ export class PropertiesService {
     };
   }
 
-  async builderProperties(builderId: string) {
+  async builderProperties(builderId: string, page: { page?: number; limit?: number } = {}) {
     const [builder] = await this.database.db
       .select({ id: users.id })
       .from(users)
       .where(and(eq(users.id, builderId), eq(users.role, 'builder'), isNull(users.deletedAt)));
     if (!builder) throw new ApiException('NOT_FOUND');
-    const rows = await this.publicRows({ builderId });
-    return this.cards(rows);
+    const rows = await this.publicRows({ builderId, ...page });
+    const items = await this.cards(rows);
+    if (!page.page || !page.limit) return items;
+    const { where } = await this.publicConditions({ builderId });
+    const [count] = await this.database.db
+      .select({ total: sql<number>`count(*)::int` })
+      .from(properties)
+      .innerJoin(users, eq(users.id, properties.ownerId))
+      .where(where);
+    return { items, pagination: { page: page.page, limit: page.limit, total: count?.total ?? 0 } };
   }
 
   async searchOptions(country?: string) {

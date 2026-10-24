@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { PlanSchema, ProfileSchema, type Plan } from '@luxora/contracts';
 import { auth, useAuth } from '../../components/auth-provider';
 import { WorkspaceShell } from '../../components/site-shell';
-import { Button, Card } from '../../components/ui';
+import { Button, Card, Skeleton } from '../../components/ui';
 
 type PaymentOrder = {
   orderId: string;
@@ -65,6 +65,9 @@ async function readData<T>(response: Response): Promise<T> {
 export default function SubscriptionPage() {
   const { session } = useAuth();
   const [plans, setPlans] = useState<Plan[]>([]);
+  const [plansLoading, setPlansLoading] = useState(true);
+  const [planError, setPlanError] = useState('');
+  const [planReload, setPlanReload] = useState(0);
   const [currentPlanId, setCurrentPlanId] = useState<string | null>(null);
   const [unresolved, setUnresolved] = useState<UnresolvedOrder[]>([]);
   const [error, setError] = useState('');
@@ -89,12 +92,13 @@ export default function SubscriptionPage() {
       })
       .catch((reason: unknown) => {
         if (active)
-          setError(reason instanceof Error ? reason.message : 'Plans could not be loaded.');
-      });
+          setPlanError(reason instanceof Error ? reason.message : 'Plans could not be loaded.');
+      })
+      .finally(() => active && setPlansLoading(false));
     return () => {
       active = false;
     };
-  }, []);
+  }, [planReload]);
 
   useEffect(() => {
     let active = true;
@@ -227,8 +231,7 @@ export default function SubscriptionPage() {
         </Card>
       )}
       <p>
-        Choose a configured plan. Your access changes only after the payment provider confirms
-        capture.
+        Choose a listing plan for your business. Your allowance updates after payment is verified.
       </p>
       {!session && (
         <p>
@@ -239,6 +242,23 @@ export default function SubscriptionPage() {
         <p role="alert" className="field-error">
           {error}
         </p>
+      )}
+      {planError && (
+        <Card>
+          <p className="field-error" role="alert">
+            {planError}
+          </p>
+          <Button
+            disabled={plansLoading}
+            onClick={() => {
+              setPlansLoading(true);
+              setPlanError('');
+              setPlanReload((value) => value + 1);
+            }}
+          >
+            Reload plans
+          </Button>
+        </Card>
       )}
       {message && <p role="status">{message}</p>}
       {unresolved.length > 0 && (
@@ -276,17 +296,23 @@ export default function SubscriptionPage() {
           ))}
         </Card>
       )}
-      {plans.length === 0 && !error && (
+      {plansLoading && <Skeleton label="Loading listing plans" />}
+      {!plansLoading && plans.length === 0 && !planError && (
         <Card>
-          <p>No active plans are configured.</p>
+          <p>
+            No paid plans are available right now. You can check your current allowance in your
+            profile.
+          </p>
         </Card>
       )}
       <div className="card-grid">
         {plans.map((plan) => (
-          <Card key={plan.id}>
+          <Card key={plan.id} className="subscription-plan-card">
             <h2>{plan.name}</h2>
-            <p>
-              {plan.price} {plan.currency}
+            <p className="subscription-plan-price">
+              {new Intl.NumberFormat('en', { style: 'currency', currency: plan.currency }).format(
+                Number(plan.price),
+              )}
             </p>
             <p>
               {plan.propertyLimit} property slots for {plan.durationDays} days

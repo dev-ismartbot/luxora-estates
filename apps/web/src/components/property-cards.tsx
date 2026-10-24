@@ -4,6 +4,8 @@ import { apiBase } from '../lib/api-config';
 import type { DisplayPrice } from '../lib/price';
 import { Price } from './currency';
 import { FavoriteButton } from './favorites';
+import { PropertyImage } from './property-image';
+import { ArrowUpRight, Bath, BedDouble, ImageOff, MapPin, Play } from 'lucide-react';
 
 export function displayPrice(
   card: Pick<PropertyCard, 'price' | 'legacyPriceText'>,
@@ -43,41 +45,63 @@ export function PropertyCards({
 }) {
   if (properties.length === 0) return <p className="empty-state">{emptyMessage}</p>;
   return (
-    <div className="property-grid">
+    <div className="listing-card-grid">
       {properties.map((property) => {
         const price = displayPrice(property);
         return (
-          <article className="property-card" key={property.id}>
-            <FavoriteButton propertyId={property.id} />
-            <Link href={`/property/${property.id}`} className="property-card-link">
-              {property.coverMedia ? (
-                <img
-                  className="property-card-image"
-                  src={mediaUrl(property.coverMedia.url)}
-                  alt={`${property.title} property`}
-                  loading="lazy"
-                />
-              ) : (
-                <div className="property-card-image property-image-placeholder" aria-hidden="true">
-                  <span>Luxora Estates</span>
-                </div>
-              )}
-              <div className="property-card-body">
-                <p className="eyebrow">{property.propertyType}</p>
-                <h3>{property.title}</h3>
-                <p className="property-card-location">
-                  {property.city}, {property.country}
-                </p>
-                <p className="property-card-facts">
-                  {property.bedrooms} bedrooms <span aria-hidden="true">·</span>{' '}
-                  {property.bathrooms} bathrooms
-                </p>
-                <p className="property-card-price">
-                  {price ? <Price price={price} /> : 'Price unavailable'}
-                </p>
-                {property.builder.company && (
-                  <p className="property-card-builder">By {property.builder.company}</p>
+          <article className="listing-card" key={property.id}>
+            <FavoriteButton propertyId={property.id} compact />
+            <Link href={`/property/${property.id}`} className="listing-card-link">
+              <div className="listing-card-media">
+                {property.coverMedia?.kind === 'video' ? (
+                  <div className="listing-card-image listing-card-placeholder">
+                    <Play size={28} strokeWidth={1.25} aria-hidden="true" />
+                    <span>Video tour available</span>
+                  </div>
+                ) : property.coverMedia ? (
+                  <PropertyImage
+                    className="listing-card-image"
+                    src={mediaUrl(property.coverMedia.url)}
+                    alt={property.coverMedia.altText || `${property.title} property`}
+                    loading="lazy"
+                  />
+                ) : (
+                  <div className="listing-card-image listing-card-placeholder">
+                    <ImageOff size={28} strokeWidth={1.25} aria-hidden="true" />
+                    <span>No photo available</span>
+                  </div>
                 )}
+                <span className="listing-card-type">{property.propertyType}</span>
+              </div>
+              <div className="listing-card-body">
+                <p className="listing-card-price">
+                  {price ? <Price price={price} approximate /> : 'Price unavailable'}
+                </p>
+                <h3>{property.title}</h3>
+                <p className="listing-card-location">
+                  <MapPin size={15} aria-hidden="true" />
+                  <span>
+                    {property.city}, {property.country}
+                  </span>
+                </p>
+                <div className="listing-card-facts">
+                  <span>
+                    <BedDouble size={17} aria-hidden="true" />
+                    {property.bedrooms} {property.bedrooms === 1 ? 'bed' : 'beds'}
+                  </span>
+                  <span>
+                    <Bath size={17} aria-hidden="true" />
+                    {property.bathrooms} {property.bathrooms === 1 ? 'bath' : 'baths'}
+                  </span>
+                </div>
+                <div className="listing-card-footer">
+                  <span className="listing-card-builder">
+                    Listed by {property.builder.company?.trim() || property.builder.name}
+                  </span>
+                  <span className="listing-card-view">
+                    View property <ArrowUpRight size={16} aria-hidden="true" />
+                  </span>
+                </div>
               </div>
             </Link>
           </article>

@@ -1,4 +1,9 @@
-import { ChatRequestSchema, PropertyCardSchema, z } from '@luxora/contracts';
+import {
+  ChatPresentationSchema,
+  ChatRequestSchema,
+  PropertyCardSchema,
+  z,
+} from '@luxora/contracts';
 import { ChatTransportError, readChatStream, type ChatEvent } from './chat-stream.ts';
 
 const TurnSchema = z.strictObject({
@@ -7,6 +12,7 @@ const TurnSchema = z.strictObject({
   text: z.string().max(32000),
   properties: z.array(PropertyCardSchema).max(8),
   suggestions: z.array(z.string().max(300)).max(4),
+  presentation: ChatPresentationSchema.optional(),
   outcome: z.enum(['complete', 'streaming', 'interrupted', 'error']),
   error: z.string().max(500).optional(),
 });
@@ -15,6 +21,7 @@ const CacheSchema = z.strictObject({
   version: z.literal(1),
   owner: z.string(),
   turns: z.array(TurnSchema).max(20),
+  criteria: z.array(z.string().max(200)).max(24).default([]),
   sessionToken: z.string().max(4096).optional(),
   contextExpiresAt: z.iso.datetime().optional(),
 });
@@ -27,6 +34,7 @@ export type ChatSnapshot = {
   status: string;
   notice: string;
   announcement: string;
+  criteria: string[];
   sessionToken?: string;
   contextExpiresAt?: string;
 };
@@ -39,12 +47,13 @@ export const emptyChatSnapshot: ChatSnapshot = {
   status: '',
   notice: '',
   announcement: '',
+  criteria: [],
 };
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 export function createChatStore(options: {
   request: (
-    body: { message: string; sessionToken?: string },
+    body: { message: string; sessionToken?: string; requestId?: string },
     signal: AbortSignal,
   ) => Promise<Response>;
   storage: () => Storage;
@@ -69,6 +78,7 @@ export function createChatStore(options: {
         version: 1,
         owner: state.owner,
         turns: state.turns.slice(-20).map(({ fromHistory: _fromHistory, ...turn }) => turn),
+        criteria: state.criteria,
         sessionToken: state.sessionToken,
         contextExpiresAt: state.contextExpiresAt,
       });
@@ -119,6 +129,7 @@ export function createChatStore(options: {
             })),
             sessionToken: cached.sessionToken,
             contextExpiresAt: cached.contextExpiresAt,
+            criteria: cached.criteria,
           };
         }
       }
@@ -194,8 +205,11 @@ export function createChatStore(options: {
             : {}),
         });
         persist();
-      } else if (value.event === 'status')
+      } else if (value.event === 'criteria') publish({ criteria: value.data.items });
+      else if (value.event === 'status')
         publish({ status: value.data.message, announcement: value.data.message });
+      else if (value.event === 'presentation')
+        changeTurn(id, (turn) => ({ ...turn, presentation: value.data }));
       else if (value.event === 'properties')
         changeTurn(id, (turn) => ({ ...turn, properties: value.data.items }));
       else if (value.event === 'delta')
@@ -204,17 +218,19 @@ export function createChatStore(options: {
         changeTurn(id, (turn) => ({ ...turn, suggestions: value.data.items }));
       else if (value.event === 'error')
         serverFailure =
-          value.data.code === 'CHAT_UNAVAILABLE'
-            ? 'The advisor is temporarily unavailable. Please try again later.'
-            : value.data.code === 'CHAT_TIMEOUT'
-              ? 'The advisor took too long. You can resend your message.'
-              : 'The advisor could not finish. You can resend your message.';
+          value.data.code === 'CHAT_RATE_LIMITED'
+            ? 'The AI provider is busy or its request allowance has been reached. Please wait before trying again.'
+            : value.data.code === 'CHAT_UNAVAILABLE'
+              ? 'The advisor is temporarily unavailable. Please try again later.'
+              : value.data.code === 'CHAT_TIMEOUT'
+                ? 'The advisor took too long. You can resend your message.'
+                : 'The advisor could not finish. You can resend your message.';
       else if (value.event === 'done' && value.data.outcome === 'error' && !serverFailure)
         serverFailure = 'The advisor could not finish. You can resend your message.';
     }
     try {
       const response = await options.request(
-        { message, ...(sentToken ? { sessionToken: sentToken } : {}) },
+        { message, requestId: id, ...(sentToken ? { sessionToken: sentToken } : {}) },
         abort.signal,
       );
       await readChatStream(response, onEvent, abort.signal);
@@ -223,7 +239,7 @@ export function createChatStore(options: {
       changeTurn(id, (turn) => ({ ...turn, outcome: 'complete' }));
       const completed = state.turns.find((turn) => turn.id === id);
       publish({
-        announcement: `Advisor response ready. ${completed?.properties.length ?? 0} properties. ${completed?.text.slice(0, 1500) ?? ''}`,
+        announcement: `Advisor response ready. ${completed?.properties.length ?? 0} properties. ${completed?.presentation ? (completed.presentation.kind === 'compare' ? 'Comparison ready.' : 'Listing cards ready.') : (completed?.text.slice(0, 1500) ?? '')}`,
       });
     } catch (error) {
       if (!current()) return;
@@ -282,6 +298,7 @@ export function createChatStore(options: {
       active = undefined;
       publish({
         turns: [],
+        criteria: [],
         draft: '',
         busy: false,
         status: '',

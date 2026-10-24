@@ -39,6 +39,19 @@ import { Public, Roles } from '../security/authorization.js';
 import type { ApiRequest } from '../http/request.js';
 import { PropertiesService } from './properties.service.js';
 
+const BuilderPropertiesPageQuerySchema = z
+  .strictObject({
+    page: z.coerce.number().int().positive().optional(),
+    limit: z.coerce.number().int().positive().max(100).optional(),
+  })
+  .refine((query) => (query.page === undefined) === (query.limit === undefined), {
+    message: 'Page and limit must be supplied together.',
+  })
+  .refine(
+    (query) => query.page === undefined || Number.isSafeInteger((query.page - 1) * query.limit!),
+    { message: 'Page offset is out of range.' },
+  );
+
 @Controller('properties')
 @Public()
 export class PropertiesController {
@@ -114,9 +127,13 @@ export class PropertiesController {
   }
 
   @Get('builders/:id')
-  @Serialize(z.array(PropertyCardSchema))
-  builderProperties(@Param('id', new ZodValidationPipe(z.uuid())) id: string) {
-    return this.properties.builderProperties(id);
+  @Serialize(z.union([z.array(PropertyCardSchema), PropertySearchResultSchema]))
+  builderProperties(
+    @Param('id', new ZodValidationPipe(z.uuid())) id: string,
+    @Query(new ZodValidationPipe(BuilderPropertiesPageQuerySchema))
+    query: { page?: number; limit?: number },
+  ) {
+    return this.properties.builderProperties(id, query);
   }
 
   @Get()

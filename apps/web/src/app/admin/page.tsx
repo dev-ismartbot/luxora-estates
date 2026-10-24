@@ -6,6 +6,7 @@ import { AdminDashboardSchema, type AdminDashboard } from '@luxora/contracts';
 import { auth, useAuth } from '../../components/auth-provider';
 import { RoleGate } from '../../components/role-gate';
 import { Badge, Card, EmptyState, ErrorState, Skeleton } from '../../components/ui';
+import { Users, Building2, House, ArrowUpRight } from 'lucide-react';
 
 async function readDashboard(response: Response): Promise<AdminDashboard> {
   const body = await response.json().catch(() => ({}));
@@ -18,6 +19,14 @@ function formatInr(amount: string | null): string {
   if (amount === null) return 'Unavailable';
   const [whole = '0', fraction = '00'] = amount.split('.');
   return `INR ${BigInt(whole).toLocaleString('en-IN')}.${fraction}`;
+}
+function portfolioSummary(amount: string | null): string {
+  if (amount === null) return 'Unavailable';
+  const [whole = '0', fraction = ''] = amount.split('.');
+  const minor = BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0'));
+  if (minor < 1_000_000_000n) return formatInr(amount);
+  const hundredths = (minor + 5_000_000n) / 10_000_000n;
+  return `INR ${(hundredths / 100n).toLocaleString('en-IN')}.${(hundredths % 100n).toString().padStart(2, '0')} crore`;
 }
 
 export default function AdminPage() {
@@ -44,12 +53,12 @@ export default function AdminPage() {
   }, [ready, session, refresh]);
 
   return (
-    <RoleGate role="admin">
+    <RoleGate role="admin" title="Dashboard overview">
       <section className="admin-dashboard" aria-label="Administration overview">
         <div className="admin-dashboard-heading">
-          <p>Current platform totals and recent account registrations.</p>
-          <Link className="button button-secondary" href="/admin/users">
-            Manage accounts
+          <p>A clear view of your accounts and property inventory.</p>
+          <Link className="button button-primary" href="/admin/properties">
+            Manage listings <ArrowUpRight size={16} aria-hidden="true" />
           </Link>
         </div>
         {error && (
@@ -63,20 +72,31 @@ export default function AdminPage() {
           data && (
             <>
               <div className="admin-metrics">
-                <Metric label="Active accounts" value={data.totalUsers.toLocaleString('en-IN')} />
+                <Metric
+                  label="Active accounts"
+                  value={data.totalUsers.toLocaleString('en-IN')}
+                  icon={<Users size={18} />}
+                />
                 <Metric
                   label="Builder accounts"
                   value={data.totalBuilders.toLocaleString('en-IN')}
+                  icon={<Building2 size={18} />}
                 />
                 <Metric
                   label="Active listings"
                   value={data.activeListings.toLocaleString('en-IN')}
+                  icon={<House size={18} />}
                 />
-                <Card className="admin-metric">
+                <Card className="admin-metric admin-portfolio">
                   <span>Fixed-price portfolio value</span>
-                  <strong>{formatInr(data.fixedPricePortfolio.amount)}</strong>
+                  <strong title={formatInr(data.fixedPricePortfolio.amount)}>
+                    {portfolioSummary(data.fixedPricePortfolio.amount)}
+                  </strong>
+                  <p className="admin-portfolio-exact">
+                    {formatInr(data.fixedPricePortfolio.amount)} · total asking value, not revenue
+                  </p>
                   <small>
-                    {data.fixedPricePortfolio.listingCount} available fixed-price listing(s)
+                    {data.fixedPricePortfolio.listingCount} available fixed-price listings
                     {data.fixedPricePortfolio.unconvertedListingCount > 0
                       ? ` · ${data.fixedPricePortfolio.unconvertedListingCount} need a current INR rate`
                       : ''}
@@ -98,7 +118,9 @@ export default function AdminPage() {
                 ) : (
                   <div className="table-frame">
                     <table className="data-table">
-                      <caption>The six newest active account registrations</caption>
+                      <caption className="sr-only">
+                        The six newest active account registrations
+                      </caption>
                       <thead>
                         <tr>
                           <th scope="col">Name</th>
@@ -110,12 +132,12 @@ export default function AdminPage() {
                       <tbody>
                         {data.recentRegistrations.map((user) => (
                           <tr key={user.id}>
-                            <td>{user.name}</td>
-                            <td>{user.email}</td>
-                            <td>
+                            <td data-label="Name">{user.name}</td>
+                            <td data-label="Email">{user.email}</td>
+                            <td data-label="Account type">
                               <Badge>{user.role}</Badge>
                             </td>
-                            <td>
+                            <td data-label="Registered">
                               <time dateTime={user.createdAt}>
                                 {new Date(user.createdAt).toLocaleDateString()}
                               </time>
@@ -135,10 +157,13 @@ export default function AdminPage() {
   );
 }
 
-function Metric({ label, value }: { label: string; value: string }) {
+function Metric({ label, value, icon }: { label: string; value: string; icon: React.ReactNode }) {
   return (
     <Card className="admin-metric">
-      <span>{label}</span>
+      <span className="admin-metric-label">
+        {label}
+        <span aria-hidden="true">{icon}</span>
+      </span>
       <strong>{value}</strong>
     </Card>
   );

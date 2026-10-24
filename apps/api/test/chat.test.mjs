@@ -13,6 +13,7 @@ import {
   filterConflict,
   ruleResponse,
 } from '../dist/chat/chat.interpretation.js';
+import { ExchangeRatesService } from '../dist/properties/exchange-rates.service.js';
 import { HttpChatProvider } from '../dist/chat/chat.provider.js';
 import { ApiConfig, parseApiEnvironment } from '../dist/config/config.module.js';
 import { ChatLimits } from '../dist/chat/chat.limits.js';
@@ -208,7 +209,7 @@ test('the 90-second server deadline ends stalled turns and releases locks and ca
       },
     },
     {
-      acquire: () => () => {
+      acquireShared: async () => () => {
         capacity++;
       },
     },
@@ -282,4 +283,72 @@ test('Groq strict schema requests normalize null patches without weakening valid
   await assert.rejects(
     provider.plan('Find a villa', emptyFilters(), [], new AbortController().signal),
   );
+});
+
+test('international amounts retain original currency and amenity changes preserve unrelated constraints', () => {
+  for (const currency of ['USD', 'EUR', 'GBP', 'AED']) {
+    const plan = localPlan(
+      'Villas in Hyderabad under ' + currency + ' 2 million',
+      locations,
+      emptyFilters(),
+    );
+    assert.equal(plan.filters.budgetCurrency, currency);
+    assert.equal(plan.filters.maxPriceInr, '2000000');
+  }
+  assert.equal(localPlan('Villas under $500000', locations, emptyFilters()).intent, 'clarify');
+  const initial = ChatFiltersSchema.parse({ required: ['pool', 'gym'], excluded: ['parking'] });
+  const removed = mergeFilters(initial, localPlan('Remove pool', locations, initial));
+  assert.deepEqual(removed.required, ['gym']);
+  assert.deepEqual(removed.excluded, ['parking']);
+  const moved = mergeFilters(initial, localPlan('Pool is optional now', locations, initial));
+  assert.deepEqual(moved.required, ['gym']);
+  assert.deepEqual(moved.preferred, ['pool']);
+  assert.equal(localPlan('Show more', locations, initial).intent, 'more');
+  assert.match(
+    filterConflict(ChatFiltersSchema.parse({ minArea: '1000', areaUnit: 'sqft' })),
+    /basis/,
+  );
+  assert.match(ruleResponse('Find areas with no immigrants').text, /cannot help exclude/);
+});
+
+test('standalone searches reset context while refinements and area requirements stay explicit', () => {
+  const previous = ChatFiltersSchema.parse({
+    city: 'Dubai',
+    maxPriceInr: '2000000',
+    budgetCurrency: 'AED',
+    required: ['pool'],
+  });
+  assert.equal(
+    localPlan('Find properties with at least 3 bathrooms', locations, previous).intent,
+    'search',
+  );
+  assert.equal(localPlan('Remove pool', locations, previous).intent, 'refine');
+  const area = localPlan(
+    'Find properties with carpet area between 1000 and 2000 square feet',
+    locations,
+    previous,
+  );
+  assert.equal(area.filters.minArea, '1000');
+  assert.equal(area.filters.maxArea, '2000');
+  assert.equal(area.filters.areaBasis, 'carpet');
+  const unspecified = localPlan('Find properties above 1000 square feet', locations, previous);
+  assert.match(filterConflict(mergeFilters(emptyFilters(), unspecified)), /basis/);
+});
+
+test('exchange rate adapter reads the actual open.er-api rates response', async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async () =>
+    new globalThis.Response(
+      JSON.stringify({ result: 'success', rates: { INR: 83 }, time_last_update_unix: 1700000000 }),
+      { status: 200 },
+    );
+  try {
+    const service = new ExchangeRatesService(new ApiConfig({}));
+    const rates = await service.getRates();
+    assert.equal(rates.ratesToInr.USD, '83');
+    assert.equal(rates.ratesToInr.GBP, '83');
+    assert.ok(rates.updatedAt);
+  } finally {
+    globalThis.fetch = original;
+  }
 });

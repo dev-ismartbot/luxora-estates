@@ -6,6 +6,14 @@ import { createAuthClient } from '../lib/auth-client';
 import { apiBase } from '../lib/api-config';
 import { Button } from './ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuItem,
+} from './ui/dropdown-menu';
 
 export { apiBase };
 export const authBase =
@@ -85,20 +93,68 @@ export function AccountBar({
           )
         ) : session ? (
           compact ? (
-            <Link
-              className="account-avatar-link"
-              href={session.user.role === 'admin' ? '/admin' : '/profile'}
-              onClick={onNavigate}
-              aria-label={session.user.role === 'admin' ? 'Open admin dashboard' : 'Open profile'}
-              title={session.user.role === 'admin' ? 'Admin dashboard' : 'Profile'}
-            >
-              <Avatar className="account-avatar">
-                <AvatarImage src={avatarUrl ?? undefined} alt="" />
-                <AvatarFallback>
-                  {session.user.name.trim().slice(0, 1).toUpperCase()}
-                </AvatarFallback>
-              </Avatar>
-            </Link>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  className="account-avatar-link"
+                  aria-label="Open account menu"
+                  title="Your account"
+                >
+                  <Avatar className="account-avatar">
+                    <AvatarImage src={avatarUrl ?? undefined} alt="" />
+                    <AvatarFallback>
+                      {session.user.name.trim().slice(0, 1).toUpperCase()}
+                    </AvatarFallback>
+                  </Avatar>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="end"
+                className="account-dropdown"
+                aria-label="Your account"
+              >
+                <DropdownMenuLabel className="account-dropdown-label">
+                  <strong>{session.user.name}</strong>
+                  <span>Signed in</span>
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator className="dropdown-divider" />
+                <DropdownMenuItem asChild>
+                  <Link href="/profile" onClick={onNavigate}>
+                    Profile
+                  </Link>
+                </DropdownMenuItem>
+                {session.user.role === 'builder' && (
+                  <DropdownMenuItem asChild>
+                    <Link href="/inventory" onClick={onNavigate}>
+                      Organizations &amp; inventory
+                    </Link>
+                  </DropdownMenuItem>
+                )}
+                {session.user.role === 'admin' && (
+                  <DropdownMenuItem asChild>
+                    <Link href="/admin" onClick={onNavigate}>
+                      Admin dashboard
+                    </Link>
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuSeparator className="dropdown-divider" />
+                <DropdownMenuItem
+                  disabled={busy}
+                  onSelect={(event) => {
+                    event.preventDefault();
+                    void logout();
+                  }}
+                >
+                  {busy ? 'Signing out…' : 'Sign out'}
+                </DropdownMenuItem>
+                {error && (
+                  <p className="field-error" role="alert">
+                    {error}
+                  </p>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
           ) : (
             <>
               <span>{session.user.name}</span>

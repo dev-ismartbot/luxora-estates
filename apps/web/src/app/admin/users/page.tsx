@@ -87,7 +87,7 @@ export default function AdminUsersPage() {
   }
 
   return (
-    <RoleGate role="admin">
+    <RoleGate role="admin" title="Account management">
       <section className="admin-users" aria-labelledby="admin-users-title">
         <div>
           <h2 id="admin-users-title">Accounts</h2>
@@ -133,22 +133,22 @@ export default function AdminUsersPage() {
               <tbody>
                 {filtered.map((user) => (
                   <tr key={user.id}>
-                    <td>{user.name}</td>
-                    <td>{user.email}</td>
-                    <td>{user.role}</td>
-                    <td>
+                    <td data-label="Name">{user.name}</td>
+                    <td data-label="Email">{user.email}</td>
+                    <td data-label="Role">{user.role}</td>
+                    <td data-label="Created">
                       <time dateTime={user.createdAt}>
                         {new Date(user.createdAt).toLocaleDateString()}
                       </time>
                     </td>
-                    <td>
+                    <td data-label="Status">
                       {user.deletedAt ? (
                         <Badge tone="neutral">Deleted</Badge>
                       ) : (
                         <Badge tone="success">Active</Badge>
                       )}
                     </td>
-                    <td>
+                    <td data-label="Action">
                       {user.deletedAt ? (
                         <span className="muted">Already deleted</span>
                       ) : (
