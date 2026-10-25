@@ -1,4 +1,5 @@
 // Deliberately does not load local .env files or run during application startup.
+import { readFileSync } from 'node:fs';
 import { Pool } from 'pg';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
@@ -21,9 +22,13 @@ try {
       'Verify backup/recovery readiness, then set RELEASE_BACKUP_CONFIRMED to the project reference.',
     );
   }
+  const ssl = {
+    rejectUnauthorized: true,
+    ...(process.env.DB_TLS_CA_FILE ? { ca: readFileSync(process.env.DB_TLS_CA_FILE, 'utf8') } : {}),
+  };
   pool = new Pool({
     connectionString: target.connectionString,
-    ssl: { rejectUnauthorized: true },
+    ssl,
     max: 1,
     connectionTimeoutMillis: 15000,
     statement_timeout: 120000,

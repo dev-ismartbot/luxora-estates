@@ -1,0 +1,37 @@
+{
+  "assembled_on": "2026-10-25",
+  "requested_total": 300,
+  "research_candidates": 300,
+  "entity_kind_counts": {
+    "development": 300
+  },
+  "country_counts": {
+    "India": 100,
+    "United States": 40,
+    "United Kingdom": 35,
+    "United Arab Emirates": 35,
+    "Australia": 25,
+    "Canada": 25,
+    "Spain": 20,
+    "Portugal": 20
+  },
+  "developer_groups": 23,
+  "location_labels": 93,
+  "independently_observed_names": 213,
+  "records_with_missing_city": 31,
+  "records_with_missing_developer": 20,
+  "records_with_reported_price": 49,
+  "source_media_references": 203,
+  "source_image_references": 201,
+  "source_video_references": 2,
+  "reusable_illustrative_photos": 4,
+  "reusable_illustrative_videos": 3,
+  "complete_app_publishable_listings": 0,
+  "limitations": [
+    "All 300 candidates are development-level records, not individually available homes.",
+    "A matching project name does not validate city, developer legal identity, unit specifications, price or current availability.",
+    "Research facts and media references are unapproved for app publication. No real user/owner/agency account, payment, lead, subscriber or endorsement is invented.",
+    "Original source claims remain visible for review. Nulls are not replaced with zero rooms, guessed prices or addresses.",
+    "The SQL import populates only private research tables. It does not populate application listings or storage."
+  ]
+}

@@ -419,18 +419,30 @@ function useChatViewport() {
         '--chat-header-height',
         `${header?.getBoundingClientRect().height ?? 80}px`,
       );
+      const top = viewport?.offsetTop ?? 0;
+      document.documentElement.style.setProperty('--chat-viewport-top', `${top}px`);
+      document.documentElement.style.setProperty(
+        '--chat-visible-header-height',
+        `${Math.max(0, Math.min(viewport?.height ?? window.innerHeight, (header?.getBoundingClientRect().bottom ?? 0) - top))}px`,
+      );
     };
     const observer = new ResizeObserver(update);
     if (header) observer.observe(header);
     update();
     viewport?.addEventListener('resize', update);
+    viewport?.addEventListener('scroll', update);
     window.addEventListener('resize', update);
+    window.addEventListener('scroll', update, { passive: true });
     return () => {
       viewport?.removeEventListener('resize', update);
+      viewport?.removeEventListener('scroll', update);
       window.removeEventListener('resize', update);
+      window.removeEventListener('scroll', update);
       observer.disconnect();
       document.documentElement.style.removeProperty('--chat-viewport-height');
       document.documentElement.style.removeProperty('--chat-header-height');
+      document.documentElement.style.removeProperty('--chat-viewport-top');
+      document.documentElement.style.removeProperty('--chat-visible-header-height');
     };
   }, []);
 }
@@ -667,9 +679,7 @@ export function AdvisorPanel({
             value={state.draft}
             disabled={!state.ready}
             aria-describedby={countId}
-            placeholder={
-              state.ready ? 'What kind of property are you looking for?' : 'Preparing your advisor…'
-            }
+            placeholder={state.ready ? 'Ask Luxora…' : 'Preparing your advisor…'}
             onChange={(event) => store.setDraft(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -695,7 +705,11 @@ export function AdvisorPanel({
         </div>
         <div className="advisor-composer-meta">
           <span>
-            AI can make mistakes. Verify listing details. Avoid sharing sensitive information.{' '}
+            <span className="advisor-safety-full">
+              AI can make mistakes. Verify listing details. Avoid sharing sensitive
+              information.{' '}
+            </span>
+            <span className="advisor-safety-mobile">AI can make mistakes. </span>
             <Link href="/privacy">Privacy</Link>
           </span>
           <span id={countId}>{state.draft.length}/500</span>

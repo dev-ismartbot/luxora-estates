@@ -1,5 +1,7 @@
 # Parity and traceability matrix
 
+25 October mobile advisor and import review: the full-page chat workspace follows visual viewport resizing/panning and keeps its compact composer at the visible bottom on mobile. Ten fixture-SSE browser viewport checks and 51 unit/HTTP checks passed, with a successful production build. Hosted demo writes now enforce matching backup and exact operation confirmations in every mode; explicit private settings selection preserves the local environment. Physical Android/iOS keyboards and the separate deployed visitor-cookie issue remain release/follow-up checks. See PROJECT_STATE.md.
+
 25 October commit checkpoint: user requested commit/push/PR of all current work. Production build, lint, changed-file formatting and all 48 existing automated tests passed. Secret-pattern and example-file checks passed; real env files remain ignored. Hosted schema/location rollout and real provider acceptance remain manual release checks.
 
 25 October environment documentation: complete local and hosted demo examples now exist for API and web, with all schema keys covered and synthetic-value validation passed. Real environment files and deployed behavior were not changed. Hosted provider credentials and controlled migration/release checks remain manual.
