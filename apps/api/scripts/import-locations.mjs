@@ -7,9 +7,19 @@ import { Pool } from 'pg';
 import { normalizeLocationName, canonicalCountry } from '@luxora/contracts';
 import { hostedTarget } from './hosted-target.mjs';
 
-config({ path: ['.env.local', '.env'], quiet: true });
-const directory = resolve(process.argv[2] ?? '../../.artifacts/geonames');
-const sourceFile = process.argv[3] ?? 'cities500.txt';
+const args = process.argv.slice(2);
+const envFile = args.find((arg) => arg.startsWith('--env-file='))?.slice('--env-file='.length);
+const referenceOnly = args.includes('--reference-only');
+if (
+  args.some(
+    (arg) => arg.startsWith('--') && arg !== '--reference-only' && !arg.startsWith('--env-file='),
+  )
+)
+  throw new Error('Unknown location importer option.');
+const positional = args.filter((arg) => !arg.startsWith('--'));
+config({ path: envFile ? resolve(envFile) : ['.env.local', '.env'], quiet: true });
+const directory = resolve(positional[0] ?? '../../.artifacts/geonames');
+const sourceFile = positional[1] ?? 'cities500.txt';
 if (!/^[A-Za-z0-9_-]+\.txt$/.test(sourceFile))
   throw new Error('Supply an extracted GeoNames filename.');
 for (const name of [sourceFile, 'countryInfo.txt', 'admin1CodesASCII.txt'])
@@ -92,6 +102,7 @@ async function batch(rows) {
     );
     await client.query('COMMIT');
     imported += rows.length;
+    if (imported % 10000 === 0) console.log(JSON.stringify({ imported, referenceOnly }));
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;
@@ -144,117 +155,133 @@ try {
   if (rows.length) await batch(rows);
   await client.query('ANALYZE location_cities');
   await client.query('ANALYZE location_aliases');
-  // Display labels follow the referenced identity; property coordinates and city UUIDs stay intact.
-  for (const table of ['properties', 'organization_offices', 'developments', 'real_assets']) {
-    await client.query(`update ${table} record set city=city.name,country=city.country from location_cities city
-      where record.city_id=city.id and (record.city,record.country) is distinct from (city.name,city.country)`);
-  }
   const unresolved = [];
   let matched = 0;
-  const properties = await client.query(
-    'select id,city,country,latitude,longitude from properties where city_id is null',
-  );
-  for (const property of properties.rows) {
-    const country = canonicalCountry(property.country);
-    const candidates = await client.query(
-      `SELECT c.* FROM location_cities c JOIN location_aliases a ON a.city_id=c.id
+  if (!referenceOnly) {
+    // Display labels follow the referenced identity; property coordinates and city UUIDs stay intact.
+    for (const table of ['properties', 'organization_offices', 'developments', 'real_assets']) {
+      await client.query(`update ${table} record set city=city.name,country=city.country from location_cities city
+      where record.city_id=city.id and (record.city,record.country) is distinct from (city.name,city.country)`);
+    }
+    const properties = await client.query(
+      'select id,city,country,latitude,longitude from properties where city_id is null',
+    );
+    for (const property of properties.rows) {
+      const country = canonicalCountry(property.country);
+      const candidates = await client.query(
+        `SELECT c.* FROM location_cities c JOIN location_aliases a ON a.city_id=c.id
       WHERE a.normalized_name=$1 AND (c.country_code=$2 OR lower(c.country)=lower($3))`,
-      [normalizeLocationName(property.city), country.code, country.label],
-    );
-    // Never choose a nearest city solely by distance: an exact name/alias and country are mandatory.
-    const verified = candidates.rows.filter(
-      (city) =>
-        property.latitude !== null &&
-        property.longitude !== null &&
-        distanceKm(
-          Number(property.latitude),
-          Number(property.longitude),
-          Number(city.latitude),
-          Number(city.longitude),
-        ) <= 100,
-    );
-    if (verified.length === 1) {
-      const city = verified[0];
-      const updated = await client.query(
-        `update properties set city_id=$1,city=$2,country=$3 where id=$4 and city_id is null
-          and city=$5 and country=$6 and latitude is not distinct from $7::numeric and longitude is not distinct from $8::numeric`,
-        [
-          city.id,
-          city.name,
-          city.country,
-          property.id,
-          property.city,
-          property.country,
-          property.latitude,
-          property.longitude,
-        ],
+        [normalizeLocationName(property.city), country.code, country.label],
       );
-      if (updated.rowCount === 1) matched++;
-      else
+      // Never choose a nearest city solely by distance: an exact name/alias and country are mandatory.
+      const verified = candidates.rows.filter(
+        (city) =>
+          property.latitude !== null &&
+          property.longitude !== null &&
+          distanceKm(
+            Number(property.latitude),
+            Number(property.longitude),
+            Number(city.latitude),
+            Number(city.longitude),
+          ) <= 100,
+      );
+      if (verified.length === 1) {
+        const city = verified[0];
+        const updated = await client.query(
+          `update properties set city_id=$1,city=$2,country=$3 where id=$4 and city_id is null
+          and city=$5 and country=$6 and latitude is not distinct from $7::numeric and longitude is not distinct from $8::numeric`,
+          [
+            city.id,
+            city.name,
+            city.country,
+            property.id,
+            property.city,
+            property.country,
+            property.latitude,
+            property.longitude,
+          ],
+        );
+        if (updated.rowCount === 1) matched++;
+        else
+          unresolved.push({
+            kind: 'property',
+            id: property.id,
+            city: property.city,
+            country: property.country,
+            reason: 'record_changed_during_import',
+          });
+      } else
         unresolved.push({
           kind: 'property',
           id: property.id,
           city: property.city,
           country: property.country,
-          reason: 'record_changed_during_import',
+          reason:
+            verified.length > 1
+              ? 'ambiguous'
+              : !candidates.rows.length
+                ? 'unknown_name'
+                : property.latitude === null || property.longitude === null
+                  ? 'coordinates_missing'
+                  : 'coordinates_disagree',
         });
-    } else
-      unresolved.push({
-        kind: 'property',
-        id: property.id,
-        city: property.city,
-        country: property.country,
-        reason:
-          verified.length > 1
-            ? 'ambiguous'
-            : !candidates.rows.length
-              ? 'unknown_name'
-              : property.latitude === null || property.longitude === null
-                ? 'coordinates_missing'
-                : 'coordinates_disagree',
-      });
-  }
-  // These records have no coordinates: only an unambiguous exact alias within a country can be linked.
-  for (const table of ['organization_offices', 'developments', 'real_assets']) {
-    const records = await client.query(
-      `select id,city,country from ${table} where city_id is null`,
-    );
-    for (const record of records.rows) {
-      const country = canonicalCountry(record.country);
-      const candidates = await client.query(
-        `select c.* from location_cities c join location_aliases a on a.city_id=c.id
-        where a.normalized_name=$1 and (c.country_code=$2 or lower(c.country)=lower($3))`,
-        [normalizeLocationName(record.city), country.code, country.label],
+    }
+    // These records have no coordinates: only an unambiguous exact alias within a country can be linked.
+    for (const table of ['organization_offices', 'developments', 'real_assets']) {
+      const records = await client.query(
+        `select id,city,country from ${table} where city_id is null`,
       );
-      if (candidates.rows.length === 1) {
-        const city = candidates.rows[0];
-        const updated = await client.query(
-          `update ${table} set city_id=$1,city=$2,country=$3 where id=$4 and city_id is null and city=$5 and country=$6`,
-          [city.id, city.name, city.country, record.id, record.city, record.country],
+      for (const record of records.rows) {
+        const country = canonicalCountry(record.country);
+        const candidates = await client.query(
+          `select c.* from location_cities c join location_aliases a on a.city_id=c.id
+        where a.normalized_name=$1 and (c.country_code=$2 or lower(c.country)=lower($3))`,
+          [normalizeLocationName(record.city), country.code, country.label],
         );
-        if (updated.rowCount === 1) matched++;
-        else
+        if (candidates.rows.length === 1) {
+          const city = candidates.rows[0];
+          const updated = await client.query(
+            `update ${table} set city_id=$1,city=$2,country=$3 where id=$4 and city_id is null and city=$5 and country=$6`,
+            [city.id, city.name, city.country, record.id, record.city, record.country],
+          );
+          if (updated.rowCount === 1) matched++;
+          else
+            unresolved.push({
+              kind: table,
+              id: record.id,
+              city: record.city,
+              country: record.country,
+              reason: 'record_changed_during_import',
+            });
+        } else
           unresolved.push({
             kind: table,
             id: record.id,
             city: record.city,
             country: record.country,
-            reason: 'record_changed_during_import',
+            reason: candidates.rows.length ? 'ambiguous' : 'unknown_name',
           });
-      } else
-        unresolved.push({
-          kind: table,
-          id: record.id,
-          city: record.city,
-          country: record.country,
-          reason: candidates.rows.length ? 'ambiguous' : 'unknown_name',
-        });
+      }
     }
   }
+  const reviewFile = join(
+    directory,
+    referenceOnly ? 'reference-import-review.json' : 'location-review.json',
+  );
+  const directoryCounts = await client.query(
+    'select (select count(*)::int from location_cities) as cities,(select count(*)::int from location_aliases) as aliases',
+  );
   writeFileSync(
-    join(directory, 'location-review.json'),
+    reviewFile,
     JSON.stringify(
-      { generatedAt: new Date().toISOString(), imported, matched, unresolved },
+      {
+        generatedAt: new Date().toISOString(),
+        imported,
+        referenceOnly,
+        matched,
+        unresolved,
+        ...directoryCounts.rows[0],
+      },
       null,
       2,
     ),
@@ -262,9 +289,11 @@ try {
   console.log(
     JSON.stringify({
       imported,
+      referenceOnly,
+      ...directoryCounts.rows[0],
       matched,
       unresolved: unresolved.length,
-      reviewFile: join(directory, 'location-review.json'),
+      reviewFile,
     }),
   );
 } catch (error) {
