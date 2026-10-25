@@ -270,3 +270,7 @@ Chat details/favorites retain their existing backend visibility/authorization be
 ## Contract completeness gate
 
 Before generating executable schemas/OpenAPI: apply D44–D52, reconcile Q03/Q15 evidence where available, verify Q09 host transport and map IDs to final Drizzle tables. The technical logout and owned-recovery routes are now explicit. The source endpoint inventory is cross-referenced in PARITY_MATRIX.md; these supporting routes are labeled as technical additions, not legacy endpoints.
+
+## Same-origin browser chat transport — 2026-10-25
+
+The browser posts to Next.js POST /api/chat. This thin server adapter forwards the existing JSON/SSE contract to NestJS POST /api/v1/rag/recommend using the configured API base. It requires a matching request Origin, JSON media type, and a bounded 16 KiB body; NestJS retains message validation, authorization, owner binding, persistence and rate limits. It forwards bearer authorization and only the local/hosted visitor cookie, returns only that host-only Set-Cookie, preserves SSE streaming/status/retry/request-id headers, and propagates cancellation with an upstream 95-second timeout. Responses are never cached. Guest cookies are first-party to the website and retain their backend HttpOnly/Secure/SameSite settings. Existing expired or foreign-owner context tokens still return 401. The frontend route allows a 120-second hosting boundary around the backend's 90-second deadline. Old guest transport caches reset once; authenticated histories and new first-party guest histories retain existing reload behavior.

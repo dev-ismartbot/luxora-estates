@@ -20,9 +20,11 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const [store] = useState(() =>
     createChatStore({
       storage: () => window.sessionStorage,
+      transport: 'first-party',
       // A context-token 401 must not use the general auth client's redirect/logout path.
       request: createChatRequest({
         baseUrl: apiBase,
+        endpoint: '/api/chat',
         getSession: auth.getSnapshot,
         refresh: auth.refresh,
       }),

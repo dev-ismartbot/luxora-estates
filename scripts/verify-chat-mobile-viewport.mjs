@@ -55,7 +55,7 @@ try {
         viewport.dispatchEvent(new window.Event('scroll'));
       };
     });
-    await page.route('**/rag/recommend', (route) =>
+    await page.route('**/api/chat', (route) =>
       route.fulfill({ contentType: 'text/event-stream', body: wire }),
     );
     await page.goto('http://localhost:3000/chat');

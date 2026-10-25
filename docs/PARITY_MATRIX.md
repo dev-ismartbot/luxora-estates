@@ -1,5 +1,7 @@
 # Parity and traceability matrix
 
+25 October guest chat continuity: the website now relays POST SSE through /api/chat so the owner-bound visitor cookie is first-party. Real local browser checks reproduced the previous direct-site 200/401 failure and verified four proxied 200 turns, reload continuity and rejection of a foreign visitor's token in both development and compiled production. All 57 unit/HTTP tests and the production build passed. Deployment of the frontend remains required before declaring the hosted issue resolved; no new keys or migrations are needed. See PROJECT_STATE.md.
+
 25 October mobile advisor and import review: the full-page chat workspace follows visual viewport resizing/panning and keeps its compact composer at the visible bottom on mobile. Ten fixture-SSE browser viewport checks and 51 unit/HTTP checks passed, with a successful production build. Hosted demo writes now enforce matching backup and exact operation confirmations in every mode; explicit private settings selection preserves the local environment. Physical Android/iOS keyboards and the separate deployed visitor-cookie issue remain release/follow-up checks. See PROJECT_STATE.md.
 
 25 October commit checkpoint: user requested commit/push/PR of all current work. Production build, lint, changed-file formatting and all 48 existing automated tests passed. Secret-pattern and example-file checks passed; real env files remain ignored. Hosted schema/location rollout and real provider acceptance remain manual release checks.

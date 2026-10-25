@@ -135,6 +135,42 @@ function storage() {
   };
 }
 
+test('first-party chat starts fresh after transport migration and then restores its own conversation', async () => {
+  const cache = storage();
+  const legacy = createChatStore({
+    storage: () => cache,
+    request: async () => response(session() + answer()),
+  });
+  legacy.setOwner('visitor');
+  await legacy.send('Hello');
+  const options = {
+    transport: 'first-party' as const,
+    storage: () => cache,
+    request: async () => response(session() + answer()),
+  };
+  const migrated = createChatStore(options);
+  migrated.setOwner('visitor');
+  assert.equal(migrated.getSnapshot().sessionToken, undefined);
+  assert.equal(migrated.getSnapshot().turns.length, 0);
+  await migrated.send('New search');
+  const restored = createChatStore(options);
+  restored.setOwner('visitor');
+  assert.equal(restored.getSnapshot().sessionToken, migrated.getSnapshot().sessionToken);
+  assert.equal(restored.getSnapshot().turns.length, 1);
+  const signedCache = storage();
+  const signedOptions = {
+    storage: () => signedCache,
+    request: async () => response(session() + answer()),
+  };
+  const signed = createChatStore(signedOptions);
+  signed.setOwner('user-a');
+  await signed.send('Hello');
+  const signedRestored = createChatStore({ ...signedOptions, transport: 'first-party' });
+  signedRestored.setOwner('user-a');
+  assert.equal(signedRestored.getSnapshot().sessionToken, signed.getSnapshot().sessionToken);
+  assert.equal(signedRestored.getSnapshot().turns.length, 1);
+});
+
 test('POST SSE handles split UTF-8, CRLF/CR, heartbeat comments and validated plain text', async () => {
   const events: unknown[] = [];
   const text = '₹3 crore — <script>alert(1)</script>';
