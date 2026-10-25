@@ -18,7 +18,7 @@ try {
     const dialog = p.getByRole('dialog', { name: 'Luxora advisor' });
     const input = dialog.getByRole('textbox', { name: 'Your message' });
     await input.fill('Show cheapest villas in Hyderabad');
-    const response = p.waitForResponse((r) => r.url().endsWith('/rag/recommend'));
+    const response = p.waitForResponse((r) => r.url().endsWith('/api/chat'));
     await dialog.getByRole('button', { name: 'Send message', exact: true }).click();
     if ((await response).status() === 429) {
       console.log('Waiting for local request-limit window');

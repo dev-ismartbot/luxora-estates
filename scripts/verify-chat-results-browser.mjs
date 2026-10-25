@@ -54,7 +54,7 @@ try {
       pageIndex = 0,
       mode = 'normal',
       calls = 0;
-    await p.route('**/rag/recommend', async (route) => {
+    await p.route('**/api/chat', async (route) => {
       calls++;
       if (mode === 'stall') {
         await new Promise((r) => setTimeout(r, 3000));
@@ -293,7 +293,7 @@ try {
           ? route.fulfill({ json: { data: rates } })
           : route.fulfill({ status: 503, json: { error: { code: 'DEPENDENCY_UNAVAILABLE' } } });
       });
-      await p.route('**/rag/recommend', (route) =>
+      await p.route('**/api/chat', (route) =>
         route.fulfill({
           contentType: 'text/event-stream',
           body: dubai.events

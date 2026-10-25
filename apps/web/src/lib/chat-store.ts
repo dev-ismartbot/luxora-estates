@@ -19,6 +19,7 @@ const TurnSchema = z.strictObject({
 export type ChatTurn = z.infer<typeof TurnSchema> & { fromHistory?: boolean };
 const CacheSchema = z.strictObject({
   version: z.literal(1),
+  transport: z.literal('first-party').optional(),
   owner: z.string(),
   turns: z.array(TurnSchema).max(20),
   criteria: z.array(z.string().max(200)).max(24).default([]),
@@ -57,6 +58,7 @@ export function createChatStore(options: {
     signal: AbortSignal,
   ) => Promise<Response>;
   storage: () => Storage;
+  transport?: 'first-party';
   timeoutMs?: number;
   now?: () => number;
   id?: () => string;
@@ -76,6 +78,7 @@ export function createChatStore(options: {
     try {
       const value = CacheSchema.parse({
         version: 1,
+        ...(options.transport ? { transport: options.transport } : {}),
         owner: state.owner,
         turns: state.turns.slice(-20).map(({ fromHistory: _fromHistory, ...turn }) => turn),
         criteria: state.criteria,
@@ -115,6 +118,8 @@ export function createChatStore(options: {
       const raw = options.storage().getItem(key(owner));
       if (raw && raw.length <= 2_000_000) {
         const cached = CacheSchema.parse(JSON.parse(raw));
+        if (owner === 'visitor' && options.transport && cached.transport !== options.transport)
+          throw new Error('The cached conversation belongs to an earlier chat transport.');
         if (cached.owner === owner) {
           patch = {
             turns: cached.turns.map((turn) => ({

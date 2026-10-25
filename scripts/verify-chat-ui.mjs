@@ -50,7 +50,7 @@ try {
     reducedMotion: 'reduce',
   });
   await mkdir(fileURLToPath(new URL('.artifacts/chat/', root)), { recursive: true });
-  await page.route('**/rag/recommend', (route) =>
+  await page.route('**/api/chat', (route) =>
     route.fulfill({
       contentType: 'text/event-stream',
       body: [

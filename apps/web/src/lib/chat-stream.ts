@@ -14,6 +14,7 @@ export class ChatTransportError extends Error {
 
 export function createChatRequest(options: {
   baseUrl: string;
+  endpoint?: string;
   getSession: () => { accessToken: string; user: { id: string } } | null;
   refresh: () => Promise<unknown>;
   fetcher?: typeof fetch;
@@ -26,7 +27,7 @@ export function createChatRequest(options: {
     const owner = options.getSession()?.user.id;
     const send = () => {
       const current = options.getSession();
-      return fetcher(`${options.baseUrl}/rag/recommend`, {
+      return fetcher(options.endpoint ?? `${options.baseUrl}/rag/recommend`, {
         method: 'POST',
         credentials: 'include',
         cache: 'no-store',
