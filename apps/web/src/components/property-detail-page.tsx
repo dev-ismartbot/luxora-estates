@@ -49,6 +49,7 @@ export function PropertyDetailPage({ id, preview }: { id: string; preview?: Prop
   const [shareMessage, setShareMessage] = useState('');
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [enquiryOpen, setEnquiryOpen] = useState(false);
+  const [enquiryRequested, setEnquiryRequested] = useState(false);
   const galleryTrigger = useRef<HTMLButtonElement>(null);
   const enquiryTrigger = useRef<HTMLButtonElement>(null);
   const contactCard = useRef<HTMLDivElement>(null);
@@ -362,8 +363,19 @@ export function PropertyDetailPage({ id, preview }: { id: string; preview?: Prop
                 </span>
               </span>
             </Link>
-            <Button ref={enquiryTrigger} variant="primary" onClick={() => setEnquiryOpen(true)}>
-              Request a viewing
+            <Button
+              ref={enquiryTrigger}
+              variant={enquiryRequested ? 'secondary' : 'primary'}
+              disabled={enquiryRequested}
+              onClick={() => setEnquiryOpen(true)}
+            >
+              {enquiryRequested ? (
+                <>
+                  <Check size={16} aria-hidden="true" /> Requested
+                </>
+              ) : (
+                'Request a viewing'
+              )}
             </Button>
             {property.builder.phone && (
               <Button onClick={() => contactOnWhatsApp(property.builder.phone!, property.title)}>
@@ -526,6 +538,7 @@ export function PropertyDetailPage({ id, preview }: { id: string; preview?: Prop
         property={property}
         open={enquiryOpen}
         onClose={() => setEnquiryOpen(false)}
+        onSuccess={() => setEnquiryRequested(true)}
         restoreFocus={() => enquiryTrigger.current?.focus()}
       />
       <section className="estate-detail-related" aria-labelledby="similar-title">

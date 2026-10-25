@@ -1,5 +1,83 @@
 # Project state
 
+## Commit and pull request checkpoint — 2026-10-25
+
+User authorized committing all current work, pushing the branch and opening a pull request to main. The change set includes prior unpushed inventory/security/advisor/UI work and current request tracking, canonical locations, newsletter lifecycle/campaigns, plan editor/UI and complete environment examples. Real .env, .env.local and .env.temp files remain ignored; a static credential-pattern scan of the 247 candidate changed files found no matches, and example templates contain no active secret values. Rewrote newsletter subject control-character validation using equivalent character-code checks to satisfy lint; formatted the seven files flagged by the scoped formatting check.
+
+Validation: pnpm build passed for contracts, API and optimized Next.js output; pnpm lint passed; pnpm test passed 48 tests (23 API/security/chat/hosted-target and 25 shared/client checks); formatting check passed for changed supported files. Initial sandbox-only socket and generated-directory permission failures were rerun successfully with the required access. These checks do not establish hosted provider delivery or real payment behavior. The remote main/branch owner commits must be retained when preparing the PR. Manual release work later: owner reviews/merges the PR, confirms/applies pending migrations 0016–0028 against the actual hosted migration journal through the guarded process, imports canonical location data where needed, and verifies deployments/provider integrations. No production data mutation or merge is authorized by this checkpoint.
+
+## Complete frontend/backend environment examples — 2026-10-25
+
+Updated apps/api/.env.example and apps/web/.env.example, added a .env.production.example to each app, and documented setup in docs/ENVIRONMENT_SETUP.md. Examples cover all API/web environment schema settings, grouped by feature, with placeholders for private values, the existing hosted URLs, same-origin hosted Google callback, Supabase media/TLS requirements, Groq/Ollama choices, live-rate override behavior and admin-managed commercial values. Geoapify guidance now matches homepage lookup instead of the removed listing geocoding workflow. Hosted examples keep Razorpay in test mode and use the Resend demo sender, explicitly restricted to the account mailbox. Git ignore rules now allow example templates while retaining real env-file exclusions.
+
+Static template coverage and schema validation passed for all four examples. Hosted required placeholders were supplied only with synthetic in-memory values for validation; no real environment files were read or changed, provider calls made, migrations applied or deployments run. Status: complete. Manual work now: replace/uncomment needed placeholders and import the appropriate frontend/backend hosted settings before deployment; those block use of the corresponding provider features. Existing secrets must be preserved unless intentionally rotated, and previously exposed credentials replaced. Hosted migration/release checks remain separate.
+
+## Listing city search across countries — 2026-10-25
+
+Removed the previous country constraint from the listing form CityPicker. After choosing New York, typing Bhimavaram now queries the global city directory rather than only United States cities. Selecting a suggestion continues to replace both city identity and country through the existing handler. Existing country values remain until a new city is selected. Manual work: none.
+
+## Plan editor rejects copied database ID — 2026-10-25
+
+Fixed Edit plan initialization to copy only name, price, currency, propertyLimit, durationDays and active. Spreading the complete Plan object had retained id in runtime form state; the strict PlanCreateSchema then rejected every save before the API call. Database ID remains only in the PATCH URL. No plan records or commercial settings were changed. Manual work: none.
+
+## Plans supporting-text contrast correction — 2026-10-25
+
+Corrected four subscription CSS declarations to use --muted-foreground for text. The previous --muted token is a light background color, which made the introduction, access labels, allowance/expiry, checkout label and plan duration nearly invisible in the user's screenshot. Scope is the subscription stylesheet only. Static token audit and whitespace check passed; browser rendering was not reverified. Manual work: none.
+
+## Listing plans UI — 2026-10-25
+
+Redesigned /subscription with a bounded responsive pricing grid, clear price/duration hierarchy, listing allowance details, current-plan indicator, profile link and compact payment-verification guidance. Current access uses the existing profile entitlement response. Inactive plans are defensively excluded, and zero-slot plans cannot start checkout. No plan names, prices, allowances or records were changed. The existing active-plan API already filters inactive rows; an inactive label in a plan name does not establish its stored active flag. TypeScript and scoped ESLint passed; formatting completed. Live checkout and rendered browser review were not performed. Manual work: configure real commercial plans in admin settings before selling; this blocks paid release, not local UI review.
+
+## Newsletter confirmation dialog — 2026-10-25
+
+Replaced the newsletter campaign browser confirm popup with the shared Radix dialog, showing the subject, confirmed recipient count, Cancel and Send update. Opening the dialog captures validated content; only explicit confirmation dispatches it. Cancel receives initial focus; existing dialog keyboard, focus restoration and backdrop behavior apply. Corrected singular subscriber wording on the send button. Manual work: none. Real campaign delivery is not exercised by this UI change.
+
+## Remove newsletter test-email UI — 2026-10-25
+
+Removed the admin newsletter test-email button, its unused client handler/import and preview guidance at the user's request. The campaign composer keeps its field length hints and explicit send confirmation. Manual work: none.
+
+## Newsletter send request content type — 2026-10-25
+
+Fixed both admin test-email and campaign POST callers to send Content-Type: application/json. The shared auth request helper preserves supplied headers but does not infer JSON content type; without it these JSON strings are posted as text and fail API body validation before dispatch. Read-only local inspection found one confirmed subscriber and no campaign records. Resend accepted a diagnostic batch addressed only to its simulated delivered@resend.dev recipient; this does not prove real inbox delivery. Real subscriber delivery still needs a manual retry after the frontend fix. No campaign or subscriber records were changed by diagnostics. Manual work now: reload the admin newsletter page and retry the test email, then explicitly confirm a campaign send if intended.
+
+## Newsletter campaign field guidance — 2026-10-25
+
+Added visible subject and message length guidance to the admin newsletter composer using the shared accessible field hints. The subject also has a native minimum length of 3, matching the existing shared contract; the message retains its existing minimum of 10. Sending behavior and validation limits are unchanged. Manual work: none.
+
+## Newsletter confirmation and campaign workflow — 2026-10-25
+
+Implemented the user-authorized subscriber lifecycle. Newsletter signup now creates/retains a pending record and sends a 24-hour signed confirmation email through the existing Resend integration. Confirmation links require an explicit button click; confirmed subscribers can unsubscribe from a preference page or RFC one-click endpoint. The admin workspace now has a paginated/searchable subscriber list, audience counts, confirmed-address CSV export, a test-email-to-admin action, and an explicitly confirmed campaign composer/history. Campaigns only target active confirmed records, are capped at 500 recipients, are sent in batches of 100, include visible and one-click unsubscribe headers/links, and record partial provider failures without automatic retry. Admin campaign sends are idempotent to avoid duplicate sends on retried requests. Existing newsletter rows migrate to pending and are not silently added to a mailing audience.
+
+Added Drizzle migrations 0026–0028 and applied them only to the guarded `luxora_estates_local` database. The read-only verifier passed and reports 29 applied migrations and the newsletter campaign table; no hosted DB, Vercel or Render changes. Contracts/API builds, web typecheck, API/web lint, optimized web build and Drizzle generation passed. No tests were added or run; real Resend delivery was not exercised. Status: local implementation complete; end-to-end delivery and admin interaction are partial pending manual provider setup/review.
+
+Follow-up: fixed the admin/newsletter and unsubscribe callers to match the API controller's `/api/v1/admin/newsletter/...` and `/api/v1/newsletter/...` routes. The extra `/public-forms` path segment caused the displayed `Resource not found` errors. API build, web typecheck and web lint passed after the route correction.
+
+Manual work: configure/verify a Resend sending domain and set `RESEND_API_KEY`, `EMAIL_FROM`, and the production `FRONTEND_URL` on the Render API; apply migrations 0026–0027 to Supabase through the authorized release process; redeploy API and web. These block production use, not local code review. Review final privacy/consent wording for the target countries before sending live campaigns. The local migration is already applied.
+
+## Align fields with helper text — 2026-10-25
+
+Fixed the two form-grid alignment issues shown: City/Country fields no longer stretch their internal label/input tracks to match the city helper text, and catalog advanced filters align labels and controls at the top instead of bottom-aligning fields with amenity guidance. Updated shared form-grid CSS. Whitespace and web type checks plus targeted lint passed. No behavior or data changes. Manual work: none.
+
+## Remove map lookup and radius controls — 2026-10-25
+
+At the user's direction, removed the listing-form map lookup/review step and the catalog nearby-location/radius filter controls. New listings can submit without a Geoapify request; existing coordinates are retained only when editing an unchanged address, and changed-address coordinates are omitted instead of becoming stale. Catalog browsing continues through city/country and text search. Homepage browser-location discovery remains a separate existing flow. Updated the location runbook. Formatting, lint, web typecheck and whitespace checks passed. No listing, account or hosted data changed. Manual work: none.
+
+## Explain map and nearby-search controls — 2026-10-25
+
+Clarified the two distinct location workflows in the UI. Listing authors now see an optional address check explained as a way to help buyers locate the listing; after lookup they can open the map and check the pin. Catalog filters now explain how to search near a typed place or current location, set the radius and apply filters. Renamed the controls and distance label in plain language; behavior and data handling are unchanged. Formatting, scoped lint and web typecheck passed. No account, listing or location data changed. Manual work: none.
+
+## Catalog city search ignores the previous country filter — 2026-10-25
+
+Removed the active country constraint from both catalog city pickers. City suggestions now search globally, so a user can move from United States to Hyderabad without clearing filters first; selecting a city updates the country to the selected city’s country. The country filter still applies to results until a new city is selected. Web typecheck, scoped ESLint and formatting passed. No data changed. Manual work: none.
+
+## Catalog quick search accepts property titles — 2026-10-25
+
+The catalog’s location autocomplete now explains that unmatched text can be searched, and the Search action sends it as a bounded public `q` query. The public property search matches title, city and country while keeping an explicitly selected country constraint; selecting a city/country suggestion clears the free-text query. Query state is preserved in the URL and active-filter summary. Added an integration case for title and city results. Contracts/API builds, web typecheck, scoped lint, whitespace check and all seven location integration checks passed. No inventory or hosted data changed. Manual work: none; hosted rollout follows the release process.
+
+## Country names in catalog autocomplete — 2026-10-25
+
+Fixed the city-only autocomplete empty state for country searches such as “India.” Added bounded `GET /locations/countries?q=` directory results alongside cities, keyboard/mouse selection, and catalog behavior that filters by country with no city constraint. Added API and directory documentation and a fixture assertion. Contracts build, API build and web typecheck passed. Database-backed location integration test was attempted but local sandbox networking denied PostgreSQL access (EACCES); it requires the approved local DB test run to complete. No inventory or hosted data was changed. Manual work: none; hosted rollout requires the normal release process.
+
 ## Property-inclusive application copy — 2026-10-24
 
 Replaced residential-only marketplace wording with properties/listings across the hero/search/featured/statistics/newsletter sections, catalog heading/empty state, agency directory, signup/auth/profile, favorites errors/accessibility labels, chatbot composer, footer and SEO/social metadata. The advisor now asks what kind of property the user wants rather than where they want to live. Home remains the navigation destination; internal home identifiers and NLP support for user-entered homes/houses remain unchanged. No property types or business behavior were changed. Twelve web files updated. Source audit found no remaining generic home-search/saved-homes wording in runtime UI; formatting, targeted ESLint and web typecheck passed. No full rendered-page review or data/deployment changes. Manual work: none.
@@ -540,3 +618,29 @@ Completed the local source inventory and consistency refinement requested by the
 Final web typecheck and ESLint passed; formatted changed TSX/CSS files and git diff --check passed (only repository CRLF conversion warnings). Guest desktop checks covered 14 public routes without horizontal overflow; home/component preview also inspected. At 390px, home, catalog, agencies, chat, recovery, design-system, property preview and login had no horizontal document overflow. Mobile login screenshot visually reviewed; input font16px. Browser viewport reset. Signed-in role data, payment/provider integration, native accessibility and all interaction combinations remain unverified in this pass. Subscription role eligibility/payment recovery gaps and legal/content release requirements are documented, not declared fixed.
 
 Status: audit and shared local UI corrections complete; comprehensive authenticated/device release acceptance remains partial. Manual work: none now. Before release, owner-approved legal/operator/retention content and authorized real inventory/media are required; native-device and hosted/provider acceptance also remain. These do not block local UI review; Step20 release remains pending. Existing unrelated changes preserved; no migration, production mutation, deployment, commit or push.
+
+## Builder viewing request access — 2026-10-24
+
+Added builder-only `/requests` page and avatar/workspace navigation so listing owners can read property-detail viewing enquiries and chatbot site/video-tour requests. `GET /properties/my-viewing-requests` combines both persisted sources with pagination and restricts results in SQL to the authenticated builder's undeleted property rows. Cards show property, requested visit type/date/time, requester contact, optional note and receipt date. The UI explains that the requested slot is not confirmed and Luxora does not send an alert; builders contact the requester directly. No appointment was marked confirmed and no notification service was added. Added strict shared response schemas and updated API/product/parity documentation. No schema or data migration.
+
+Checks: contracts and API TypeScript builds, web TypeScript, full web ESLint and git whitespace check passed. API compilation initially exposed a missing empty `matches` list in an existing chat replay presentation; added the required field so the workspace build completes. No integration tests or signed-in browser interactions were run here, no request records were accessed or modified, and no hosted deployment occurred. Status: implementation complete locally; authenticated and database-backed acceptance remains partial. Manual work: none now. Before release, verify a real builder's request list on local/hosted data and confirm there is no unauthorized cross-owner visibility. Separate email/push alerts are not implemented and require a future explicit scope request.
+
+## Viewing request confirmation UI — 2026-10-24
+
+After a viewing request saves, the property-detail dialog closes and its action becomes a disabled “Requested” button with a check icon. The chatbot visit form also closes on success and its card action changes to Requested. Failures leave forms open for correction/retry. Web typecheck and ESLint passed. No request was submitted during verification; state is client-page-only and does not query prior requests after reload. No API/database change.
+
+## Canonical city identity — 2026-10-25
+
+Implemented the user's requested GeoNames-backed location correction. New shared contracts, two reference tables, city foreign keys on properties/developments/assets/offices, Nest suggestions and identity validation, and a shared accessible city picker now connect property authoring, inventory, homepage/catalog/price filters and chat. Canonical internal UUIDs distinguish cities; aliases such as Bangalore resolve to Bengaluru. New writes derive labels on the server, regional ambiguity requires a selected identity, and chat location changes/clears discard stale IDs and regions. Geoapify still finds property coordinates, using structured address fields. No city centroid is substituted for a property position.
+
+Applied migrations 0024 and 0025 only through the local guard. Imported 236,652 GeoNames settlements and 1,163,407 normalized names; repeat import preserved source mappings and made no additional listing assignments. Six of 320 listings were linked confidently; 312 records with missing coordinates and two ambiguous records remain unchanged in `.artifacts/geonames/location-review.json`. Safe legacy search compatibility recognizes unambiguous aliases without persisting inferred coordinates/identities. The read-only verifier confirms five city foreign keys, two protected tables and 26 migration entries. Reference tables/indexes occupied approximately 264 MiB. Current schema snapshot 0025 was generated offline and compared with the compiled schema with no migration delta.
+
+Checks passed: root lint/typecheck, final scoped API lint/build, 23 standard API unit/HTTP checks, 65 database/HTTP checks and 25 frontend/shared checks. After the final location-reset correction, six location checks and nine chat unit checks passed again. An ad hoc combined unit+DB run hit the existing 100 ms mock Ollama request timeout under load; the unchanged test passed in both standard-suite and focused runs. No real provider integration is claimed. Browser review confirmed Bangalore suggestions, keyboard selection/country autofill, city-ID URL navigation, legacy results and 390px bounds without document overflow; temporary viewport override was reset. Screenshot: `.artifacts/location-selector.png`.
+
+Status: local feature complete; historical-coordinate cleanup and hosted acceptance remain partial. Manual work now: no new keys or local setup required. Review uncertain legacy records before treating their map positions as complete; this does not block code review or using the corrected authoring/search flow. Before a separately authorized release, check database capacity, migrate the hosted schema and import reference data before deploying matching API/frontend code. These are Step 20 release gates; no hosted data mutation, deployment, commit or push occurred. Runbook: LOCATION_DIRECTORY.md.
+
+## Builder request tracking — 2026-10-24
+
+Added persistent To contact / Contacted / Finished workflow for both property viewing enquiries and chatbot site/video tour requests. Migration `0023_viewing_request_workflow.sql` adds status and status-updated timestamps, defaults existing/new rows to To contact and constrains valid states. The builder-only API update uses the authenticated owner and an owned, non-deleted property subquery; the list returns source identifiers, status-filtered pages and global per-status counts. `/requests` now has stage filters, counts, badges and a shared select to update each record. Status only tracks follow-up and does not imply an appointment is confirmed.
+
+Checks: contracts/API builds, web TypeScript, targeted ESLint, `git diff --check` and migration journal JSON validation passed. The gated `db:migrate:local` command applied the migration only to `luxora_estates_local`; read-only `db:verify:local` confirmed nineteen tables and twenty-four migrations. No owner-authenticated persistence/authorization interaction was run. Local implementation complete; signed-in interaction acceptance partial. Manual work now: sign in as a builder and review status updates in `/requests` (local migration is already applied; this is review, not a blocker to code review). Before hosting, deploy the migration through the authorized release migration process. No hosted database change or deployment occurred.

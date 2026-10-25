@@ -14,6 +14,7 @@ import {
   type PropertyInput,
 } from '@luxora/contracts';
 import { PropertyTypeSelect } from './property-type-select';
+import { CityPicker } from './city-picker';
 import { AreaEditor } from './area-editor';
 import { auth } from './auth-provider';
 import { Button, Dialog, Input, Select, Textarea, useToast } from './ui';
@@ -97,6 +98,7 @@ export function PropertyForm({
       propertyType,
       street,
       city,
+      cityId,
       country,
       zip,
       bedrooms,
@@ -160,6 +162,7 @@ export function PropertyForm({
       setPropertyType(v.propertyType ?? '');
       setStreet(v.street ?? '');
       setCity(v.city ?? '');
+      setCityId(v.cityId ?? '');
       setCountry(v.country ?? '');
       setZip(v.zip ?? '');
       setBedrooms(v.bedrooms ?? '0');
@@ -216,6 +219,7 @@ export function PropertyForm({
   const [propertyType, setPropertyType] = useState(initial?.propertyType ?? '');
   const [street, setStreet] = useState(initial?.street ?? '');
   const [city, setCity] = useState(initial?.city ?? '');
+  const [cityId, setCityId] = useState(initial?.cityId ?? '');
   const [country, setCountry] = useState(initial?.country ?? '');
   const [zip, setZip] = useState(initial?.zip ?? '');
   const [bedrooms, setBedrooms] = useState(String(initial?.bedrooms ?? 0));
@@ -238,13 +242,6 @@ export function PropertyForm({
   const [newFiles, setNewFiles] = useState<QueuedMedia[]>([]);
   const [mediaOrder, setMediaOrder] = useState(initial?.media.map((item) => item.id) ?? []);
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
-  const [location, setLocation] = useState<{
-    latitude: number;
-    longitude: number;
-    address: string;
-  } | null>(null);
-  const [locationBusy, setLocationBusy] = useState(false);
-  const currentAddress = [street, city, country, zip].join('|');
   const uploadAbort = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState('');
@@ -286,38 +283,6 @@ export function PropertyForm({
     };
   }, [propertyId]);
 
-  async function geocode() {
-    if (
-      initial &&
-      street === initial.street &&
-      city === initial.city &&
-      country === initial.country &&
-      zip === initial.zip &&
-      initial.latitude !== null &&
-      initial.longitude !== null
-    )
-      return { latitude: initial.latitude, longitude: initial.longitude };
-    if (location?.address === currentAddress)
-      return { latitude: location.latitude, longitude: location.longitude };
-    const apiKey = process.env.NEXT_PUBLIC_GEOAPIFY_API_KEY;
-    if (!apiKey)
-      throw new Error(
-        'Address lookup is temporarily unavailable. Save your draft and try again later.',
-      );
-    const query = [street, city, country, zip].filter(Boolean).join(', ');
-    const url = new URL('https://api.geoapify.com/v1/geocode/search');
-    url.searchParams.set('text', query);
-    url.searchParams.set('format', 'json');
-    url.searchParams.set('apiKey', apiKey);
-    const response = await fetch(url, { signal: AbortSignal.timeout(12_000) });
-    if (!response.ok) throw new Error('The address could not be geocoded. Check it and try again.');
-    const body = (await response.json()) as { results?: Array<{ lat?: number; lon?: number }> };
-    const point = body.results?.[0];
-    if (typeof point?.lat !== 'number' || typeof point.lon !== 'number')
-      throw new Error('No map location matched this address. Check it and try again.');
-    return { latitude: point.lat, longitude: point.lon };
-  }
-
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (draftBusy || busy) return;
@@ -326,6 +291,10 @@ export function PropertyForm({
     setFieldErrors({});
     setProgress('');
     try {
+      if (!cityId)
+        throw new Error(
+          'Select the property city, region and country from the location suggestions.',
+        );
       if (!propertyId && (!allowance || allowance.remaining < 1))
         throw new Error(
           allowanceError || 'No listing slot is available. Contact support or check your plan.',
@@ -361,6 +330,7 @@ export function PropertyForm({
         listingType: 'sale' as const,
         street,
         city,
+        cityId,
         country,
         zip,
         bedrooms: Number(bedrooms),
@@ -374,18 +344,22 @@ export function PropertyForm({
         specifications,
         ...linkage,
       };
-      // Validate listing fields before uploading bytes. IDs/coordinates are validated after lookup.
+      // Validate listing fields before uploading bytes. Coordinates are optional.
       z.object(PropertyInputSchema.shape)
         .omit({ mediaIds: true, latitude: true, longitude: true })
         .parse(draftInput);
       if (!validPostcode(country, zip))
         throw new Error('Check the postal code for the selected country.');
-      setProgress('Finding the address on the map…');
-      const point = await geocode();
-      if (!initial && location?.address !== currentAddress) {
-        setLocation({ ...point, address: currentAddress });
-        throw new Error('Review the map location below, then submit your listing.');
-      }
+      const point =
+        initial &&
+        street === initial.street &&
+        city === initial.city &&
+        country === initial.country &&
+        zip === initial.zip &&
+        initial.latitude !== null &&
+        initial.longitude !== null
+          ? { latitude: initial.latitude, longitude: initial.longitude }
+          : {};
       const readyMedia = [...mediaIds];
       const resolvedIds = new Map(
         newFiles.filter((item) => item.mediaId).map((item) => [item.key, item.mediaId!]),
@@ -464,6 +438,7 @@ export function PropertyForm({
         listingType: 'sale',
         street,
         city,
+        cityId,
         country,
         zip,
         bedrooms: Number(bedrooms),
@@ -858,14 +833,22 @@ export function PropertyForm({
           onChange={(event) => setStreet(event.target.value)}
         />
         <div className="form-grid">
-          <Input
+          <CityPicker
             disabled={busy}
             label="City"
             error={fieldErrors.city}
-            autoComplete="address-level2"
             required
             value={city}
-            onChange={(event) => setCity(event.target.value)}
+            cityId={cityId}
+            onTextChange={(value) => {
+              setCity(value);
+              setCityId('');
+            }}
+            onSelect={(value) => {
+              setCity(value.name);
+              setCountry(value.country);
+              setCityId(value.id);
+            }}
           />
           <Input
             disabled={busy}
@@ -874,7 +857,10 @@ export function PropertyForm({
             autoComplete="country-name"
             required
             value={country}
-            onChange={(event) => setCountry(event.target.value)}
+            onChange={(event) => {
+              setCountry(event.target.value);
+              setCityId('');
+            }}
           />
         </div>
         <Input
@@ -885,41 +871,6 @@ export function PropertyForm({
           value={zip}
           onChange={(event) => setZip(event.target.value)}
         />
-        <Button
-          loading={locationBusy}
-          onClick={async () => {
-            setLocationBusy(true);
-            try {
-              const point = await geocode();
-              setLocation({ ...point, address: currentAddress });
-              setError('');
-            } catch (reason) {
-              setError(reason instanceof Error ? reason.message : 'Location unavailable.');
-            } finally {
-              setLocationBusy(false);
-            }
-          }}
-        >
-          Find location on map
-        </Button>
-        {location?.address === currentAddress && (
-          <div className="location-confirmation">
-            <p>
-              Map location: {location.latitude.toFixed(5)}, {location.longitude.toFixed(5)}
-            </p>
-            <a
-              className="text-link"
-              href={`https://www.openstreetmap.org/?mlat=${location.latitude}&mlon=${location.longitude}#map=17/${location.latitude}/${location.longitude}`}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Review location on map →
-            </a>
-            <p className="field-hint">
-              Check that this matches the property. Update the address and look up again if needed.
-            </p>
-          </div>
-        )}
       </section>
       <section>
         <h2>Specifications</h2>

@@ -4,7 +4,13 @@ import { useRef, useState, type FormEvent } from 'react';
 import { Button, Input, Select, Textarea } from './ui';
 import { submissionKey, submitPublicForm } from '../lib/public-forms';
 
-export function AppointmentRequestForm({ propertyId }: { propertyId: string }) {
+export function AppointmentRequestForm({
+  propertyId,
+  onSuccess,
+}: {
+  propertyId: string;
+  onSuccess: () => void;
+}) {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -37,6 +43,7 @@ export function AppointmentRequestForm({ propertyId }: { propertyId: string }) {
     try {
       await submitPublicForm('appointments', input, key.current.key);
       setSuccess(true);
+      onSuccess();
     } catch (reason) {
       setError(
         reason instanceof Error

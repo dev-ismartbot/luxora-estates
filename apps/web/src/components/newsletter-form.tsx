@@ -56,7 +56,8 @@ export function NewsletterForm({ compact = false }: { compact?: boolean }) {
         {pending ? 'Subscribing…' : 'Subscribe'}
       </Button>
       <p className="newsletter-privacy">
-        Your email is recorded for future updates. <Link href="/privacy">Privacy policy</Link>
+        Confirm by email to receive occasional property updates.{' '}
+        <Link href="/privacy">Privacy policy</Link>
       </p>
       {error && (
         <p className="field-error newsletter-message" role="alert">
@@ -65,7 +66,8 @@ export function NewsletterForm({ compact = false }: { compact?: boolean }) {
       )}
       {success && (
         <p className="field-hint newsletter-message" role="status">
-          Thank you. Your subscription is recorded.
+          If this address needs confirmation, check your inbox for a Luxora email. The link expires
+          in 24 hours.
         </p>
       )}
     </form>

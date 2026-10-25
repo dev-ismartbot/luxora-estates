@@ -9,6 +9,8 @@ import {
   type Currency,
   type PropertyInput,
   type PropertySearchQuery,
+  BuilderViewingRequestsPageSchema,
+  BuilderViewingRequestStatusResultSchema,
 } from '@luxora/contracts';
 import {
   DatabaseService,
@@ -25,11 +27,14 @@ import {
   listingRevisions,
   listingStatusEvents,
   auditEvents,
+  enquiries,
+  appointments,
 } from '../db/schema.js';
 import { ApiException } from '../http/api-exception.js';
 import { ExchangeRatesService } from './exchange-rates.service.js';
 import { SubscriptionService } from '../subscription/subscription.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
+import { LocationsService } from '../locations/locations.service.js';
 
 type PropertyRow = typeof properties.$inferSelect;
 type PublicPrice =
@@ -56,6 +61,7 @@ function propertyValues(input: PropertyInput, status: string) {
     status,
     street: input.street,
     city: input.city,
+    cityId: input.cityId ?? null,
     country: canonicalCountry(input.country).label,
     zip: input.zip,
     latitude: String(input.latitude),
@@ -138,6 +144,7 @@ function fromRow(
     specifications: row.specifications,
     street: row.street,
     city: row.city,
+    cityId: row.cityId,
     country: row.country,
     zip: row.zip,
     latitude: row.latitude === null ? null : Number(row.latitude),
@@ -176,6 +183,7 @@ export class PropertiesService {
     @Inject(ExchangeRatesService) private readonly exchangeRates: ExchangeRatesService,
     @Inject(SubscriptionService) private readonly subscriptions: SubscriptionService,
     @Inject(InventoryService) private readonly inventory: InventoryService,
+    @Inject(LocationsService) readonly locations: LocationsService,
   ) {}
 
   private publicBuilder(
@@ -244,8 +252,14 @@ export class PropertiesService {
       conditions.push(
         sql`lower(btrim(${properties.country})) = lower(btrim(${canonicalCountry(query.country).label}))`,
       );
-    if (query.city)
-      conditions.push(sql`lower(btrim(${properties.city})) = lower(btrim(${query.city}))`);
+    if (query.q) {
+      const term = `%${query.q.toLowerCase().replace(/[\\%_]/g, '\\$&')}%`;
+      conditions.push(
+        sql`(lower(${properties.title}) like ${term} escape '\\' or lower(${properties.city}) like ${term} escape '\\' or lower(${properties.country}) like ${term} escape '\\')`,
+      );
+    }
+    if (query.cityId || query.city)
+      conditions.push(this.locations.condition(query.city ?? '', query.country, query.cityId));
     if (query.propertyType)
       conditions.push(
         sql`lower(btrim(${properties.propertyType})) = lower(btrim(${canonicalPropertyType(query.propertyType)}))`,
@@ -555,14 +569,22 @@ export class PropertiesService {
       isNull(users.deletedAt),
     ];
     if (country)
-      conditions.push(sql`lower(btrim(${properties.country})) = lower(btrim(${country}))`);
+      conditions.push(
+        sql`lower(btrim(${properties.country})) = lower(btrim(${canonicalCountry(country).label}))`,
+      );
     const rows = await this.database.db
-      .selectDistinct({ city: properties.city })
+      .selectDistinct({ city: properties.city, country: properties.country })
       .from(properties)
       .innerJoin(users, eq(properties.ownerId, users.id))
       .where(and(...conditions))
       .orderBy(asc(properties.city));
-    return rows.map((row) => row.city);
+    const names = await Promise.all(
+      rows.map(async (row) => {
+        const matches = await this.locations.exact(row.city, row.country);
+        return matches.length === 1 ? matches[0]!.name : row.city;
+      }),
+    );
+    return [...new Set(names)].sort((a, b) => a.localeCompare(b));
   }
 
   async countries() {
@@ -689,10 +711,11 @@ export class PropertiesService {
     };
   }
 
-  async maximumPrice(country?: string, city?: string, propertyType?: string) {
+  async maximumPrice(country?: string, city?: string, propertyType?: string, cityId?: string) {
     const query: PropertySearchQuery = {};
     if (country !== undefined) query.country = country;
     if (city !== undefined) query.city = city;
+    if (cityId !== undefined) query.cityId = cityId;
     if (propertyType !== undefined) query.propertyType = propertyType;
     const { where, price } = await this.publicConditions(query, true);
     const [maximum] = await this.database.db
@@ -930,6 +953,7 @@ export class PropertiesService {
   async create(ownerId: string, input: PropertyInput) {
     const id = randomUUID();
     const row = await this.database.transaction(async (tx) => {
+      input = await this.locations.canonicalInput(input, tx);
       await this.inventory.validateListing(ownerId, input, tx);
       await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${ownerId}, 0))`);
       const allowance = await this.allowance(tx, ownerId);
@@ -974,6 +998,112 @@ export class PropertiesService {
     return this.ownedBatch(rows);
   }
 
+  async viewingRequests(ownerId: string, query: { page: number; limit: number; status?: string }) {
+    const offset = (query.page - 1) * query.limit;
+    const result = await this.database.db.execute(sql`
+      with all_requests as (
+        select e.id, 'enquiry'::text as source, e.status, e.status_updated_at as "statusUpdatedAt",
+          e.property_id as "propertyId", p.title as "propertyTitle",
+          p.city, p.country, 'viewing'::text as type,
+          e.preferred_date::text as "preferredDate", null::text as "preferredTime",
+          e.name as "requesterName", e.phone as "requesterPhone", e.email as "requesterEmail",
+          e.message, e.created_at as "createdAt"
+        from enquiries e inner join properties p on p.id = e.property_id
+        where p.owner_id = ${ownerId} and p.deleted_at is null
+        union all
+        select a.id, 'appointment'::text as source, a.status, a.status_updated_at as "statusUpdatedAt",
+          a.property_id as "propertyId", p.title as "propertyTitle",
+          p.city, p.country, coalesce(a.visit_type, 'site_visit') as type,
+          a.date::text as "preferredDate", a.time::text as "preferredTime",
+          a.name as "requesterName", a.phone as "requesterPhone", a.email as "requesterEmail",
+          a.notes as message, a.created_at as "createdAt"
+        from appointments a inner join properties p on p.id = a.property_id
+        where p.owner_id = ${ownerId} and p.deleted_at is null
+      )
+      , filtered_requests as (
+        select * from all_requests where ${query.status ? sql`status = ${query.status}` : sql`true`}
+      ), status_counts as (
+        select count(*) filter (where status = 'to_contact')::int as to_contact,
+          count(*) filter (where status = 'contacted')::int as contacted,
+          count(*) filter (where status = 'finished')::int as finished,
+          (select count(*)::int from filtered_requests) as filtered_total
+        from all_requests
+      )
+      select filtered_requests.*, status_counts.filtered_total as total,
+        status_counts.to_contact, status_counts.contacted, status_counts.finished
+      from status_counts left join filtered_requests on true
+      order by "createdAt" desc nulls last, id desc nulls last
+      limit ${query.limit} offset ${offset}
+    `);
+    const rows = result.rows as Array<Record<string, unknown>>;
+    const total = Number(rows[0]?.total ?? 0);
+    const items = rows
+      .filter((row) => row.id != null)
+      .map((row) => ({
+        id: String(row.id),
+        source: row.source,
+        propertyId: String(row.propertyId),
+        propertyTitle: String(row.propertyTitle),
+        city: String(row.city),
+        country: String(row.country),
+        type: row.type,
+        preferredDate: String(row.preferredDate),
+        preferredTime: row.preferredTime === null ? null : String(row.preferredTime),
+        requesterName: String(row.requesterName),
+        requesterPhone: String(row.requesterPhone),
+        requesterEmail: row.requesterEmail === null ? null : String(row.requesterEmail),
+        message: row.message === null ? null : String(row.message),
+        status: row.status,
+        statusUpdatedAt:
+          row.statusUpdatedAt instanceof Date
+            ? row.statusUpdatedAt.toISOString()
+            : new Date(String(row.statusUpdatedAt)).toISOString(),
+        createdAt:
+          row.createdAt instanceof Date
+            ? row.createdAt.toISOString()
+            : new Date(String(row.createdAt)).toISOString(),
+      }));
+    return BuilderViewingRequestsPageSchema.parse({
+      items,
+      counts: {
+        to_contact: Number(rows[0]?.to_contact ?? 0),
+        contacted: Number(rows[0]?.contacted ?? 0),
+        finished: Number(rows[0]?.finished ?? 0),
+      },
+      pagination: { page: query.page, limit: query.limit, total },
+    });
+  }
+
+  async updateViewingRequestStatus(
+    ownerId: string,
+    source: 'enquiry' | 'appointment',
+    id: string,
+    status: 'to_contact' | 'contacted' | 'finished',
+  ) {
+    const table = source === 'enquiry' ? enquiries : appointments;
+    const [row] = await this.database.db
+      .update(table)
+      .set({ status, statusUpdatedAt: new Date() })
+      .where(
+        and(
+          eq(table.id, id),
+          inArray(
+            table.propertyId,
+            this.database.db
+              .select({ id: properties.id })
+              .from(properties)
+              .where(and(eq(properties.ownerId, ownerId), isNull(properties.deletedAt))),
+          ),
+        ),
+      )
+      .returning({ id: table.id, status: table.status, statusUpdatedAt: table.statusUpdatedAt });
+    if (!row) throw new ApiException('NOT_FOUND');
+    return BuilderViewingRequestStatusResultSchema.parse({
+      ...row,
+      statusUpdatedAt: row.statusUpdatedAt.toISOString(),
+    });
+  }
+
   async allowanceSummary(ownerId: string) {
     return this.database.transaction(async (tx) => {
       const limit = await this.allowance(tx, ownerId);
@@ -992,6 +1122,7 @@ export class PropertiesService {
 
   async requestEdit(ownerId: string, id: string, input: PropertyInput) {
     const row = await this.database.transaction(async (tx) => {
+      input = await this.locations.canonicalInput(input, tx);
       await this.inventory.validateListing(ownerId, input, tx);
       const original = await this.ownedRow(tx, ownerId, id, true);
       if (original.status === 'deletion_pending') throw new ApiException('CONFLICT');
@@ -1290,6 +1421,7 @@ export class PropertiesService {
           listingType: 'sale',
           street: state.street,
           city: state.city,
+          cityId: state.cityId ?? undefined,
           country: state.country,
           zip: state.zip,
           latitude: Number(state.latitude),
@@ -1308,7 +1440,8 @@ export class PropertiesService {
         if (!parsed.success) throw new ApiException('CONFLICT');
         await this.inventory.validateListing(request.requesterId, parsed.data, tx);
         const media = await this.validateMedia(tx, request.requesterId, mediaIds, original.id);
-        const update = propertyValues(parsed.data, original.status);
+        const canonicalInput = await this.locations.canonicalInput(parsed.data, tx);
+        const update = propertyValues(canonicalInput, original.status);
         const [updated] = await tx
           .update(properties)
           .set({ ...update, status: original.status, updatedAt: new Date() })
@@ -1417,6 +1550,7 @@ export class PropertiesService {
           status: prior.status,
           street: prior.street,
           city: prior.city,
+          cityId: prior.cityId ?? null,
           country: prior.country,
           zip: prior.zip,
           latitude: prior.latitude,
@@ -1452,6 +1586,7 @@ export class PropertiesService {
 
   async directAdminUpdate(id: string, input: PropertyInput, actorId?: string) {
     const row = await this.database.transaction(async (tx) => {
+      input = await this.locations.canonicalInput(input, tx);
       const [original] = await tx
         .select()
         .from(properties)

@@ -13,6 +13,9 @@ import {
 } from '@nestjs/common';
 import {
   AdminPendingRequestsSchema,
+  BuilderViewingRequestsPageSchema,
+  BuilderViewingRequestStatusSchema,
+  BuilderViewingRequestStatusResultSchema,
   AdminDashboardSchema,
   CitiesSchema,
   CountriesSchema,
@@ -97,8 +100,9 @@ export class PropertiesController {
     @Query('country') country?: string,
     @Query('city') city?: string,
     @Query('propertyType') propertyType?: string,
+    @Query('cityId', new ZodValidationPipe(z.uuid().optional())) cityId?: string,
   ) {
-    return this.properties.maximumPrice(country, city, propertyType);
+    return this.properties.maximumPrice(country, city, propertyType, cityId);
   }
 
   @Get('countries')
@@ -196,6 +200,44 @@ export class PropertiesController {
   @Serialize(z.array(OwnedPropertySchema))
   mine(@Req() request: ApiRequest) {
     return this.properties.mine(request.principal!.id);
+  }
+
+  @Get('my-viewing-requests')
+  @Roles('builder')
+  @Serialize(BuilderViewingRequestsPageSchema)
+  viewingRequests(
+    @Req() request: ApiRequest,
+    @Query(
+      new ZodValidationPipe(
+        z.strictObject({
+          page: z.coerce.number().int().min(1).max(100000).default(1),
+          limit: z.coerce.number().int().min(1).max(50).default(20),
+          status: z.enum(['to_contact', 'contacted', 'finished']).optional(),
+        }),
+      ),
+    )
+    query: { page: number; limit: number; status?: string },
+  ) {
+    return this.properties.viewingRequests(request.principal!.id, query);
+  }
+
+  @Patch('my-viewing-requests/:source/:id/status')
+  @Roles('builder')
+  @Serialize(BuilderViewingRequestStatusResultSchema)
+  updateViewingRequestStatus(
+    @Req() request: ApiRequest,
+    @Param('source', new ZodValidationPipe(z.enum(['enquiry', 'appointment'])))
+    source: 'enquiry' | 'appointment',
+    @Param('id', new ZodValidationPipe(z.uuid())) id: string,
+    @Body(new ZodValidationPipe(BuilderViewingRequestStatusSchema))
+    input: z.infer<typeof BuilderViewingRequestStatusSchema>,
+  ) {
+    return this.properties.updateViewingRequestStatus(
+      request.principal!.id,
+      source,
+      id,
+      input.status,
+    );
   }
 
   @Get('my-allowance')

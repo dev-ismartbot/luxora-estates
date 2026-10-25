@@ -105,6 +105,8 @@ export async function startAuthFixture(
       'media_assets',
       'audit_events',
       'rate_limit_buckets',
+      'location_cities',
+      'location_aliases',
     ])
       await admin.query(
         `CREATE TABLE "${namespace}"."${table}" (LIKE public."${table}" INCLUDING ALL)`,
@@ -175,6 +177,23 @@ export async function startAuthFixture(
       max: 8,
     });
     const db = drizzle(pool, { schema });
+    await pool.query(
+      'ALTER TABLE properties ADD FOREIGN KEY (city_id) REFERENCES location_cities(id)',
+    );
+    await pool.query(
+      'ALTER TABLE location_aliases ADD FOREIGN KEY (city_id) REFERENCES location_cities(id)',
+    );
+    // Small, real reference-place fixture; never copies or mutates application inventory.
+    await pool.query(`INSERT INTO location_cities(id,geonames_id,name,region,region_code,country,country_code,latitude,longitude,population) VALUES
+      ('10000000-0000-4000-8000-000000000001',1277333,'Bengaluru','Karnataka','19','India','IN',12.97194,77.59369,8495492),
+      ('10000000-0000-4000-8000-000000000002',1273874,'Kochi','Kerala','13','India','IN',9.93123,76.26730,604696),
+      ('10000000-0000-4000-8000-000000000003',2988507,'Paris','Ile-de-France','11','France','FR',48.85341,2.34880,2138551),
+      ('10000000-0000-4000-8000-000000000004',4717560,'Paris','Texas','TX','United States','US',33.66094,-95.55551,24782),
+      ('10000000-0000-4000-8000-000000000005',5746545,'Portland','Oregon','OR','United States','US',45.52345,-122.67621,652503),
+      ('10000000-0000-4000-8000-000000000006',4975802,'Portland','Maine','ME','United States','US',43.66147,-70.25533,68408)`);
+    await pool.query(`INSERT INTO location_aliases(city_id,normalized_name)
+      SELECT id,lower(name) FROM location_cities;
+      INSERT INTO location_aliases(city_id,normalized_name) VALUES ('10000000-0000-4000-8000-000000000001','bangalore')`);
     class TestDatabaseModule {}
     Global()(TestDatabaseModule);
     Module({

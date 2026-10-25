@@ -324,9 +324,12 @@ export default function AdminSettingsPage() {
                       setEditError('');
                       setEditing(plan);
                       setForm({
-                        ...plan,
+                        name: plan.name,
+                        price: plan.price,
+                        currency: plan.currency,
                         propertyLimit: String(plan.propertyLimit),
                         durationDays: String(plan.durationDays),
+                        active: plan.active,
                       });
                     }}
                   >

@@ -9,6 +9,8 @@ const Amount = z
 export const ChatFiltersSchema = z.strictObject({
   country: Label.optional(),
   city: Label.optional(),
+  cityId: z.uuid().optional(),
+  region: Label.optional(),
   propertyType: Label.optional(),
   listingType: z.enum(['sale', 'rent']).optional(),
   minBedrooms: z.number().int().min(0).max(100).optional(),
@@ -57,6 +59,7 @@ export const ChatPlanSchema = z.strictObject({
       z.enum([
         'country',
         'city',
+        'region',
         'propertyType',
         'listingType',
         'minBedrooms',

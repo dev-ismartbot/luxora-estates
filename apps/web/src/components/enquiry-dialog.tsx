@@ -9,11 +9,13 @@ export function EnquiryDialog({
   property,
   open,
   onClose,
+  onSuccess,
   restoreFocus,
 }: {
   property: PropertyDetail;
   open: boolean;
   onClose: () => void;
+  onSuccess: () => void;
   restoreFocus?: () => void;
 }) {
   const [name, setName] = useState('');
@@ -44,6 +46,8 @@ export function EnquiryDialog({
     try {
       await submitPublicForm('enquiries', input, key.current.key);
       setSuccess(true);
+      onSuccess();
+      onClose();
     } catch (reason) {
       setError(
         reason instanceof Error

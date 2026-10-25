@@ -49,6 +49,7 @@ try {
         'entitlement_history',
         'enquiries',
         'appointments',
+        'newsletter_campaigns',
         'newsletter_subscriptions',
         'public_form_idempotency',
         'chat_filter_state',
@@ -75,6 +76,7 @@ try {
         'entitlement_history',
         'enquiries',
         'appointments',
+        'newsletter_campaigns',
         'newsletter_subscriptions',
         'public_form_idempotency',
         'chat_filter_state',
@@ -101,7 +103,7 @@ try {
     numeric_scale: number | null;
     column_default: string | null;
   }>(
-    "select table_name, column_name, is_nullable, data_type, numeric_precision, numeric_scale, column_default from information_schema.columns where table_schema = 'public' and (table_name in ('refresh_sessions', 'property_edit_requests', 'property_deletion_requests', 'subscription_plans', 'system_settings', 'payment_orders', 'verified_payment_events', 'entitlement_history', 'enquiries', 'appointments', 'newsletter_subscriptions', 'public_form_idempotency', 'chat_filter_state') or (table_name in ('users', 'properties') and column_name = 'deleted_at') or (table_name = 'users' and column_name in ('photo_media_id', 'specializations')) or (table_name = 'properties' and column_name = any($1)) or (table_name = 'property_media' and column_name in ('upload_status', 'owner_id'))) ",
+    "select table_name, column_name, is_nullable, data_type, numeric_precision, numeric_scale, column_default from information_schema.columns where table_schema = 'public' and (table_name in ('refresh_sessions', 'property_edit_requests', 'property_deletion_requests', 'subscription_plans', 'system_settings', 'payment_orders', 'verified_payment_events', 'entitlement_history', 'enquiries', 'appointments', 'newsletter_campaigns', 'newsletter_subscriptions', 'public_form_idempotency', 'chat_filter_state') or (table_name in ('users', 'properties') and column_name = 'deleted_at') or (table_name = 'users' and column_name in ('photo_media_id', 'specializations')) or (table_name = 'properties' and column_name = any($1)) or (table_name = 'property_media' and column_name in ('upload_status', 'owner_id'))) ",
     [
       [
         'latitude',
@@ -162,7 +164,7 @@ try {
   ];
   if (
     names.join(',') !==
-      'appointments,auth_flows,chat_filter_state,enquiries,entitlement_history,favorites,newsletter_subscriptions,oauth_identities,payment_orders,properties,property_deletion_requests,property_edit_requests,property_media,public_form_idempotency,refresh_sessions,subscription_plans,system_settings,users,verified_payment_events' ||
+      'appointments,auth_flows,chat_filter_state,enquiries,entitlement_history,favorites,newsletter_campaigns,newsletter_subscriptions,oauth_identities,payment_orders,properties,property_deletion_requests,property_edit_requests,property_media,public_form_idempotency,refresh_sessions,subscription_plans,system_settings,users,verified_payment_events' ||
     journal.rows[0]?.total !==
       (
         JSON.parse(
@@ -426,6 +428,14 @@ try {
     ['appointments', 'idempotency_key', 'text', 'NO'],
     ['newsletter_subscriptions', 'email', 'text', 'NO'],
     ['newsletter_subscriptions', 'idempotency_key', 'text', 'NO'],
+    ['newsletter_subscriptions', 'status', 'text', 'NO'],
+    ['newsletter_subscriptions', 'confirmation_expires_at', 'timestamp with time zone', 'YES'],
+    ['newsletter_subscriptions', 'confirmed_at', 'timestamp with time zone', 'YES'],
+    ['newsletter_subscriptions', 'unsubscribed_at', 'timestamp with time zone', 'YES'],
+    ['newsletter_campaigns', 'subject', 'text', 'NO'],
+    ['newsletter_campaigns', 'body', 'text', 'NO'],
+    ['newsletter_campaigns', 'status', 'text', 'NO'],
+    ['newsletter_campaigns', 'created_by', 'uuid', 'NO'],
     ['public_form_idempotency', 'form_type', 'text', 'NO'],
     ['public_form_idempotency', 'idempotency_key', 'text', 'NO'],
     ['public_form_idempotency', 'payload_hash', 'text', 'NO'],
@@ -438,10 +448,10 @@ try {
     confdeltype: string;
     confupdtype: string;
   }>(
-    "select conname, contype, confdeltype, confupdtype from pg_constraint where conrelid in ('public.enquiries'::regclass, 'public.appointments'::regclass, 'public.newsletter_subscriptions'::regclass, 'public.public_form_idempotency'::regclass)",
+    "select conname, contype, confdeltype, confupdtype from pg_constraint where conrelid in ('public.enquiries'::regclass, 'public.appointments'::regclass, 'public.newsletter_subscriptions'::regclass, 'public.newsletter_campaigns'::regclass, 'public.public_form_idempotency'::regclass)",
   );
   const formIndexes = await client.query<{ indexname: string }>(
-    "select indexname from pg_indexes where schemaname = 'public' and tablename in ('enquiries', 'appointments')",
+    "select indexname from pg_indexes where schemaname = 'public' and tablename in ('enquiries', 'appointments', 'newsletter_subscriptions', 'newsletter_campaigns')",
   );
   if (
     !formColumns.every(([tableName, columnName, dataType, nullable]) =>
@@ -470,6 +480,18 @@ try {
     ) ||
     !formConstraints.rows.some(
       (row) => row.conname === 'newsletter_subscriptions_email_unique' && row.contype === 'u',
+    ) ||
+    !formConstraints.rows.some(
+      (row) => row.conname === 'newsletter_subscriptions_status_check' && row.contype === 'c',
+    ) ||
+    !formConstraints.rows.some(
+      (row) => row.conname === 'newsletter_campaigns_status_check' && row.contype === 'c',
+    ) ||
+    !formConstraints.rows.some(
+      (row) => row.conname === 'newsletter_campaigns_created_by_users_id_fk' && row.contype === 'f',
+    ) ||
+    !['newsletter_subscriptions_status_created_idx', 'newsletter_campaigns_created_at_idx'].every(
+      (name) => formIndexes.rows.some((row) => row.indexname === name),
     ) ||
     !['appointments', 'enquiries'].every(
       (tableName) =>
@@ -630,6 +652,20 @@ try {
     "EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) SELECT p.id FROM properties p JOIN users u ON u.id=p.owner_id WHERE p.status='available' AND p.deleted_at IS NULL AND (p.publication_expires_at IS NULL OR p.publication_expires_at>now()) AND u.deleted_at IS NULL AND u.role='builder' ORDER BY p.created_at DESC,p.id LIMIT 12",
   );
   const measured = explained.rows[0]?.['QUERY PLAN'][0];
+  const locationState = await client.query(`select
+    (select count(*)::int from location_cities) as cities,
+    (select count(*)::int from location_aliases) as aliases,
+    (select count(*)::int from properties where city_id is not null) as linked_listings,
+    (select count(*)::int from properties where city_id is null) as unresolved_listings,
+    (select count(*)::int from pg_constraint where contype='f' and confrelid='public.location_cities'::regclass) as city_foreign_keys,
+    (select count(*)::int from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relname in ('location_cities','location_aliases') and c.relrowsecurity) as protected_tables,
+    pg_total_relation_size('location_cities')+pg_total_relation_size('location_aliases') as directory_bytes`);
+  if (
+    locationState.rows[0]?.city_foreign_keys !== 5 ||
+    locationState.rows[0]?.protected_tables !== 2
+  )
+    throw new Error('Location reference schema is incomplete');
+  process.stdout.write(`Location directory verified: ${JSON.stringify(locationState.rows[0])}.\n`);
   if (!measured) throw new Error('Missing query plan');
   process.stdout.write(
     `Local bounded discovery plan: ${JSON.stringify({ rows: measured.Plan['Actual Rows'], planningMs: measured['Planning Time'], executionMs: measured['Execution Time'], inventoryCount: preserved.rows[0]?.properties })}. This small demo is not a production load benchmark.\n`,
@@ -647,6 +683,7 @@ try {
       : 'unknown';
   const known = [
     'Schema or migration journal is incomplete',
+    'Location reference schema is incomplete',
     'Payment schema or order immutability is incomplete',
     'Public form schema is incomplete',
     'Chat context schema is incomplete',

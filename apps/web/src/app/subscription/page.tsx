@@ -1,10 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { ArrowUpRight, CalendarDays, Check, Layers3, ShieldCheck } from 'lucide-react';
 import { PlanSchema, ProfileSchema, type Plan } from '@luxora/contracts';
 import { auth, useAuth } from '../../components/auth-provider';
 import { WorkspaceShell } from '../../components/site-shell';
 import { Button, Card, Skeleton } from '../../components/ui';
+import './subscription.css';
 
 type PaymentOrder = {
   orderId: string;
@@ -69,6 +72,9 @@ export default function SubscriptionPage() {
   const [planError, setPlanError] = useState('');
   const [planReload, setPlanReload] = useState(0);
   const [currentPlanId, setCurrentPlanId] = useState<string | null>(null);
+  const [entitlement, setEntitlement] = useState<
+    ReturnType<typeof ProfileSchema.parse>['entitlement'] | null
+  >(null);
   const [unresolved, setUnresolved] = useState<UnresolvedOrder[]>([]);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -88,7 +94,7 @@ export default function SubscriptionPage() {
       .then(readData<unknown[]>)
       .then((items) => items.map((item) => PlanSchema.parse(item)))
       .then((items) => {
-        if (active) setPlans(items);
+        if (active) setPlans(items.filter((plan) => plan.active));
       })
       .catch((reason: unknown) => {
         if (active)
@@ -108,10 +114,16 @@ export default function SubscriptionPage() {
         .then(readData<unknown>)
         .then((value) => ProfileSchema.parse(value))
         .then((profile) => {
-          if (active) setCurrentPlanId(profile.entitlement.planId);
+          if (active) {
+            setCurrentPlanId(profile.entitlement.planId);
+            setEntitlement(profile.entitlement);
+          }
         })
         .catch(() => {
-          if (active) setCurrentPlanId(null);
+          if (active) {
+            setCurrentPlanId(null);
+            setEntitlement(null);
+          }
         });
     }
     return () => {
@@ -222,121 +234,172 @@ export default function SubscriptionPage() {
 
   return (
     <WorkspaceShell kind="account" title="Plans">
-      {session && (
-        <Card>
-          <h2>Your listing access</h2>
+      <section className="listing-plans" aria-label="Listing plans">
+        <div className="listing-plans-intro">
+          <h2>Space for your next opportunity.</h2>
+          <p>Choose the listing allowance that suits your business.</p>
+        </div>
+        {session && (
+          <Card className="listing-access">
+            <div>
+              <span className="listing-plan-label">YOUR LISTING ACCESS</span>
+              <h3>{entitlement?.planName ?? 'Your current allowance'}</h3>
+              <p>
+                {entitlement?.configured
+                  ? `${entitlement.used} of ${entitlement.limit ?? '—'} listing slots used`
+                  : 'View your allowance and account details in your profile.'}
+              </p>
+            </div>
+            {entitlement?.configured && (
+              <div className="listing-access-details">
+                <strong>
+                  {entitlement.remaining ?? '—'} <span>slots remaining</span>
+                </strong>
+                <p>
+                  {entitlement.expiresAt
+                    ? `Expires ${new Intl.DateTimeFormat('en', { dateStyle: 'medium' }).format(new Date(entitlement.expiresAt))}`
+                    : 'No expiry date'}
+                </p>
+              </div>
+            )}
+            <Link href="/profile" className="listing-profile-link">
+              View profile <ArrowUpRight size={16} aria-hidden="true" />
+            </Link>
+          </Card>
+        )}
+        <div className="listing-plan-section-heading">
+          <h3>Available plans</h3>
+          <span>
+            <ShieldCheck size={16} aria-hidden="true" /> Secure checkout
+          </span>
+        </div>
+        {!session && (
           <p>
-            See your current allowance and expiry in <a href="/profile">your profile</a>.
+            <a href="/login">Sign in</a> to purchase a plan.
           </p>
-        </Card>
-      )}
-      <p>
-        Choose a listing plan for your business. Your allowance updates after payment is verified.
-      </p>
-      {!session && (
-        <p>
-          <a href="/login">Sign in</a> to purchase a plan.
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="field-error">
-          {error}
-        </p>
-      )}
-      {planError && (
-        <Card>
-          <p className="field-error" role="alert">
-            {planError}
+        )}
+        {error && (
+          <p role="alert" className="field-error">
+            {error}
           </p>
-          <Button
-            disabled={plansLoading}
-            onClick={() => {
-              setPlansLoading(true);
-              setPlanError('');
-              setPlanReload((value) => value + 1);
-            }}
-          >
-            Reload plans
-          </Button>
-        </Card>
-      )}
-      {message && <p role="status">{message}</p>}
-      {unresolved.length > 0 && (
-        <Card>
-          <h2>Payment confirmation pending</h2>
-          <p>We will not start another checkout until the pending payment is reconciled.</p>
-          {unresolved.map((order) => (
-            <p key={order.orderId}>
-              {String(order.plan.name ?? 'Plan')} ·{' '}
-              {order.status === 'unknown'
-                ? `Provider outcome needs operator reconciliation (reference ${order.orderId}). `
-                : `${order.status} `}
-              {order.providerOrderId && (
-                <Button
-                  variant="secondary"
-                  loading={busy}
-                  onClick={() => {
-                    setBusy(true);
-                    setError('');
-                    void verify(order.orderId)
-                      .catch((reason: unknown) =>
-                        setError(
-                          reason instanceof Error
-                            ? reason.message
-                            : 'Payment status could not be checked.',
-                        ),
-                      )
-                      .finally(() => setBusy(false));
-                  }}
-                >
-                  Check payment status
-                </Button>
-              )}
-            </p>
-          ))}
-        </Card>
-      )}
-      {plansLoading && <Skeleton label="Loading listing plans" />}
-      {!plansLoading && plans.length === 0 && !planError && (
-        <Card>
-          <p>
-            No paid plans are available right now. You can check your current allowance in your
-            profile.
-          </p>
-        </Card>
-      )}
-      <div className="card-grid">
-        {plans.map((plan) => (
-          <Card key={plan.id} className="subscription-plan-card">
-            <h2>{plan.name}</h2>
-            <p className="subscription-plan-price">
-              {new Intl.NumberFormat('en', { style: 'currency', currency: plan.currency }).format(
-                Number(plan.price),
-              )}
-            </p>
-            <p>
-              {plan.propertyLimit} property slots for {plan.durationDays} days
+        )}
+        {planError && (
+          <Card>
+            <p className="field-error" role="alert">
+              {planError}
             </p>
             <Button
-              variant="primary"
-              loading={busy}
-              disabled={
-                !session ||
-                unresolved.length > 0 ||
-                Number(plan.price) <= 0 ||
-                currentPlanId === plan.id
-              }
-              onClick={() => void purchase(plan)}
+              disabled={plansLoading}
+              onClick={() => {
+                setPlansLoading(true);
+                setPlanError('');
+                setPlanReload((value) => value + 1);
+              }}
             >
-              {Number(plan.price) <= 0
-                ? 'Unavailable for purchase'
-                : currentPlanId === plan.id
-                  ? 'Current plan'
-                  : 'Choose plan'}
+              Reload plans
             </Button>
           </Card>
-        ))}
-      </div>
+        )}
+        {message && <p role="status">{message}</p>}
+        {unresolved.length > 0 && (
+          <Card>
+            <h2>Payment confirmation pending</h2>
+            <p>We will not start another checkout until the pending payment is reconciled.</p>
+            {unresolved.map((order) => (
+              <p key={order.orderId}>
+                {String(order.plan.name ?? 'Plan')} ·{' '}
+                {order.status === 'unknown'
+                  ? `Provider outcome needs operator reconciliation (reference ${order.orderId}). `
+                  : `${order.status} `}
+                {order.providerOrderId && (
+                  <Button
+                    variant="secondary"
+                    loading={busy}
+                    onClick={() => {
+                      setBusy(true);
+                      setError('');
+                      void verify(order.orderId)
+                        .catch((reason: unknown) =>
+                          setError(
+                            reason instanceof Error
+                              ? reason.message
+                              : 'Payment status could not be checked.',
+                          ),
+                        )
+                        .finally(() => setBusy(false));
+                    }}
+                  >
+                    Check payment status
+                  </Button>
+                )}
+              </p>
+            ))}
+          </Card>
+        )}
+        {plansLoading && <Skeleton label="Loading listing plans" />}
+        {!plansLoading && plans.length === 0 && !planError && (
+          <Card>
+            <p>
+              No paid plans are available right now. You can check your current allowance in your
+              profile.
+            </p>
+          </Card>
+        )}
+        <div className="listing-plan-grid">
+          {plans.map((plan) => (
+            <Card key={plan.id} className="subscription-plan-card">
+              <div className="listing-plan-card-heading">
+                <Layers3 size={22} aria-hidden="true" />
+                {currentPlanId === plan.id && (
+                  <span className="listing-current-badge">Current plan</span>
+                )}
+              </div>
+              <h3>{plan.name}</h3>
+              <p className="subscription-plan-price">
+                {new Intl.NumberFormat('en', { style: 'currency', currency: plan.currency }).format(
+                  Number(plan.price),
+                )}
+              </p>
+              <p className="listing-plan-term">for {plan.durationDays} days</p>
+              <ul className="listing-plan-features">
+                <li>
+                  <Check size={17} aria-hidden="true" />
+                  <span>
+                    {plan.propertyLimit} listing {plan.propertyLimit === 1 ? 'slot' : 'slots'}
+                  </span>
+                </li>
+                <li>
+                  <CalendarDays size={17} aria-hidden="true" />
+                  <span>{plan.durationDays} days of listing access</span>
+                </li>
+              </ul>
+              <Button
+                variant="primary"
+                loading={busy}
+                disabled={
+                  !session ||
+                  !plan.active ||
+                  plan.propertyLimit <= 0 ||
+                  unresolved.length > 0 ||
+                  Number(plan.price) <= 0 ||
+                  currentPlanId === plan.id
+                }
+                onClick={() => void purchase(plan)}
+              >
+                {Number(plan.price) <= 0 || !plan.active || plan.propertyLimit <= 0
+                  ? 'Unavailable for purchase'
+                  : currentPlanId === plan.id
+                    ? 'Current plan'
+                    : 'Choose plan'}
+              </Button>
+            </Card>
+          ))}
+        </div>
+        <p className="listing-plan-note">
+          <ShieldCheck size={16} aria-hidden="true" /> Your allowance updates after payment is
+          verified.
+        </p>
+      </section>
     </WorkspaceShell>
   );
 }

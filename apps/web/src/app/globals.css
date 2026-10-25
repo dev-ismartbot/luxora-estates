@@ -433,6 +433,7 @@ textarea:disabled {
 .form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: 16px;
 }
 .listing-row,
@@ -4865,7 +4866,7 @@ fieldset:disabled .uniform-select-trigger {
 .catalog-extra-fields {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-items: end;
+  align-items: start;
   gap: 16px;
   padding-top: 14px;
 }
@@ -5294,6 +5295,115 @@ fieldset:disabled .uniform-select-trigger {
     gap: 12px;
   }
   .results-pagination-actions {
+    justify-content: space-between;
+  }
+}
+
+.newsletter-action-page {
+  width: min(100% - 2rem, 44rem);
+  min-height: 60vh;
+  margin: 0 auto;
+  padding: clamp(4rem, 12vh, 9rem) 0;
+}
+.newsletter-action-page h1 {
+  max-width: 13ch;
+  margin: 1rem 0;
+  font-family: var(--font-editorial, Georgia, serif);
+  font-size: clamp(2.5rem, 6vw, 4.5rem);
+  font-weight: 400;
+  line-height: 1.04;
+}
+.newsletter-action-page > p:not(.eyebrow) {
+  max-width: 42rem;
+  margin: 0 0 1.5rem;
+  color: var(--muted-foreground);
+}
+.newsletter-action-page > a {
+  display: inline-block;
+  margin: 1.5rem 0 0 1rem;
+}
+.admin-newsletter {
+  display: grid;
+  gap: 1.25rem;
+}
+.admin-newsletter-heading,
+.admin-newsletter-section-heading,
+.newsletter-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.admin-newsletter-heading h2 {
+  margin: 0.2rem 0 0.5rem;
+}
+.admin-newsletter-heading .muted,
+.admin-newsletter-section-heading .muted {
+  max-width: 52rem;
+}
+.newsletter-counts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+.newsletter-counts > * {
+  display: grid;
+  gap: 0.5rem;
+}
+.newsletter-counts strong {
+  font-size: 1.7rem;
+}
+.admin-newsletter-section-heading .field {
+  min-width: min(20rem, 100%);
+}
+.newsletter-status {
+  display: inline-flex;
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  background: var(--muted);
+}
+.newsletter-status-active {
+  background: color-mix(in srgb, #2f6f4e 12%, white);
+  color: #24563d;
+}
+.newsletter-status-pending {
+  background: color-mix(in srgb, #9a7135 14%, white);
+  color: #73511e;
+}
+.newsletter-status-unsubscribed {
+  color: var(--muted-foreground);
+}
+.newsletter-pagination {
+  margin-top: 1rem;
+}
+.newsletter-pagination > div {
+  display: flex;
+  gap: 0.5rem;
+}
+.newsletter-campaign-form {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 54rem;
+}
+.newsletter-campaign-form textarea {
+  min-height: 12rem;
+  resize: vertical;
+}
+@media (max-width: 680px) {
+  .newsletter-counts {
+    grid-template-columns: 1fr;
+  }
+  .admin-newsletter-heading,
+  .admin-newsletter-section-heading,
+  .newsletter-pagination {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .newsletter-pagination {
+    gap: 0.75rem;
+  }
+  .newsletter-pagination > div {
     justify-content: space-between;
   }
 }

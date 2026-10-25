@@ -87,7 +87,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
     pathname.startsWith('/admin/') ||
     (pathname === '/profile' && ['admin', 'builder'].includes(session?.user.role ?? '')) ||
     (session?.user.role === 'builder' &&
-      ['/inventory', '/subscription', '/sell'].some((route) => pathname === route)) ||
+      ['/inventory', '/subscription', '/sell', '/requests'].some((route) => pathname === route)) ||
     (session?.user.role === 'builder' && pathname.startsWith('/edit-property/'));
   useEffect(() => {
     const desktop = window.matchMedia('(min-width: 1100px)');
@@ -202,6 +202,20 @@ export function SiteShell({ children }: { children: ReactNode }) {
               <Link href="/privacy">Privacy</Link>
             </div>
             <span>© {new Date().getFullYear()} Luxora Estates</span>
+            <span>
+              Location data:{' '}
+              <a href="https://www.geonames.org/" target="_blank" rel="noopener noreferrer">
+                GeoNames
+              </a>{' '}
+              ·{' '}
+              <a
+                href="https://creativecommons.org/licenses/by/4.0/"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                CC BY 4.0
+              </a>
+            </span>
           </div>
         </footer>
       )}
@@ -222,12 +236,14 @@ const accountItems: NavItem[] = [
   { label: 'Overview', href: '/profile', ready: true },
   { label: 'Submit a property', href: '/sell', ready: true },
   { label: 'Organizations & inventory', href: '/inventory', ready: true },
+  { label: 'Viewing requests', href: '/requests', ready: true },
   { label: 'Plans', href: '/subscription', ready: true },
 ];
 const adminItems: NavItem[] = [
   { label: 'Overview', href: '/admin', ready: true },
   { label: 'Properties', href: '/admin/properties', ready: true },
   { label: 'Users', href: '/admin/users', ready: true },
+  { label: 'Newsletter', href: '/admin/newsletter', ready: true },
   { label: 'Settings', href: '/admin/settings', ready: true },
   { label: 'Security', href: '/admin/security', ready: true },
   { label: 'My profile', href: '/profile', ready: true },
@@ -251,7 +267,8 @@ export function WorkspaceShell({
       ? adminItems
       : accountItems.filter(
           (item) =>
-            !['/sell', '/inventory'].includes(item.href) || session?.user.role === 'builder',
+            !['/sell', '/inventory', '/requests'].includes(item.href) ||
+            session?.user.role === 'builder',
         );
   return (
     <div

@@ -2,12 +2,13 @@ import {
   ChatFiltersSchema,
   ChatPlanSchema,
   compareMoney,
+  normalizeLocationName,
   type ChatFilters,
   type ChatPlan,
 } from '@luxora/contracts';
 
 export const emptyFilters = () => ChatFiltersSchema.parse({});
-export const normalize = (value: string) => value.toLowerCase().trim().replace(/\s+/g, ' ');
+export const normalize = normalizeLocationName;
 const aliases: Record<string, string> = {
   'swimming pool': 'pool',
   'swimming pools': 'pool',
@@ -49,7 +50,14 @@ export function ruleResponse(message: string): { text: string; reset?: boolean }
   return undefined;
 }
 
-export type Location = { city: string; country: string; company?: string | null };
+export type Location = {
+  city: string;
+  country: string;
+  company?: string | null;
+  cityId?: string | null;
+  region?: string | null;
+  aliases?: string[];
+};
 export const locationName = (value: string) => {
   const name = normalize(value);
   return (
@@ -78,6 +86,26 @@ export function localPlan(
   previous: ChatFilters,
 ): ChatPlan | undefined {
   let text = normalize(message).replace(/\bswimming pools?\b/g, 'pool');
+  const nameTargets = new Map<string, Set<string>>();
+  for (const location of locations) {
+    for (const alias of location.aliases ?? []) {
+      if (alias.length < 3 || normalize(alias) === normalize(location.city)) continue;
+      const targets = nameTargets.get(alias) ?? new Set<string>();
+      targets.add(location.city);
+      nameTargets.set(alias, targets);
+    }
+  }
+  for (const [alias, targets] of [...nameTargets].sort((a, b) => b[0].length - a[0].length)) {
+    if (
+      targets.size !== 1 ||
+      locations.some((location) => normalize(location.city) === normalize(alias))
+    )
+      continue;
+    text = text.replace(
+      new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(alias)}(?![\\p{L}\\p{N}])`, 'giu'),
+      normalize([...targets][0]!),
+    );
+  }
   for (const alias of ['bangalore', 'bombay', 'madras', 'calcutta', 'usa', 'us', 'uk', 'uae']) {
     const canonical = locations
       .flatMap((v) => [v.city, v.country])
@@ -102,6 +130,17 @@ export function localPlan(
       removeAmenities: removal[1]!.split(/,| and /).map(amenity),
     });
   const filters: Partial<ChatFilters> = {};
+  for (const region of [
+    ...new Set(locations.map((v) => v.region).filter((v): v is string => !!v)),
+  ]) {
+    if (locations.some((location) => normalize(location.city) === normalize(region))) continue;
+    const pattern = new RegExp(`(?:^|\\W)${escapeRegExp(region)}(?:$|\\W)`, 'i');
+    if (pattern.test(text)) {
+      filters.region = region;
+      text = text.replace(pattern, ' ');
+      break;
+    }
+  }
   const bathrooms = text.match(
     /(?:(at least|minimum|min|exactly|only|at most|maximum|max)\s+)?(\d{1,2})\s*bathrooms?\b/,
   );
@@ -199,12 +238,12 @@ export function localPlan(
   )
     return undefined; // Model must ask when these facts cannot be verified.
   const cityMatches = [...new Set(locations.map((v) => v.city))].filter((city) =>
-    new RegExp(`(?:^|\\W)${escapeRegExp(city)}(?:$|\\W)`, 'i').test(text),
+    new RegExp(`(?:^|\\W)${escapeRegExp(normalize(city))}(?:$|\\W)`, 'i').test(text),
   );
   if (cityMatches.length > 1) return clarify('Which one city should I search first?');
   if (cityMatches[0]) filters.city = cityMatches[0];
   const countries = [...new Set(locations.map((v) => v.country))].filter((v) =>
-    new RegExp(`(?:^|\\W)${escapeRegExp(v)}(?:$|\\W)`, 'i').test(text),
+    new RegExp(`(?:^|\\W)${escapeRegExp(normalize(v))}(?:$|\\W)`, 'i').test(text),
   );
   if (countries.length === 1) filters.country = countries[0];
   if (countries.length > 1) return clarify('Which country should I search?');
@@ -413,6 +452,29 @@ function escapeRegExp(value: string) {
 
 export function mergeFilters(previous: ChatFilters, plan: ChatPlan): ChatFilters {
   const next = { ...previous };
+  if (
+    plan.clear.includes('city') ||
+    plan.clear.includes('country') ||
+    (plan.filters.country &&
+      normalize(plan.filters.country) !== normalize(previous.country ?? '') &&
+      !plan.filters.region)
+  )
+    delete next.region;
+  if (
+    plan.filters.city ||
+    plan.filters.country ||
+    plan.filters.region ||
+    plan.clear.includes('city') ||
+    plan.clear.includes('country') ||
+    plan.clear.includes('region')
+  )
+    delete next.cityId;
+  if (
+    plan.filters.city &&
+    normalize(plan.filters.city) !== normalize(previous.city ?? '') &&
+    !plan.filters.region
+  )
+    delete next.region;
   if (
     plan.filters.budgetCurrency &&
     plan.filters.budgetCurrency !== (previous.budgetCurrency ?? 'INR')

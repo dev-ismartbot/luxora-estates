@@ -12,8 +12,10 @@ const ExchangeRateString = z
 
 export const PropertySearchQuerySchema = z
   .strictObject({
+    q: z.string().trim().min(1).max(120).optional(),
     country: z.string().trim().min(1).optional(),
     city: z.string().trim().min(1).optional(),
+    cityId: z.uuid().optional(),
     propertyType: z.string().trim().min(1).optional(),
     maxPriceInr: DecimalString.refine((value) => Number(value) > 0).optional(),
     minPriceInr: DecimalString.refine((value) => Number(value) > 0).optional(),

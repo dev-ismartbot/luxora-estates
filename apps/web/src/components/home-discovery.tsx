@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { getPropertyStats, listBuilders, searchProperties } from '../lib/discovery';
 import { type PropertyCard } from '@luxora/contracts';
 import { PropertyTypeSelect } from './property-type-select';
+import { CityPicker } from './city-picker';
 import { PropertyCards } from './property-cards';
 import { Alert, AlertDescription, AlertTitle } from './ui/alert';
 import { Button } from './ui/button';
@@ -94,6 +95,7 @@ export function HomeDiscovery() {
   );
   const [location, setLocation] = useState<HomeLocation | null>(null);
   const [city, setCity] = useState('');
+  const [cityId, setCityId] = useState('');
   const [country, setCountry] = useState('');
   const [propertyType, setPropertyType] = useState('');
 
@@ -185,6 +187,7 @@ export function HomeDiscovery() {
     event.preventDefault();
     const params = new URLSearchParams();
     if (city.trim()) params.set('city', city.trim());
+    if (cityId) params.set('cityId', cityId);
     if (country.trim()) params.set('country', country.trim());
     if (propertyType.trim()) params.set('propertyType', propertyType.trim());
     router.push(`/just-for-you${params.size ? `?${params.toString()}` : ''}`);
@@ -209,15 +212,21 @@ export function HomeDiscovery() {
             </p>
             <form className="home-search" onSubmit={submitSearch} aria-label="Search properties">
               <div className="home-search-field">
-                <Label htmlFor="home-city">City</Label>
-                <Input
-                  id="home-city"
+                <CityPicker
                   value={city}
-                  onChange={(event) => {
+                  cityId={cityId}
+                  country={country || undefined}
+                  onTextChange={(value) => {
                     searchEdited.current = true;
-                    setCity(event.target.value);
+                    setCity(value);
+                    setCityId('');
                   }}
-                  placeholder="Any city"
+                  onSelect={(value) => {
+                    searchEdited.current = true;
+                    setCity(value.name);
+                    setCityId(value.id);
+                    setCountry(value.country);
+                  }}
                 />
               </div>
               <div className="home-search-field">
@@ -228,6 +237,7 @@ export function HomeDiscovery() {
                   onChange={(event) => {
                     searchEdited.current = true;
                     setCountry(event.target.value);
+                    setCityId('');
                   }}
                   placeholder="Any country"
                 />

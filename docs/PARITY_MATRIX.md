@@ -1,5 +1,21 @@
 # Parity and traceability matrix
 
+25 October commit checkpoint: user requested commit/push/PR of all current work. Production build, lint, changed-file formatting and all 48 existing automated tests passed. Secret-pattern and example-file checks passed; real env files remain ignored. Hosted schema/location rollout and real provider acceptance remain manual release checks.
+
+25 October environment documentation: complete local and hosted demo examples now exist for API and web, with all schema keys covered and synthetic-value validation passed. Real environment files and deployed behavior were not changed. Hosted provider credentials and controlled migration/release checks remain manual.
+
+25 October listing location correction: listing create/edit city suggestions search globally regardless of the previously selected country. Selecting a city synchronizes the canonical city ID and country; existing server location validation is retained. No database changes.
+
+25 October plan editor correction: explicit editable-field allowlist replaces whole-record form initialization, preventing id from failing strict client validation. Existing authenticated PATCH endpoint, administrator access and business settings are preserved. No data mutation.
+
+25 October plans UI: /subscription now uses responsive bounded pricing cards and existing profile entitlement details; retains checkout verification and unresolved-order recovery. Defensively excludes inactive plans and disables purchase for zero-slot plans. TypeScript and scoped lint passed. Rendered browser and live-payment acceptance remain pending; no business data changed.
+
+25 October form alignment: listing location fields and advanced catalog filters now top-align field contents so helper text does not offset adjacent inputs. CSS-only; no data or behavior changes.
+
+25 October location UI removal: removed the property-form map geocoding/review workflow and catalog coordinate-radius workflow at the user's request. Text/canonical city search remains. Optional unchanged legacy coordinates stay intact; edits to the address no longer carry stale coordinates. Homepage's separate browser-location discovery remains.
+
+25 October location-control usability (superseded): the map and radius workflows were initially given clearer copy; the user then asked to remove these controls, as recorded above.
+
 24 October marketplace terminology: generic discovery/account/saved-listing/chat/SEO copy now says properties or listings, reflecting multiple property types. Home navigation and natural-language recognition of homes remain intentional. Typecheck/lint and source copy audit passed; no business behavior or inventory changes.
 
 24 October combined alignment requirement: natural-height sticky contact card retained; desktop image height observes the card to preserve matching initial edges. Stacked gallery sizing remains independent. No data changes.
@@ -312,6 +328,7 @@ Step 15 backend evidence is in `STEP_15_VERIFICATION.md`; Step 16 chat UI eviden
 | ADD-01 | POST /api/v1/enquiries | enquiries / 14 | Persist property-linked viewing contact/date/message, availability/idempotency/rate validation; receipt not confirmation. | IMPLEMENTED LOCALLY — see STEP_14_VERIFICATION.md. |
 | ADD-02 | POST /api/v1/appointments | appointments / 14 | Persist supported site/video requests; required contact/date and past-date checks; no calendar commitment. | IMPLEMENTED LOCALLY — chat integration verified in Step 16; see STEP_14_VERIFICATION.md. |
 | ADD-03 | POST /api/v1/newsletter/subscriptions | newsletter / 14 | Normalize unique email; same nonrevealing duplicate success; no sending. | IMPLEMENTED LOCALLY — see STEP_14_VERIFICATION.md. |
+| ADD-04 | Confirmed newsletter audience and admin campaigns | newsletter / admin | Double opt-in, signed expiring confirmation, user-initiated unsubscribe and one-click unsubscribe, subscriber search/export, admin campaign with confirmed recipients only, unsubscribe headers and delivery accounting. | IMPLEMENTED LOCALLY — migrations 0026–0027, existing Resend config reused; local migration applied. Provider/hosted rollout pending. |
 | FIX-01 | Server purchase authority and once-only application | payments / 13 | Reject client amount/foreign order; captured verified amount/currency; application uniqueness and recovery fixtures. | IMPLEMENTED LOCALLY — server payment verification/idempotency (Step 13); provider unverified. |
 | FIX-02 | Public deletion-pending visibility | properties / 9–10–15 | Search/detail/agency/similar/chat all exclude; direct 404; unavailable favorites do not leak. | IMPLEMENTED LOCALLY — listing visibility and unavailable favorites (Steps 9/11/15). |
 | FIX-03 | Derived quota and effective expiry | plans/properties / 9–12 | Undeleted originals count across statuses; revisions excluded; deletion releases; expiry/reduced limit preserves existing. | IMPLEMENTED LOCALLY — Step 9 quota/slot checks plus Step 12 snapshot expiry/current allowance integration; STEP_12_VERIFICATION.md. |
@@ -360,3 +377,15 @@ New Figma reference supplied; scoped changes to profile surfaces only. Mobile ro
 ### Cross-application consistency audit — 2026-10-24
 
 Source inventory covers all 29 page files and 49 components; coverage and remaining gaps are recorded in UI_UX_CONSISTENCY_AUDIT_2026-10-24.md. Functional Geist typography, authentication shell, shared states, pagination, mobile table labels and named plan-removal confirmation refined. Shared dialog description linkage and Escape focus return verified. Web types/lint and whitespace checks pass. Guest desktop/mobile layout checks passed as scoped in the report. Existing role, listing, gallery and provider contracts retained; signed-in transactions, native accessibility and live-provider acceptance are not marked verified by this audit. No release status is advanced solely by these checks.
+
+### Builder viewing request owner access — 2026-10-24
+
+Public property viewing enquiries and chat site/video-tour requests are now visible on builder `/requests` through the builder-only `GET /properties/my-viewing-requests` route. The SQL joins each request to its property and filters by authenticated owner ID; returned fields are allowlisted and paginated. Owner UI enables direct contact and states date/time are preferences, not confirmations. No alerts or scheduling workflow are included. Contracts/API build and web TypeScript passed before final navigation edits; final type/lint checks and signed-in DB acceptance remain. No schema/data migration or deployment.
+
+### Canonical city identity — 2026-10-25
+
+VERIFIED LOCALLY for the implemented directory workflow: internal city IDs, GeoNames aliases, country/region suggestions, backend-authoritative labels, property/inventory writes, homepage/catalog/price filters and chat location matching/reset. Tests cover two builders using Bangalore/Bengaluru, selection ambiguity, mismatched IDs, preserved legacy coordinates and shared chat resolution. Local migrations/import and schema verification succeeded; UI keyboard selection and 390px bounds were reviewed. Existing uncertain locations stay flagged in the local report. Hosted rollout, real Geoapify address lookup and historical location cleanup remain unverified/pending; no release status is advanced. See LOCATION_DIRECTORY.md and PROJECT_STATE.md.
+
+### Builder request tracking — 2026-10-24
+
+Added persisted `to_contact`, `contacted`, and `finished` statuses to both enquiry and appointment records. Builder `/requests` has status filters, all-stage counts, visible status badges and a shared select control. A builder can update only requests attached to their own non-deleted properties; status changes record `status_updated_at`. Migration `0023_viewing_request_workflow.sql` defaults existing and new records to `to_contact`. Local builds, lint/type checks and read-only DB verification passed; migration applied only to the gated local database. Owner-authenticated update behavior still needs signed-in interaction acceptance. No hosted data mutation or deployment.

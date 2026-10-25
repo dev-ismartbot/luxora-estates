@@ -125,11 +125,18 @@ export function AccountBar({
                   </Link>
                 </DropdownMenuItem>
                 {session.user.role === 'builder' && (
-                  <DropdownMenuItem asChild>
-                    <Link href="/inventory" onClick={onNavigate}>
-                      Organizations &amp; inventory
-                    </Link>
-                  </DropdownMenuItem>
+                  <>
+                    <DropdownMenuItem asChild>
+                      <Link href="/inventory" onClick={onNavigate}>
+                        Organizations &amp; inventory
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                      <Link href="/requests" onClick={onNavigate}>
+                        Viewing requests
+                      </Link>
+                    </DropdownMenuItem>
+                  </>
                 )}
                 {session.user.role === 'admin' && (
                   <DropdownMenuItem asChild>

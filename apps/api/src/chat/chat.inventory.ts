@@ -7,7 +7,7 @@ import {
   type PropertyDetail,
 } from '@luxora/contracts';
 import { DatabaseService } from '../db/database.service.js';
-import { properties, users } from '../db/schema.js';
+import { properties, users, locationCities } from '../db/schema.js';
 import { PropertiesService } from '../properties/properties.service.js';
 import { ApiException } from '../http/api-exception.js';
 import { amenity, normalize, locationName, type Location } from './chat.interpretation.js';
@@ -64,16 +64,44 @@ export class ChatInventory {
     @Inject(PropertiesService) private readonly propertiesService: PropertiesService,
   ) {}
   async locations(): Promise<Location[]> {
-    return this.database.db
+    const rows = await this.database.db
       .selectDistinct({
         city: properties.city,
+        cityId: properties.cityId,
+        region: locationCities.region,
         country: properties.country,
         company: users.company,
       })
       .from(properties)
       .innerJoin(users, eq(properties.ownerId, users.id))
+      .leftJoin(locationCities, eq(properties.cityId, locationCities.id))
       .where(visible())
       .orderBy(asc(properties.city), asc(properties.country));
+    const legacyMatches = new Map<
+      string,
+      Awaited<ReturnType<typeof this.propertiesService.locations.exact>>
+    >();
+    for (const row of rows) {
+      if (row.cityId) continue;
+      const key = `${row.country}:${row.city}`;
+      let matches = legacyMatches.get(key);
+      if (!matches) {
+        matches = await this.propertiesService.locations.exact(row.city, row.country);
+        legacyMatches.set(key, matches);
+      }
+      if (matches.length === 1) {
+        row.cityId = matches[0]!.id;
+        row.city = matches[0]!.name;
+        row.region = matches[0]!.region;
+      }
+    }
+    const aliases = await this.propertiesService.locations.aliasesFor([
+      ...new Set(rows.map((row) => row.cityId).filter((id): id is string => !!id)),
+    ]);
+    return rows.map((row) => ({
+      ...row,
+      aliases: aliases.find((item) => item.cityId === row.cityId)?.aliases ?? [],
+    }));
   }
   async exactTitleIds(message: string): Promise<string[]> {
     const title = message
@@ -94,8 +122,11 @@ export class ChatInventory {
   async validateLocation(filters: ChatFilters, locations: Location[]) {
     const matches = locations.filter(
       (v) =>
-        (!filters.city || locationName(v.city) === locationName(filters.city)) &&
-        (!filters.country || locationName(v.country) === locationName(filters.country)),
+        (!filters.city ||
+          v.aliases?.includes(normalize(filters.city)) ||
+          locationName(v.city) === locationName(filters.city)) &&
+        (!filters.country || locationName(v.country) === locationName(filters.country)) &&
+        (!filters.region || normalize(v.region ?? '') === normalize(filters.region)),
     );
     if ((filters.city || filters.country) && !matches.length)
       return 'I could not verify that location in the available inventory. Which listed city or country would you like to search?';
@@ -106,7 +137,11 @@ export class ChatInventory {
     )
       return 'That city name exists in more than one country in our inventory. Which country do you mean?';
     if (matches[0] && filters.city) {
+      const identities = new Set(matches.map((v) => v.cityId ?? `${v.city}:${v.country}`));
+      if (identities.size > 1)
+        return 'That city name matches more than one location. Please specify the state or region and country.';
       filters.city = matches[0].city;
+      filters.cityId = matches[0].cityId ?? undefined;
       filters.country = matches[0].country;
     }
     if (filters.country && matches[0]) filters.country = matches[0].country;
@@ -127,7 +162,19 @@ export class ChatInventory {
   }
   async search(filters: ChatFilters, excludeIds: string[] = []) {
     const conditions: SQL[] = [visible()!];
-    for (const key of ['city', 'country', 'propertyType', 'listingType'] as const)
+    if (filters.city || filters.cityId)
+      conditions.push(
+        this.propertiesService.locations.condition(
+          filters.city ?? '',
+          filters.country,
+          filters.cityId,
+        ),
+      );
+    if (filters.region && !filters.cityId)
+      conditions.push(
+        sql`${properties.cityId} in (select ${locationCities.id} from ${locationCities} where lower(${locationCities.region})=${normalize(filters.region)})`,
+      );
+    for (const key of ['country', 'propertyType', 'listingType'] as const)
       if (filters[key])
         conditions.push(sql`lower(btrim(${properties[key]})) = ${normalize(filters[key]!)}`);
     if (filters.minBedrooms !== undefined)

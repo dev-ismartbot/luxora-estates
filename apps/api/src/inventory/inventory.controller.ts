@@ -53,6 +53,7 @@ export class InventoryController {
           name: z.string().trim().min(1).max(160),
           country: z.string().trim().min(1).max(100),
           city: z.string().trim().min(1).max(200),
+          cityId: z.uuid().optional(),
           address: z.string().trim().max(500).optional(),
           phone: z.string().trim().max(40).optional(),
         }),
@@ -63,6 +64,7 @@ export class InventoryController {
       name: string;
       country: string;
       city: string;
+      cityId?: string;
       address?: string;
       phone?: string;
     },

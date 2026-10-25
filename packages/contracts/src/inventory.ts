@@ -50,6 +50,7 @@ export const DevelopmentInputSchema = z.strictObject({
   name: z.string().trim().min(2).max(200),
   country: z.string().trim().min(1),
   city: z.string().trim().min(1),
+  cityId: z.uuid().optional(),
   description: z.string().trim().min(1).max(10000),
   status: z.enum(['planned', 'under_construction', 'ready']),
   amenities: z.array(z.string().trim().min(1)).max(100).default([]),
@@ -76,6 +77,7 @@ export const AssetInputSchema = z.strictObject({
   reference: z.string().trim().min(1).max(160),
   country: z.string().trim().min(1),
   city: z.string().trim().min(1),
+  cityId: z.uuid().optional(),
   specifications: PropertySpecificationsSchema,
 });
 export const ListingLifecycleSchema = z.strictObject({

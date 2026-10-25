@@ -27,10 +27,14 @@ import {
   auditEvents,
 } from '../db/schema.js';
 import { ApiException } from '../http/api-exception.js';
+import { LocationsService } from '../locations/locations.service.js';
 
 @Injectable()
 export class InventoryService {
-  constructor(@Inject(DatabaseService) private readonly database: DatabaseService) {}
+  constructor(
+    @Inject(DatabaseService) private readonly database: DatabaseService,
+    @Inject(LocationsService) private readonly locations: LocationsService,
+  ) {}
   async access(
     tx: Database | DatabaseTransaction,
     actorId: string,
@@ -148,12 +152,14 @@ export class InventoryService {
       name: string;
       country: string;
       city: string;
+      cityId?: string;
       address?: string;
       phone?: string;
     },
   ) {
     return this.database.transaction(async (tx) => {
       await this.access(tx, actorId, input.organizationId);
+      input = await this.locations.canonicalInput(input, tx);
       const [row] = await tx
         .insert(organizationOffices)
         .values({ id: randomUUID(), ...input })
@@ -164,6 +170,7 @@ export class InventoryService {
   async createDevelopment(actorId: string, input: z.infer<typeof DevelopmentInputSchema>) {
     return this.database.transaction(async (tx) => {
       await this.access(tx, actorId, input.organizationId);
+      input = await this.locations.canonicalInput(input, tx);
       const [row] = await tx
         .insert(developments)
         .values({ id: randomUUID(), ...input })
@@ -204,6 +211,7 @@ export class InventoryService {
   async createAsset(actorId: string, input: z.infer<typeof AssetInputSchema>) {
     return this.database.transaction(async (tx) => {
       await this.access(tx, actorId, input.organizationId);
+      input = await this.locations.canonicalInput(input, tx);
       if (input.developmentId) {
         const project = await this.project(tx, actorId, input.developmentId);
         if (project.organizationId !== input.organizationId) throw new ApiException('NOT_FOUND');

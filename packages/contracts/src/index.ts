@@ -16,3 +16,4 @@ export { z } from 'zod';
 export type { ZodType } from 'zod';
 
 export * from './markets.js';
+export * from './locations.js';

@@ -51,6 +51,7 @@ function ChatProperty({
     [error, setError] = useState('');
   const [visit, setVisit] = useState<PropertyDetail | null>(null),
     [whatsApp, setWhatsApp] = useState<string | null>(null);
+  const [visitRequested, setVisitRequested] = useState(false);
   const price = displayPrice(property),
     image = property.coverMedia?.kind === 'image' ? safeMedia(property.coverMedia.url) : undefined;
   async function act(kind: 'visit' | 'whatsapp') {
@@ -164,8 +165,12 @@ function ChatProperty({
             {showDetails && (
               <div className="chat-property-secondary">
                 {detail && <p>{detail.description}</p>}
-                <Button onClick={() => void act('visit')} disabled={busy}>
-                  Request a visit
+                <Button
+                  onClick={() => void act('visit')}
+                  disabled={busy || visitRequested}
+                  variant={visitRequested ? 'secondary' : 'primary'}
+                >
+                  {visitRequested ? '✓ Requested' : 'Request a visit'}
                 </Button>
                 {property.builder.phone && (
                   <Button
@@ -209,7 +214,16 @@ function ChatProperty({
           visit ? `${visit.title}. A request is not a confirmed appointment.` : undefined
         }
       >
-        {visit && <AppointmentRequestForm key={visit.id} propertyId={visit.id} />}
+        {visit && (
+          <AppointmentRequestForm
+            key={visit.id}
+            propertyId={visit.id}
+            onSuccess={() => {
+              setVisitRequested(true);
+              setVisit(null);
+            }}
+          />
+        )}
       </Dialog>
     </article>
   );

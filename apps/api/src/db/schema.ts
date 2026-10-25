@@ -1,4 +1,6 @@
 import { sql } from 'drizzle-orm';
+import { locationCities } from './location-schema.js';
+export { locationCities, locationAliases } from './location-schema.js';
 import { organizations, developments, realAssets, mediaAssets } from './enterprise-schema.js';
 import type { PropertySpecifications } from '@luxora/contracts';
 import {
@@ -127,6 +129,7 @@ export const properties = pgTable(
     country: text('country').notNull(),
     zip: text('zip').notNull(),
     latitude: numeric('latitude', { precision: 9, scale: 6 }),
+    cityId: uuid('city_id'),
     longitude: numeric('longitude', { precision: 9, scale: 6 }),
     bedrooms: integer('bedrooms').notNull(),
     bathrooms: integer('bathrooms').notNull(),
@@ -150,6 +153,12 @@ export const properties = pgTable(
       .on(table.createdAt, table.id)
       .where(sql`${table.status}='available' and ${table.deletedAt} is null`),
     index('properties_organization_idx').on(table.organizationId),
+    index('properties_city_id_idx').on(table.cityId),
+    foreignKey({
+      columns: [table.cityId],
+      foreignColumns: [locationCities.id],
+      name: 'properties_city_id_fkey',
+    }),
     check('properties_rooms_nonnegative', sql`${table.bedrooms}>=0 and ${table.bathrooms}>=0`),
     check(
       'properties_single_offer_target',
@@ -412,6 +421,8 @@ export const enquiries = pgTable(
     preferredDate: date('preferred_date', { mode: 'string' }).notNull(),
     message: text('message'),
     idempotencyKey: text('idempotency_key').notNull(),
+    status: text('status').notNull().default('to_contact'),
+    statusUpdatedAt: timestamp('status_updated_at', { withTimezone: true }).notNull().defaultNow(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
@@ -419,6 +430,11 @@ export const enquiries = pgTable(
     index('enquiries_property_id_idx').on(table.propertyId),
     check('enquiries_email_normalized', sql`${table.email} = lower(btrim(${table.email}))`),
     check('enquiries_phone_normalized', sql`${table.phone} ~ '^[+]?[0-9]+$'`),
+    check(
+      'enquiries_status_valid',
+      sql`${table.status} in ('to_contact', 'contacted', 'finished')`,
+    ),
+    index('enquiries_status_idx').on(table.status),
   ],
 );
 
@@ -437,6 +453,8 @@ export const appointments = pgTable(
     email: text('email'),
     notes: text('notes'),
     idempotencyKey: text('idempotency_key').notNull(),
+    status: text('status').notNull().default('to_contact'),
+    statusUpdatedAt: timestamp('status_updated_at', { withTimezone: true }).notNull().defaultNow(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
@@ -447,6 +465,11 @@ export const appointments = pgTable(
       sql`${table.email} is null or ${table.email} = lower(btrim(${table.email}))`,
     ),
     check('appointments_phone_normalized', sql`${table.phone} ~ '^[+]?[0-9]+$'`),
+    check(
+      'appointments_status_valid',
+      sql`${table.status} in ('to_contact', 'contacted', 'finished')`,
+    ),
+    index('appointments_status_idx').on(table.status),
   ],
 );
 
@@ -456,15 +479,54 @@ export const newsletterSubscriptions = pgTable(
     id: uuid('id').primaryKey(),
     email: text('email').notNull(),
     idempotencyKey: text('idempotency_key').notNull(),
+    status: text('status').notNull().default('pending'),
+    confirmationExpiresAt: timestamp('confirmation_expires_at', { withTimezone: true }),
+    confirmationSentAt: timestamp('confirmation_sent_at', { withTimezone: true }),
+    confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
+    unsubscribedAt: timestamp('unsubscribed_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     unique('newsletter_subscriptions_email_unique').on(table.email),
     unique('newsletter_subscriptions_idempotency_key_unique').on(table.idempotencyKey),
+    index('newsletter_subscriptions_status_created_idx').on(table.status, table.createdAt),
+    check(
+      'newsletter_subscriptions_status_check',
+      sql`${table.status} in ('pending','active','unsubscribed')`,
+    ),
     check(
       'newsletter_subscriptions_email_normalized',
       sql`${table.email} = lower(btrim(${table.email}))`,
     ),
+  ],
+);
+
+export const newsletterCampaigns = pgTable(
+  'newsletter_campaigns',
+  {
+    id: uuid('id').primaryKey(),
+    subject: text('subject').notNull(),
+    body: text('body').notNull(),
+    status: text('status').notNull().default('sending'),
+    recipientCount: integer('recipient_count').notNull().default(0),
+    sentCount: integer('sent_count').notNull().default(0),
+    failedCount: integer('failed_count').notNull().default(0),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id),
+    idempotencyKey: text('idempotency_key').notNull(),
+    payloadHash: text('payload_hash').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+  },
+  (table) => [
+    check('newsletter_campaigns_status_check', sql`${table.status} in ('sending','sent','failed')`),
+    check(
+      'newsletter_campaigns_counts_nonnegative',
+      sql`${table.recipientCount} >= 0 and ${table.sentCount} >= 0 and ${table.failedCount} >= 0`,
+    ),
+    index('newsletter_campaigns_created_at_idx').on(table.createdAt),
+    unique('newsletter_campaigns_idempotency_key_unique').on(table.idempotencyKey),
   ],
 );
 

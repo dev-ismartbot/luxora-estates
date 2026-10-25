@@ -102,7 +102,7 @@ export const getCities = (country?: string) => {
   return get(`/properties/cities${params.size ? `?${params.toString()}` : ''}`, CitiesSchema);
 };
 export const getMaxPrice = (
-  query: Pick<PropertySearchQuery, 'country' | 'city' | 'propertyType'>,
+  query: Pick<PropertySearchQuery, 'country' | 'city' | 'cityId' | 'propertyType'>,
 ) => {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) if (value) params.set(key, value);

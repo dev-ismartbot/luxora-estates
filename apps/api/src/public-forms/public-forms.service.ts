@@ -12,6 +12,7 @@ import {
   users,
 } from '../db/schema.js';
 import { ApiException } from '../http/api-exception.js';
+import { NewsletterService } from './newsletter.service.js';
 
 type FormType = 'enquiry' | 'appointment' | 'newsletter';
 type ReceiptRow = { id: string; createdAt: Date };
@@ -37,7 +38,10 @@ function receipt(row: ReceiptRow) {
 
 @Injectable()
 export class PublicFormsService {
-  constructor(@Inject(DatabaseService) private readonly database: DatabaseService) {}
+  constructor(
+    @Inject(DatabaseService) private readonly database: DatabaseService,
+    @Inject(NewsletterService) private readonly newsletter: NewsletterService,
+  ) {}
 
   private async findReceipt(tx: DatabaseTransaction, formType: FormType, id: string) {
     const table =
@@ -218,7 +222,7 @@ export class PublicFormsService {
   async subscribe(input: NewsletterInput, key: string) {
     const payloadHash = canonicalHash(input);
     try {
-      return await this.database.transaction(async (tx) => {
+      const saved = await this.database.transaction(async (tx) => {
         const replayed = await this.replay(tx, 'newsletter', key, payloadHash);
         if (replayed) return replayed;
         const [existing] = await tx
@@ -230,7 +234,12 @@ export class PublicFormsService {
         if (!responseId) {
           const [created] = await tx
             .insert(newsletterSubscriptions)
-            .values({ id: randomUUID(), email: input.email, idempotencyKey: key })
+            .values({
+              id: randomUUID(),
+              email: input.email,
+              idempotencyKey: key,
+              confirmationExpiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+            })
             .returning({ id: newsletterSubscriptions.id });
           if (!created) throw new ApiException('DEPENDENCY_UNAVAILABLE');
           responseId = created.id;
@@ -239,9 +248,13 @@ export class PublicFormsService {
         await this.remember(tx, 'newsletter', key, payloadHash, responseId, status);
         return { value: { success: true as const }, status };
       });
+      await this.newsletter.startSubscription(input.email, key);
+      return saved;
     } catch (error) {
       if (!isUniqueViolation(error)) throw error;
-      return this.resolveNewsletterRace(input, key, payloadHash);
+      const resolved = await this.resolveNewsletterRace(input, key, payloadHash);
+      await this.newsletter.startSubscription(input.email, key);
+      return resolved;
     }
   }
 

@@ -53,8 +53,10 @@ export class DatabaseService implements OnModuleDestroy {
     if (!this.pool) return false;
     try {
       await this.pool.query(
-        `SELECT id, organization_id, specifications,publication_expires_at FROM properties LIMIT 0`,
+        `SELECT id, organization_id, city_id, specifications,publication_expires_at FROM properties LIMIT 0`,
       );
+      await this.pool.query(`SELECT id,geonames_id FROM location_cities LIMIT 0`);
+      await this.pool.query(`SELECT city_id,normalized_name FROM location_aliases LIMIT 0`);
       await this.pool.query(`SELECT id FROM listing_revisions LIMIT 0`);
       await this.pool.query(
         `SELECT email_verified_at,mfa_secret_encrypted,mfa_enabled_at,mfa_last_step FROM users LIMIT 0`,

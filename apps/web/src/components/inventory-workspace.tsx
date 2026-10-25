@@ -3,6 +3,8 @@ import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
 import { auth } from './auth-provider';
 import { Button, Input, Select, Textarea, ErrorState, Card } from './ui';
+import { CityPicker } from './city-picker';
+import type { CityLocation } from '@luxora/contracts';
 type Row = {
   id: string;
   name?: string;
@@ -38,6 +40,8 @@ export function InventoryWorkspace() {
   const [message, setMessage] = useState('');
   const [organizationId, setOrganizationId] = useState('');
   const [developmentId, setDevelopmentId] = useState('');
+  const [locationCity, setLocationCity] = useState<CityLocation | null>(null);
+  const [cityText, setCityText] = useState('');
   async function load() {
     const response = await auth.request('/inventory');
     const body = await response.json();
@@ -127,6 +131,16 @@ export function InventoryWorkspace() {
         specifications: { areas: [], addressVisibility: 'exact', verificationStatus: 'unverified' },
       };
     try {
+      if (['developments', 'assets', 'offices'].includes(kind)) {
+        if (!locationCity)
+          throw new Error('Select a city, region and country from the suggestions.');
+        input = {
+          ...input,
+          city: locationCity.name,
+          country: locationCity.country,
+          cityId: locationCity.id,
+        };
+      }
       const response = await auth.request(`/inventory/${kind}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -135,6 +149,8 @@ export function InventoryWorkspace() {
       const body = await response.json();
       if (!response.ok) throw new Error(body.error?.message ?? 'Record could not be saved.');
       form.reset();
+      setLocationCity(null);
+      setCityText('');
       setDevelopmentId('');
       setFormVersion((value) => value + 1);
       setMessage('Record saved.');
@@ -335,8 +351,24 @@ export function InventoryWorkspace() {
               )}
               {['developments', 'assets', 'offices'].includes(kind) && (
                 <>
-                  <Input label="Country" name="country" required />
-                  <Input label="City" name="city" required />
+                  <CityPicker
+                    required
+                    value={cityText}
+                    cityId={locationCity?.id}
+                    onTextChange={(value) => {
+                      setCityText(value);
+                      setLocationCity(null);
+                    }}
+                    onSelect={(value) => {
+                      setCityText(value.name);
+                      setLocationCity(value);
+                    }}
+                  />
+                  {locationCity && (
+                    <p className="field-hint">
+                      {locationCity.region}, {locationCity.country}
+                    </p>
+                  )}
                 </>
               )}
               {kind === 'offices' && (

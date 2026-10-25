@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import { locationCities } from './location-schema.js';
 import {
   pgTable,
   uuid,
@@ -10,6 +11,7 @@ import {
   index,
   uniqueIndex,
   check,
+  foreignKey,
 } from 'drizzle-orm/pg-core';
 import { users, properties } from './schema.js';
 import type { PropertySpecifications } from '@luxora/contracts';
@@ -65,11 +67,19 @@ export const organizationOffices = pgTable(
     name: text('name').notNull(),
     country: text('country').notNull(),
     city: text('city').notNull(),
+    cityId: uuid('city_id'),
     address: text('address'),
     phone: text('phone'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('organization_offices_org_idx').on(t.organizationId)],
+  (t) => [
+    index('organization_offices_org_idx').on(t.organizationId),
+    foreignKey({
+      columns: [t.cityId],
+      foreignColumns: [locationCities.id],
+      name: 'organization_offices_city_id_fkey',
+    }),
+  ],
 );
 export const developments = pgTable(
   'developments',
@@ -81,6 +91,7 @@ export const developments = pgTable(
     name: text('name').notNull(),
     country: text('country').notNull(),
     city: text('city').notNull(),
+    cityId: uuid('city_id'),
     description: text('description').notNull(),
     status: text('status').notNull(),
     amenities: jsonb('amenities').$type<string[]>().notNull().default([]),
@@ -92,6 +103,11 @@ export const developments = pgTable(
   (t) => [
     index('developments_org_idx').on(t.organizationId),
     index('developments_location_idx').on(t.country, t.city),
+    foreignKey({
+      columns: [t.cityId],
+      foreignColumns: [locationCities.id],
+      name: 'developments_city_id_fkey',
+    }),
     uniqueIndex('developments_org_reference')
       .on(t.organizationId, t.reference)
       .where(sql`${t.reference} is not null`),
@@ -149,6 +165,7 @@ export const realAssets = pgTable(
     reference: text('reference').notNull(),
     country: text('country').notNull(),
     city: text('city').notNull(),
+    cityId: uuid('city_id'),
     specifications: jsonb('specifications').$type<PropertySpecifications>().notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
@@ -156,6 +173,11 @@ export const realAssets = pgTable(
   (t) => [
     uniqueIndex('real_assets_org_reference').on(t.organizationId, t.reference),
     index('real_assets_development_idx').on(t.developmentId),
+    foreignKey({
+      columns: [t.cityId],
+      foreignColumns: [locationCities.id],
+      name: 'real_assets_city_id_fkey',
+    }),
     check('real_assets_kind', sql`${t.kind} in ('apartment','house','land','other')`),
   ],
 );

@@ -181,7 +181,7 @@ export class ChatService {
         ? factualAnswer(fresh, 'details', message)
         : (turn.state.messages.at(-1)?.content ?? '');
       if (fresh.length) {
-        await emit('presentation', { kind: 'details', details: fresh, notes: [] });
+        await emit('presentation', { kind: 'details', matches: [], details: fresh, notes: [] });
         await emit('properties', { items: fresh.map(cardFromDetail) });
       }
       await emit('delta', { text });

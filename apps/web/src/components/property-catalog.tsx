@@ -10,6 +10,7 @@ import {
   DropdownMenuRadioItem,
 } from './ui/dropdown-menu';
 import { PropertyTypeSelect } from './property-type-select';
+import { CityPicker } from './city-picker';
 import { Input as ControlInput } from './ui/input';
 import { NativeSelect } from './ui/native-select';
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
@@ -20,7 +21,7 @@ import {
   type PropertyCard,
 } from '@luxora/contracts';
 import { useExchangeRates } from './exchange-rate-provider';
-import { getCities, getCountries, getMaxPrice, searchPropertyPage } from '../lib/discovery';
+import { getCountries, getMaxPrice, searchPropertyPage } from '../lib/discovery';
 import { PropertyCards } from './property-cards';
 import { PaginationControls } from './pagination-controls';
 import { Button, Dialog, ErrorState } from './ui';
@@ -31,8 +32,10 @@ function subscribeMobile(callback: () => void) {
   return () => media.removeEventListener('change', callback);
 }
 type Filters = {
+  q: string;
   country: string;
   city: string;
+  cityId: string;
   propertyType: string;
   maxPriceInr: string;
   minBedrooms: string;
@@ -44,14 +47,12 @@ type Filters = {
   constructionStatus: string;
   features: string;
   minAreaSqm: string;
-  latitude: string;
-  longitude: string;
-  radiusKm: string;
-  nearLocation: string;
 };
 const defaults: Filters = {
+  q: '',
   country: '',
   city: '',
+  cityId: '',
   propertyType: '',
   maxPriceInr: '',
   minBedrooms: '',
@@ -63,10 +64,6 @@ const defaults: Filters = {
   constructionStatus: '',
   features: '',
   minAreaSqm: '',
-  latitude: '',
-  longitude: '',
-  radiusKm: '25',
-  nearLocation: '',
 };
 
 function readFilters(): Filters {
@@ -74,8 +71,10 @@ function readFilters(): Filters {
   const bedrooms = params.get('minBedrooms') ?? '';
   const budget = params.get('maxPriceInr') ?? '';
   return {
+    q: params.get('q') ?? '',
     country: params.get('country') ?? '',
     city: params.get('city') ?? '',
+    cityId: params.get('cityId') ?? '',
     propertyType: params.get('propertyType') ?? '',
     maxPriceInr: /^\d+(?:\.\d{1,2})?$/.test(budget) && Number(budget) > 0 ? budget : '',
     minBedrooms: /^\d+$/.test(bedrooms) && Number.isSafeInteger(Number(bedrooms)) ? bedrooms : '',
@@ -96,10 +95,6 @@ function readFilters(): Filters {
     constructionStatus: params.get('constructionStatus') ?? '',
     features: params.get('features') ?? '',
     minAreaSqm: params.get('minAreaSqm') ?? '',
-    latitude: params.get('latitude') ?? '',
-    longitude: params.get('longitude') ?? '',
-    radiusKm: params.get('radiusKm') ?? '25',
-    nearLocation: params.get('nearLocation') ?? '',
   };
 }
 
@@ -115,13 +110,11 @@ export function PropertyCatalog() {
     () => window.matchMedia('(max-width:760px)').matches,
     () => false,
   );
-  const [locationBusy, setLocationBusy] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [citySearch, setCitySearch] = useState('');
   const [filters, setFilters] = useState<Filters>(defaults);
   const [appliedFilters, setAppliedFilters] = useState<Filters>(defaults);
   const [countries, setCountries] = useState<string[]>([]);
-  const [cities, setCities] = useState<string[]>([]);
   const [types, setTypes] = useState<string[]>([]);
   const [data, setData] = useState<PropertyCard[]>([]);
   const [loading, setLoading] = useState(true);
@@ -140,7 +133,7 @@ export function PropertyCatalog() {
     // Browser URL state is only available after hydration.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPage(readPage());
-    setCitySearch(initial.city);
+    setCitySearch(initial.city || initial.q);
     setFilters(initial);
     setAppliedFilters(initial);
     setInitialized(true);
@@ -155,21 +148,11 @@ export function PropertyCatalog() {
   useEffect(() => {
     if (!initialized) return;
     let active = true;
-    void getCities(filters.country || undefined)
-      .then((items) => active && setCities(items))
-      .catch(() => active && setCities([]));
-    return () => {
-      active = false;
-    };
-  }, [filters.country, initialized]);
-
-  useEffect(() => {
-    if (!initialized) return;
-    let active = true;
     const timer = window.setTimeout(() => {
       void getMaxPrice({
         country: filters.country || undefined,
         city: filters.city || undefined,
+        cityId: filters.cityId || undefined,
         propertyType: filters.propertyType || undefined,
       })
         .then((result) => {
@@ -191,7 +174,7 @@ export function PropertyCatalog() {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [filters.country, filters.city, filters.propertyType, initialized]);
+  }, [filters.country, filters.city, filters.cityId, filters.propertyType, initialized]);
 
   useEffect(() => {
     if (!initialized) return;
@@ -222,12 +205,7 @@ export function PropertyCatalog() {
       };
     }
     void searchPropertyPage({
-      latitude: appliedFilters.latitude ? Number(appliedFilters.latitude) : undefined,
-      longitude: appliedFilters.longitude ? Number(appliedFilters.longitude) : undefined,
-      radiusKm:
-        appliedFilters.latitude && appliedFilters.longitude
-          ? Number(appliedFilters.radiusKm)
-          : undefined,
+      q: appliedFilters.q || undefined,
       page,
       limit: 12,
       sort: appliedFilters.sort,
@@ -238,6 +216,7 @@ export function PropertyCatalog() {
       minAreaSqm: appliedFilters.minAreaSqm ? Number(appliedFilters.minAreaSqm) : undefined,
       country: appliedFilters.country || undefined,
       city: appliedFilters.city || undefined,
+      cityId: appliedFilters.cityId || undefined,
       propertyType: appliedFilters.propertyType || undefined,
       areaBasis: appliedFilters.areaBasis as 'carpet',
       maxPriceInr:
@@ -273,15 +252,14 @@ export function PropertyCatalog() {
     };
   }, [
     appliedFilters.country,
+    appliedFilters.q,
     appliedFilters.city,
     appliedFilters.propertyType,
     appliedFilters.maxPriceInr,
     appliedFilters.minBedrooms,
     initialized,
     page,
-    appliedFilters.latitude,
-    appliedFilters.longitude,
-    appliedFilters.radiusKm,
+    appliedFilters.cityId,
     appliedFilters.sort,
     rates,
     appliedFilters.budgetCurrency,
@@ -301,7 +279,7 @@ export function PropertyCatalog() {
       setPage(readPage());
       setLoading(true);
       setError('');
-      setCitySearch(restored.city);
+      setCitySearch(restored.city || restored.q);
       setFilters(restored);
       setAppliedFilters(restored);
     };
@@ -310,6 +288,7 @@ export function PropertyCatalog() {
   }, []);
 
   const appliedLabels = [
+    appliedFilters.q,
     appliedFilters.country,
     appliedFilters.city,
     appliedFilters.propertyType,
@@ -324,7 +303,6 @@ export function PropertyCatalog() {
     appliedFilters.minAreaSqm
       ? `${appliedFilters.minAreaSqm}+ m² (${appliedFilters.areaBasis.replaceAll('_', ' ')})`
       : '',
-    appliedFilters.latitude ? `Within ${appliedFilters.radiusKm} km` : '',
   ].filter(Boolean);
 
   const sorted = data;
@@ -335,13 +313,15 @@ export function PropertyCatalog() {
     setError('');
     setFilterError('');
     setPage(1);
-    setCitySearch(next.city);
+    setCitySearch(next.city || next.q);
     setFilters(next);
     setAppliedFilters(next);
     const params = new URLSearchParams();
     for (const key of [
+      'q',
       'country',
       'city',
+      'cityId',
       'propertyType',
       'maxPriceInr',
       'minBedrooms',
@@ -353,10 +333,6 @@ export function PropertyCatalog() {
       'constructionStatus',
       'features',
       'minAreaSqm',
-      'latitude',
-      'longitude',
-      'radiusKm',
-      'nearLocation',
     ] as const)
       if (next[key]) params.set(key, next[key]);
     const url = `${window.location.pathname}${params.size ? `?${params.toString()}` : ''}`;
@@ -366,19 +342,6 @@ export function PropertyCatalog() {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (
-      (filters.latitude && !filters.longitude) ||
-      (!filters.latitude && filters.longitude) ||
-      (filters.latitude &&
-        (!Number.isFinite(Number(filters.latitude)) ||
-          Math.abs(Number(filters.latitude)) > 90 ||
-          !Number.isFinite(Number(filters.longitude)) ||
-          Math.abs(Number(filters.longitude)) > 180 ||
-          !(Number(filters.radiusKm) > 0)))
-    ) {
-      setFilterError('Choose a valid search location and positive distance.');
-      return;
-    }
     const budget = filters.maxPriceInr.trim();
     if (budget && (!/^\d+(?:\.\d{1,2})?$/.test(budget) || Number(budget) <= 0)) {
       setFilterError(
@@ -408,39 +371,6 @@ export function PropertyCatalog() {
     resultsHeading.current?.focus();
   }
 
-  async function locate() {
-    const key = process.env.NEXT_PUBLIC_GEOAPIFY_API_KEY;
-    if (!key) {
-      setFilterError(
-        'Location lookup is unavailable. Search by country and city or use your current location.',
-      );
-      return;
-    }
-    setLocationBusy(true);
-    try {
-      const url = new URL('https://api.geoapify.com/v1/geocode/search');
-      url.searchParams.set('text', filters.nearLocation);
-      url.searchParams.set('apiKey', key);
-      url.searchParams.set('format', 'json');
-      url.searchParams.set('limit', '1');
-      const response = await fetch(url, { signal: AbortSignal.timeout(12000) });
-      if (!response.ok) throw new Error('Location lookup failed.');
-      const body = await response.json();
-      const point = body.results?.[0];
-      if (typeof point?.lat !== 'number' || typeof point?.lon !== 'number')
-        throw new Error('No location matched. Try a city or landmark.');
-      setFilters((current) => ({
-        ...current,
-        latitude: String(point.lat),
-        longitude: String(point.lon),
-      }));
-      setFilterError('');
-    } catch (reason) {
-      setFilterError(reason instanceof Error ? reason.message : 'Location lookup unavailable.');
-    } finally {
-      setLocationBusy(false);
-    }
-  }
   const filterForm = (
     <form className="catalog-filters" onSubmit={submit} aria-label="Property filters">
       <h2>Refine your search</h2>
@@ -449,7 +379,9 @@ export function PropertyCatalog() {
         <span>Country</span>
         <NativeSelect
           value={filters.country}
-          onChange={(event) => setFilters({ ...filters, country: event.target.value, city: '' })}
+          onChange={(event) =>
+            setFilters({ ...filters, country: event.target.value, city: '', cityId: '' })
+          }
         >
           <option value="">Every country</option>
           {filters.country && !countries.includes(filters.country) && (
@@ -460,21 +392,23 @@ export function PropertyCatalog() {
           ))}
         </NativeSelect>
       </label>
-      <label className="field">
-        <span>City</span>
-        <NativeSelect
-          value={filters.city}
-          onChange={(event) => setFilters({ ...filters, city: event.target.value })}
-        >
-          <option value="">Every city</option>
-          {filters.city && !cities.includes(filters.city) && (
-            <option value={filters.city}>{filters.city}</option>
-          )}
-          {cities.map((value) => (
-            <option key={value}>{value}</option>
-          ))}
-        </NativeSelect>
-      </label>
+      <CityPicker
+        value={filters.city}
+        cityId={filters.cityId}
+        onTextChange={(value) => setFilters({ ...filters, city: value, cityId: '' })}
+        onSelect={(value) =>
+          setFilters({
+            ...filters,
+            q: '',
+            city: value.name,
+            cityId: value.id,
+            country: value.country,
+          })
+        }
+        onCountrySelect={(value) =>
+          setFilters({ ...filters, country: value.name, city: '', cityId: '' })
+        }
+      />
       <div className="field">
         <label htmlFor="catalog-property-type">Property type</label>
         <PropertyTypeSelect
@@ -539,92 +473,6 @@ export function PropertyCatalog() {
           </p>
         )
       )}
-      <details className="catalog-location">
-        <summary>Search around a location</summary>
-        <div className="catalog-extra-fields">
-          <label className="field">
-            <span>City, area or landmark</span>
-            <ControlInput
-              value={filters.nearLocation}
-              onChange={(event) =>
-                setFilters({
-                  ...filters,
-                  nearLocation: event.target.value,
-                  latitude: '',
-                  longitude: '',
-                })
-              }
-              placeholder="For example: Marina, Dubai"
-            />
-          </label>
-          <Button
-            loading={locationBusy}
-            disabled={!filters.nearLocation.trim()}
-            onClick={() => void locate()}
-          >
-            Find location
-          </Button>
-          <Button
-            onClick={() => {
-              if (!navigator.geolocation) {
-                setFilterError('Location access is unavailable.');
-                return;
-              }
-              navigator.geolocation.getCurrentPosition(
-                (point) => {
-                  setFilters((current) => ({
-                    ...current,
-                    latitude: String(point.coords.latitude),
-                    longitude: String(point.coords.longitude),
-                    nearLocation: 'Current location',
-                  }));
-                  setFilterError('');
-                },
-                () =>
-                  setFilterError(
-                    'Location access was declined or unavailable. Enter a city or landmark.',
-                  ),
-                { timeout: 12000, maximumAge: 60000 },
-              );
-            }}
-          >
-            Use my location
-          </Button>
-          {filters.latitude && filters.longitude && (
-            <>
-              <p className="field-hint">
-                Search center: {Number(filters.latitude).toFixed(4)},{' '}
-                {Number(filters.longitude).toFixed(4)}
-              </p>
-              <a
-                className="text-link"
-                href={`https://www.openstreetmap.org/?mlat=${encodeURIComponent(filters.latitude)}&mlon=${encodeURIComponent(filters.longitude)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Review center on map
-              </a>
-              <label className="field">
-                <span>Distance (km)</span>
-                <ControlInput
-                  type="number"
-                  min="0.1"
-                  step="0.1"
-                  value={filters.radiusKm}
-                  onChange={(event) => setFilters({ ...filters, radiusKm: event.target.value })}
-                />
-              </label>
-              <Button
-                onClick={() =>
-                  setFilters({ ...filters, latitude: '', longitude: '', nearLocation: '' })
-                }
-              >
-                Clear location
-              </Button>
-            </>
-          )}
-        </div>
-      </details>
       <details className="catalog-advanced">
         <summary>More filters</summary>
         <div className="catalog-extra-fields">
@@ -733,23 +581,39 @@ export function PropertyCatalog() {
               event.preventDefault();
               update({
                 ...appliedFilters,
-                city: citySearch.trim(),
-                latitude: '',
-                longitude: '',
-                nearLocation: '',
+                q: citySearch.trim(),
+                city: '',
+                cityId: '',
               });
             }}
           >
-            <label className="sr-only" htmlFor="catalog-city-search">
-              Search by city
-            </label>
             <Search size={18} aria-hidden="true" />
-            <ControlInput
-              id="catalog-city-search"
-              type="search"
+            <CityPicker
+              hideLabel
+              label="Search by city"
               value={citySearch}
-              onChange={(event) => setCitySearch(event.target.value)}
-              placeholder="Search by city"
+              cityId={citySearch === appliedFilters.city ? appliedFilters.cityId : undefined}
+              onTextChange={setCitySearch}
+              onSelect={(value) => {
+                setCitySearch(value.name);
+                update({
+                  ...appliedFilters,
+                  q: '',
+                  city: value.name,
+                  cityId: value.id,
+                  country: value.country,
+                });
+              }}
+              onCountrySelect={(value) => {
+                setCitySearch('');
+                update({
+                  ...appliedFilters,
+                  q: '',
+                  city: '',
+                  cityId: '',
+                  country: value.name,
+                });
+              }}
             />
             <Button type="submit" variant="primary">
               Search
