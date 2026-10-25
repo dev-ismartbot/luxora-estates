@@ -1,6 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { and, desc, eq, isNull, sql } from 'drizzle-orm';
-import type { Profile, PublicBuilder, UpdateProfile } from '@luxora/contracts';
+import type {
+  Profile,
+  PublicBuilder,
+  PublicBuilderPageQuery,
+  UpdateProfile,
+} from '@luxora/contracts';
 import { DatabaseService } from '../db/database.service.js';
 import { propertyMedia, users } from '../db/schema.js';
 import { ApiException } from '../http/api-exception.js';
@@ -156,8 +161,18 @@ export class UsersService {
     return user?.role;
   }
 
-  async publicBuilders(): Promise<PublicBuilder[]> {
-    const rows = await this.database.db
+  async publicBuilders(
+    query: PublicBuilderPageQuery = {},
+  ): Promise<
+    | PublicBuilder[]
+    | { items: PublicBuilder[]; pagination: { page: number; limit: number; total: number } }
+  > {
+    const conditions = [eq(users.role, 'builder'), isNull(users.deletedAt)];
+    if (query.q) {
+      const search = `%${query.q.replace(/[\\%_]/g, (character) => `\\${character}`)}%`;
+      conditions.push(sql`(${users.company} ilike ${search} or ${users.name} ilike ${search})`);
+    }
+    let request = this.database.db
       .select({ user: users, media: propertyMedia })
       .from(users)
       .leftJoin(
@@ -168,9 +183,22 @@ export class UsersService {
           eq(propertyMedia.uploadStatus, 'uploaded'),
         ),
       )
-      .where(and(eq(users.role, 'builder'), isNull(users.deletedAt)))
-      .orderBy(desc(users.createdAt));
-    return rows.map(({ user, media }) => this.publicSerializer(user, media ?? undefined));
+      .where(and(...conditions))
+      .orderBy(desc(users.createdAt), desc(users.id));
+    if (query.page && query.limit) {
+      request = request.limit(query.limit).offset((query.page - 1) * query.limit) as typeof request;
+    }
+    const rows = await request;
+    const items = rows.map(({ user, media }) => this.publicSerializer(user, media ?? undefined));
+    if (!query.page || !query.limit) return items;
+    const [count] = await this.database.db
+      .select({ total: sql<number>`count(*)::int` })
+      .from(users)
+      .where(and(...conditions));
+    return {
+      items,
+      pagination: { page: query.page, limit: query.limit, total: count?.total ?? 0 },
+    };
   }
 
   async publicBuilder(id: string): Promise<PublicBuilder> {

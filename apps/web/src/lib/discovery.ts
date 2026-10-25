@@ -8,6 +8,7 @@ import {
   PropertySearchResultSchema,
   PropertyStatsSchema,
   PublicBuilderSchema,
+  PaginatedPublicBuildersSchema,
   z,
   type PropertyCard,
   type PropertyDetail,
@@ -56,11 +57,42 @@ export function searchProperties(query: PropertySearchQuery = {}) {
   );
 }
 
+export function searchPropertyPage(query: PropertySearchQuery = {}) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries({
+    ...query,
+    page: query.page ?? 1,
+    limit: query.limit ?? 12,
+  }))
+    if (value !== undefined && value !== '') params.set(key, String(value));
+  return get(`/properties/search?${params}`, PropertySearchResultSchema).then((result) =>
+    Array.isArray(result)
+      ? { items: result, total: result.length, page: 1, limit: 12 }
+      : { items: result.items, ...result.pagination },
+  );
+}
+
 export const listBuilders = () => get('/users/builders', z.array(PublicBuilderSchema));
+export const listBuilderPage = (page: number, limit: number, query = '') => {
+  const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+  if (query.trim()) params.set('q', query.trim());
+  return get(`/users/builders?${params}`, PaginatedPublicBuildersSchema);
+};
 export const getBuilder = (id: string) =>
   get(`/users/builders/${encodeURIComponent(id)}`, PublicBuilderSchema);
 export const builderListings = (id: string) =>
   get(`/properties/builders/${encodeURIComponent(id)}`, z.array(PropertyCardSchema));
+export const builderListingsPage = (id: string, page: number, limit: number) => {
+  const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+  return get(
+    `/properties/builders/${encodeURIComponent(id)}?${params}`,
+    PropertySearchResultSchema,
+  ).then((result) =>
+    Array.isArray(result)
+      ? { items: result, total: result.length, page: 1, limit }
+      : { items: result.items, ...result.pagination },
+  );
+};
 export const getProperty = (id: string) =>
   get(`/properties/${encodeURIComponent(id)}`, PropertyDetailSchema);
 export const getCountries = () => get('/properties/countries', CountriesSchema);
@@ -70,7 +102,7 @@ export const getCities = (country?: string) => {
   return get(`/properties/cities${params.size ? `?${params.toString()}` : ''}`, CitiesSchema);
 };
 export const getMaxPrice = (
-  query: Pick<PropertySearchQuery, 'country' | 'city' | 'propertyType'>,
+  query: Pick<PropertySearchQuery, 'country' | 'city' | 'cityId' | 'propertyType'>,
 ) => {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) if (value) params.set(key, value);

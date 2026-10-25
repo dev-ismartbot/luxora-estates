@@ -1,8 +1,8 @@
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { and, eq, isNull } from 'drizzle-orm';
 import { DatabaseService } from '../db/database.service.js';
-import { properties, propertyMedia, users } from '../db/schema.js';
+import { properties, propertyMedia, users, mediaAssets } from '../db/schema.js';
 import { ApiException } from '../http/api-exception.js';
 import type { Principal } from '@luxora/contracts';
 import {
@@ -47,13 +47,24 @@ export class MediaService {
     const key = `${ownerId}/${id}.${inspected.extension}`;
     await this.storage.put({ key, bytes: upload.bytes, contentType: inspected.contentType });
     const url = `/api/v1/media/${id}/content.${inspected.extension}`;
-    await this.database.db.insert(propertyMedia).values({
-      id,
-      propertyId: null,
-      ownerId,
-      url: key,
-      kind: inspected.kind,
-      uploadStatus: 'uploaded',
+    await this.database.transaction(async (tx) => {
+      await tx.insert(mediaAssets).values({
+        id,
+        ownerId,
+        storageKey: key,
+        mimeType: inspected.contentType,
+        sizeBytes: upload.bytes.byteLength,
+        checksum: createHash('sha256').update(upload.bytes).digest('hex'),
+      });
+      await tx.insert(propertyMedia).values({
+        id,
+        assetId: id,
+        propertyId: null,
+        ownerId,
+        url: key,
+        kind: inspected.kind,
+        uploadStatus: 'uploaded',
+      });
     });
     return {
       mediaId: id,
@@ -72,6 +83,21 @@ export class MediaService {
   ): Promise<{ bytes: Buffer; contentType: string }> {
     const contentType = MIME_BY_EXTENSION[extension];
     if (!contentType) throw new ApiException('NOT_FOUND');
+    if (principal) {
+      const [owned] = await this.database.db
+        .select()
+        .from(propertyMedia)
+        .where(
+          and(
+            eq(propertyMedia.id, id),
+            ...(principal.role === 'admin' ? [] : [eq(propertyMedia.ownerId, principal.id)]),
+            eq(propertyMedia.uploadStatus, 'uploaded'),
+          ),
+        )
+        .limit(1);
+      if (owned && owned.url.endsWith(`.${extension}`))
+        return { bytes: await this.storage.read(owned.url), contentType };
+    }
     const [row] = await this.database.db
       .select({ media: propertyMedia })
       .from(propertyMedia)
@@ -91,16 +117,59 @@ export class MediaService {
         media: propertyMedia,
         ownerId: properties.ownerId,
         status: properties.status,
+        expiresAt: properties.publicationExpiresAt,
         deletedAt: properties.deletedAt,
       })
       .from(propertyMedia)
       .innerJoin(properties, eq(propertyMedia.propertyId, properties.id))
-      .where(and(eq(propertyMedia.id, id), eq(propertyMedia.uploadStatus, 'uploaded')));
+      .innerJoin(users, eq(users.id, properties.ownerId))
+      .where(
+        and(
+          eq(propertyMedia.id, id),
+          eq(propertyMedia.uploadStatus, 'uploaded'),
+          isNull(users.deletedAt),
+        ),
+      );
     if (!listingMedia || !listingMedia.media.url.endsWith(`.${extension}`))
       throw new ApiException('NOT_FOUND');
-    const isPublic = listingMedia.status === 'available' && listingMedia.deletedAt === null;
+    const isPublic =
+      listingMedia.status === 'available' &&
+      listingMedia.deletedAt === null &&
+      (!listingMedia.expiresAt || listingMedia.expiresAt.getTime() > Date.now());
     const isPrivileged = principal?.role === 'admin' || principal?.id === listingMedia.ownerId;
     if (!isPublic && !isPrivileged) throw new ApiException('NOT_FOUND');
     return { bytes: await this.storage.read(listingMedia.media.url), contentType };
+  }
+
+  async metadata(
+    ownerId: string,
+    id: string,
+    input: { altText?: string; caption?: string; category?: string; rightsConfirmed?: boolean },
+  ) {
+    return this.database.transaction(async (tx) => {
+      const [row] = await tx
+        .select()
+        .from(propertyMedia)
+        .where(and(eq(propertyMedia.id, id), eq(propertyMedia.ownerId, ownerId)))
+        .for('update');
+      if (!row) throw new ApiException('NOT_FOUND');
+      if (row.propertyId && input.rightsConfirmed === false) throw new ApiException('CONFLICT');
+      const { rightsConfirmed, ...metadata } = input;
+      if (
+        row.propertyId &&
+        Object.entries(metadata).some(
+          ([key, value]) => row[key as 'altText' | 'caption' | 'category'] !== value,
+        )
+      )
+        throw new ApiException('CONFLICT');
+      if (Object.keys(metadata).length)
+        await tx.update(propertyMedia).set(metadata).where(eq(propertyMedia.id, id));
+      if (row.assetId && rightsConfirmed !== undefined)
+        await tx
+          .update(mediaAssets)
+          .set({ rightsConfirmed })
+          .where(and(eq(mediaAssets.id, row.assetId), eq(mediaAssets.ownerId, ownerId)));
+      return { id, ...metadata, rightsConfirmed: rightsConfirmed ?? false };
+    });
   }
 }

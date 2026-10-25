@@ -1,10 +1,13 @@
+import { validPostcode } from './markets.js';
 import { z } from 'zod';
+import { compareMoney } from './money.js';
+import { PropertySpecificationsSchema } from './inventory.js';
 
 export const PriceCurrencySchema = z.enum(['INR', 'USD', 'EUR', 'GBP', 'AED']);
 const MoneySchema = z
   .string()
   .regex(/^\d+(?:\.\d{1,2})?$/)
-  .refine((value) => Number(value) > 0);
+  .refine((value) => /^\d+(?:\.\d{1,2})?$/.test(value) && compareMoney(value, '0') > 0);
 export const PropertyPriceSchema = z.discriminatedUnion('mode', [
   z.strictObject({
     mode: z.enum(['fixed', 'starting']),
@@ -18,24 +21,35 @@ export const PropertyPriceSchema = z.discriminatedUnion('mode', [
       minimum: MoneySchema,
       maximum: MoneySchema,
     })
-    .refine((value) => Number(value.maximum) >= Number(value.minimum)),
+    .refine(
+      (value) =>
+        !/^\d+(?:\.\d{1,2})?$/.test(value.minimum) ||
+        !/^\d+(?:\.\d{1,2})?$/.test(value.maximum) ||
+        compareMoney(value.maximum, value.minimum) >= 0,
+    ),
   z.strictObject({ mode: z.literal('contact'), currency: PriceCurrencySchema }),
 ]);
 
 export const PropertyInputSchema = z
   .strictObject({
+    publicationExpiresAt: z.iso.datetime().optional(),
     title: z.string().trim().min(1),
     description: z.string().trim().min(1),
     propertyType: z.string().trim().min(1),
     listingType: z.literal('sale').default('sale'),
     street: z.string().trim().min(1),
     city: z.string().trim().min(1),
+    cityId: z.uuid().optional(),
     country: z.string().trim().min(1),
-    zip: z.string().trim().min(1),
+    zip: z.string().trim().max(30).default(''),
+    organizationId: z.uuid().optional(),
+    assetId: z.uuid().optional(),
+    developmentId: z.uuid().optional(),
+    specifications: PropertySpecificationsSchema.optional(),
     latitude: z.number().finite().min(-90).max(90),
     longitude: z.number().finite().min(-180).max(180),
-    bedrooms: z.number().int(),
-    bathrooms: z.number().int(),
+    bedrooms: z.number().int().nonnegative(),
+    bathrooms: z.number().int().nonnegative(),
     features: z.array(z.string()).default([]),
     price: PropertyPriceSchema,
     mediaIds: z.array(z.uuid()).min(1).max(15),
@@ -43,6 +57,10 @@ export const PropertyInputSchema = z
   .refine((value) => value.mediaIds.length === new Set(value.mediaIds).size, {
     message: 'Media IDs must be unique.',
     path: ['mediaIds'],
+  })
+  .refine((value) => validPostcode(value.country, value.zip), {
+    path: ['zip'],
+    message: 'Check the postal code for the selected country.',
   });
 export type PropertyInput = z.infer<typeof PropertyInputSchema>;
 export const PropertyAllowanceSchema = z.strictObject({
@@ -56,10 +74,18 @@ export const PropertyMediaSchema = z.strictObject({
   url: z.string(),
   kind: z.enum(['image', 'video']),
   displayOrder: z.number().int().nullable(),
+  altText: z.string().nullable().optional(),
+  caption: z.string().nullable().optional(),
+  category: z.string().nullable().optional(),
 });
 export const OwnedPropertySchema = z.strictObject({
   id: z.uuid(),
   ownerId: z.uuid(),
+  publicationExpiresAt: z.iso.datetime().nullable().optional(),
+  organizationId: z.uuid().nullable().optional(),
+  assetId: z.uuid().nullable().optional(),
+  developmentId: z.uuid().nullable().optional(),
+  specifications: PropertySpecificationsSchema.optional(),
   title: z.string(),
   description: z.string(),
   propertyType: z.string(),
@@ -67,6 +93,7 @@ export const OwnedPropertySchema = z.strictObject({
   status: z.string(),
   street: z.string(),
   city: z.string(),
+  cityId: z.uuid().nullable().optional(),
   country: z.string(),
   zip: z.string(),
   latitude: z.number().nullable(),
@@ -101,6 +128,7 @@ export const PendingDeletionSchema = z.strictObject({
   reason: z.string().nullable(),
 });
 export const AdminPendingRequestsSchema = z.strictObject({
+  hasMore: z.boolean().optional(),
   editRequests: z.array(PendingEditSchema),
   deletionRequests: z.array(PendingDeletionSchema),
 });

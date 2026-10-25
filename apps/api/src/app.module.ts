@@ -12,6 +12,7 @@ import { FavoritesModule } from './favorites/favorites.module.js';
 import { SubscriptionModule } from './subscription/subscription.module.js';
 import { PublicFormsModule } from './public-forms/public-forms.module.js';
 import { ChatModule } from './chat/chat.module.js';
+import { InventoryModule } from './inventory/inventory.module.js';
 
 @Module({})
 export class AppModule {
@@ -29,6 +30,7 @@ export class AppModule {
         SubscriptionModule,
         PublicFormsModule,
         ChatModule,
+        InventoryModule,
         HttpFoundationModule.register({
           imports: [AuthModule],
           tokenVerifier: { provide: AccessTokenVerifier, useExisting: AuthService },

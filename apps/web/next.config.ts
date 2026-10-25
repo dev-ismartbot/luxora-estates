@@ -11,6 +11,7 @@ const config: NextConfig = {
   transpilePackages: ['@luxora/contracts', 'three'],
   poweredByHeader: false,
   env: {
+    NEXT_PUBLIC_AUTH_TRANSPORT: result.data.NEXT_PUBLIC_AUTH_TRANSPORT,
     NEXT_PUBLIC_API_URL: result.data.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1',
     ...(result.data.NEXT_PUBLIC_GEOAPIFY_API_KEY
       ? { NEXT_PUBLIC_GEOAPIFY_API_KEY: result.data.NEXT_PUBLIC_GEOAPIFY_API_KEY }

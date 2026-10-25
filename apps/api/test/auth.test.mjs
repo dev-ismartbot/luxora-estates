@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import 'reflect-metadata';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -109,4 +110,29 @@ test('hosted cookies require explicit policy and use Secure, HttpOnly, host-only
   assert.match(value[0], /Secure/);
   assert.match(value[0], /SameSite=None/);
   assert.ok(!value[0].includes('Domain='));
+});
+
+test('TOTP matches RFC 6238 vectors and protects encrypted per-user secrets', async () => {
+  const { base32, totp, verifyTotp, encryptMfa, decryptMfa } = await import('../dist/auth/totp.js');
+  const { randomBytes } = await import('node:crypto');
+  const secret = base32(Buffer.from('12345678901234567890'));
+  for (const [time, expected] of [
+    [59, '94287082'],
+    [1111111109, '07081804'],
+    [1111111111, '14050471'],
+    [1234567890, '89005924'],
+    [2000000000, '69279037'],
+    [20000000000, '65353130'],
+  ])
+    assert.equal(totp(secret, Math.floor(time / 30), 8), expected);
+  const step = 100;
+  const code = totp(secret, step);
+  assert.equal(verifyTotp(secret, code, null, step * 30000), step);
+  assert.equal(verifyTotp(secret, code, step, step * 30000), null);
+  assert.equal(verifyTotp(secret, 'abc123', null, step * 30000), null);
+  const key = randomBytes(32).toString('base64url');
+  const encrypted = encryptMfa(secret, key, 'user-a');
+  assert.ok(!encrypted.includes(secret));
+  assert.equal(decryptMfa(encrypted, key, 'user-a'), secret);
+  assert.throws(() => decryptMfa(encrypted, key, 'user-b'));
 });

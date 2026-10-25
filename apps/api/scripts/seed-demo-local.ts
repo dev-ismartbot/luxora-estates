@@ -6,7 +6,18 @@ import { Client } from 'pg';
 
 config({ path: ['.env.local', '.env'], quiet: true });
 
-const databaseUrl = process.env.DATABASE_URL;
+const exportOnly = process.argv.includes('--export-sql');
+const exportedStatements: string[] = [];
+const literal = (value: unknown): string => {
+  if (value === null || value === undefined) return 'NULL';
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
+  if (typeof value !== 'string') throw new Error('Unsupported fixture SQL parameter');
+  return "'" + value.replace(/'/g, "''") + "'";
+};
+const databaseUrl = exportOnly
+  ? 'postgresql://localhost/luxora_estates_local'
+  : process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error('DATABASE_URL is required');
 let parsed: URL;
 try {
@@ -15,13 +26,14 @@ try {
   throw new Error('DATABASE_URL must be a valid PostgreSQL URL');
 }
 if (
-  process.env.APP_ENV !== 'local' ||
-  process.env.NODE_ENV !== 'development' ||
-  process.env.MEDIA_STORAGE_DRIVER !== 'local' ||
-  !['postgres:', 'postgresql:'].includes(parsed.protocol) ||
-  !['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname) ||
-  parsed.pathname !== '/luxora_estates_local' ||
-  Boolean(parsed.search || parsed.hash)
+  !exportOnly &&
+  (process.env.APP_ENV !== 'local' ||
+    process.env.NODE_ENV !== 'development' ||
+    process.env.MEDIA_STORAGE_DRIVER !== 'local' ||
+    !['postgres:', 'postgresql:'].includes(parsed.protocol) ||
+    !['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname) ||
+    parsed.pathname !== '/luxora_estates_local' ||
+    Boolean(parsed.search || parsed.hash))
 )
   throw new Error('Demo seeding is restricted to local/development localhost/luxora_estates_local');
 
@@ -43,6 +55,7 @@ const requiredTables = [
   'enquiries',
   'appointments',
   'newsletter_subscriptions',
+  'public_form_idempotency',
   'chat_filter_state',
 ];
 const ids = {
@@ -190,43 +203,55 @@ const client = new Client({
   connectionString: databaseUrl,
   application_name: 'luxora-local-demo-seed',
 });
+const fileEntries = [
+  ...ids.media
+    .slice(0, 6)
+    .map((mediaId, index) => ({ ownerId: ownerForProperty[index]!, mediaId })),
+  { ownerId: ids.users.builderOne, mediaId: ids.media[6]! },
+  { ownerId: ids.users.builderTwo, mediaId: ids.media[7]! },
+];
 try {
-  await client.connect();
-  const database = await client.query<{ name: string }>('select current_database() as name');
-  if (database.rows[0]?.name !== 'luxora_estates_local')
-    throw new Error('Unexpected local database');
-  const tableRows = await client.query<{ table_name: string }>(
-    "select table_name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' order by table_name",
-  );
-  const existingTables = tableRows.rows.map((row) => row.table_name);
-  if (requiredTables.some((table) => !existingTables.includes(table)))
-    throw new Error('The local schema is incomplete; demo seeding stopped without database writes');
+  if (!exportOnly) {
+    await client.connect();
+    const database = await client.query<{ name: string }>('select current_database() as name');
+    if (database.rows[0]?.name !== 'luxora_estates_local')
+      throw new Error('Unexpected local database');
+    const tableRows = await client.query<{ table_name: string }>(
+      "select table_name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' order by table_name",
+    );
+    const existingTables = tableRows.rows.map((row) => row.table_name);
+    if (requiredTables.some((table) => !existingTables.includes(table)))
+      throw new Error(
+        'The local schema is incomplete; demo seeding stopped without database writes',
+      );
 
-  const fileEntries = [
-    ...ids.media
-      .slice(0, 6)
-      .map((mediaId, index) => ({ ownerId: ownerForProperty[index]!, mediaId })),
-    { ownerId: ids.users.builderOne, mediaId: ids.media[6]! },
-    { ownerId: ids.users.builderTwo, mediaId: ids.media[7]! },
-  ];
-  for (const file of fileEntries) {
-    const directory = resolve(resolvedMediaRoot, file.ownerId);
-    if (!directory.startsWith(`${resolvedMediaRoot}${sep}`))
-      throw new Error('Unsafe local media path');
-    await mkdir(directory, { recursive: true });
-    const path = resolve(directory, `${file.mediaId}.jpg`);
-    if (!path.startsWith(`${resolvedMediaRoot}${sep}`)) throw new Error('Unsafe local media path');
-    try {
-      await writeFile(path, image, { flag: 'wx' });
-    } catch (error) {
-      if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 'EEXIST')
-        throw error;
+    for (const file of fileEntries) {
+      const directory = resolve(resolvedMediaRoot, file.ownerId);
+      if (!directory.startsWith(`${resolvedMediaRoot}${sep}`))
+        throw new Error('Unsafe local media path');
+      await mkdir(directory, { recursive: true });
+      const path = resolve(directory, `${file.mediaId}.jpg`);
+      if (!path.startsWith(`${resolvedMediaRoot}${sep}`))
+        throw new Error('Unsafe local media path');
+      try {
+        await writeFile(path, image, { flag: 'wx' });
+      } catch (error) {
+        if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 'EEXIST')
+          throw error;
+      }
     }
-  }
 
-  await client.query('begin');
+    await client.query('begin');
+  }
   const inserted: string[] = [];
   const exec = async (table: string, statement: string, values: unknown[]) => {
+    if (exportOnly) {
+      exportedStatements.push(
+        statement.replace(/\$(\d+)/g, (_, index: string) => literal(values[Number(index) - 1])) +
+          ';',
+      );
+      return;
+    }
     const result = await client.query(statement, values);
     if ((result.rowCount ?? 0) > 0) inserted.push(table);
   };
@@ -294,11 +319,11 @@ try {
       ],
     );
   }
-  await client.query('update users set photo_media_id=$1 where id=$2 and photo_media_id is null', [
+  await exec('users', 'update users set photo_media_id=$1 where id=$2 and photo_media_id is null', [
     ids.media[6],
     ids.users.builderOne,
   ]);
-  await client.query('update users set photo_media_id=$1 where id=$2 and photo_media_id is null', [
+  await exec('users', 'update users set photo_media_id=$1 where id=$2 and photo_media_id is null', [
     ids.media[7],
     ids.users.builderTwo,
   ]);
@@ -478,6 +503,12 @@ try {
     [createdAt],
   );
   await exec(
+    'public_form_idempotency',
+    `insert into public_form_idempotency (id,form_type,idempotency_key,payload_hash,response_id,response_status,created_at)
+     values ('df000000-0000-4000-8000-000000000001','enquiry','local-demo-enquiry-001',$1,'dc000000-0000-4000-8000-000000000001',201,$2) on conflict (id) do nothing`,
+    [createHash('sha256').update('local-demo-enquiry-payload').digest('hex'), createdAt],
+  );
+  await exec(
     'chat_filter_state',
     `insert into chat_filter_state (conversation_id,user_id,visitor_session_hash,filters,messages,result_history,focus_ids,locality,context_expires_at,created_at)
      values ($1,$2,null,'{"city":"Bengaluru","propertyType":"Villa"}'::jsonb,'[]'::jsonb,'[]'::jsonb,'[]'::jsonb,'{"city":"Bengaluru","country":"India"}'::jsonb,$3,$4) on conflict (conversation_id) do nothing`,
@@ -489,117 +520,143 @@ try {
     ],
   );
 
-  await client.query('commit');
-  const fixtures = [
-    [
-      'users',
-      'select exists(select 1 from users where id=any($1::uuid[])) as present',
-      [[ids.users.admin, ids.users.builderOne, ids.users.builderTwo, ids.users.individual]],
-    ],
-    [
-      'refresh_sessions',
-      "select exists(select 1 from refresh_sessions where session_id='d9000000-0000-4000-8000-000000000001') as present",
-      [],
-    ],
-    [
-      'oauth_identities',
-      "select exists(select 1 from oauth_identities where provider='google' and subject='local-demo-subject') as present",
-      [],
-    ],
-    [
-      'auth_flows',
-      'select exists(select 1 from auth_flows where token_hash=$1) as present',
-      [createHash('sha256').update('luxora-local-demo-flow').digest('hex')],
-    ],
-    [
-      'properties',
-      'select exists(select 1 from properties where id=any($1::uuid[])) as present',
-      [ids.properties],
-    ],
-    [
-      'property_media',
-      'select exists(select 1 from property_media where id=any($1::uuid[])) as present',
-      [ids.media],
-    ],
-    [
-      'property_edit_requests',
-      "select exists(select 1 from property_edit_requests where id='d7000000-0000-4000-8000-000000000001') as present",
-      [],
-    ],
-    [
-      'property_deletion_requests',
-      "select exists(select 1 from property_deletion_requests where id='d8000000-0000-4000-8000-000000000001') as present",
-      [],
-    ],
-    [
-      'subscription_plans',
-      'select exists(select 1 from subscription_plans where id=$1) as present',
-      [ids.plan],
-    ],
-    [
-      'payment_orders',
-      'select exists(select 1 from payment_orders where id=$1) as present',
-      [ids.order],
-    ],
-    [
-      'verified_payment_events',
-      'select exists(select 1 from verified_payment_events where id=$1) as present',
-      [ids.event],
-    ],
-    [
-      'entitlement_history',
-      "select exists(select 1 from entitlement_history where id='da000000-0000-4000-8000-000000000001') as present",
-      [],
-    ],
-    [
-      'system_settings',
-      "select exists(select 1 from system_settings where key='DEMO_FIXTURE_VERSION') as present",
-      [],
-    ],
-    [
-      'favorites',
-      "select exists(select 1 from favorites where id='db000000-0000-4000-8000-000000000001') as present",
-      [],
-    ],
-    [
-      'enquiries',
-      "select exists(select 1 from enquiries where id='dc000000-0000-4000-8000-000000000001') as present",
-      [],
-    ],
-    [
-      'appointments',
-      "select exists(select 1 from appointments where id='dd000000-0000-4000-8000-000000000001') as present",
-      [],
-    ],
-    [
-      'newsletter_subscriptions',
-      "select exists(select 1 from newsletter_subscriptions where id='de000000-0000-4000-8000-000000000001') as present",
-      [],
-    ],
-    [
-      'chat_filter_state',
-      'select exists(select 1 from chat_filter_state where conversation_id=$1) as present',
-      [ids.conversation],
-    ],
-  ] as const;
-  for (const [table, statement, values] of fixtures) {
-    const probe = await client.query<{ present: boolean }>(statement, [...values]);
-    if (!probe.rows[0]?.present)
-      throw new Error(`Local demo fixture verification failed for ${table}`);
+  if (exportOnly) {
+    const output = resolve(process.cwd(), '../../data/demo/all-19-tables-demo.sql');
+    await mkdir(resolve(process.cwd(), '../../data/demo'), { recursive: true });
+    const guard =
+      "DO $$ BEGIN IF current_database() <> 'luxora_estates_local' THEN RAISE EXCEPTION 'Demo data is restricted to database luxora_estates_local'; END IF; END $$;";
+    await writeFile(
+      output,
+      [
+        '-- FICTIONAL DEMO DATA ONLY. Not real inventory, users, payments or activity.',
+        '-- Requires the existing application migrations. Local media files are not embedded.',
+        'BEGIN;',
+        guard,
+        ...exportedStatements,
+        'COMMIT;',
+      ].join('\n\n') + '\n',
+    );
+    process.stdout.write(
+      'Exported fictional demo INSERT statements for all 19 tables. No database contacted.\n',
+    );
+  } else {
+    await client.query('commit');
+    const fixtures = [
+      [
+        'users',
+        'select exists(select 1 from users where id=any($1::uuid[])) as present',
+        [[ids.users.admin, ids.users.builderOne, ids.users.builderTwo, ids.users.individual]],
+      ],
+      [
+        'refresh_sessions',
+        "select exists(select 1 from refresh_sessions where session_id='d9000000-0000-4000-8000-000000000001') as present",
+        [],
+      ],
+      [
+        'oauth_identities',
+        "select exists(select 1 from oauth_identities where provider='google' and subject='local-demo-subject') as present",
+        [],
+      ],
+      [
+        'auth_flows',
+        'select exists(select 1 from auth_flows where token_hash=$1) as present',
+        [createHash('sha256').update('luxora-local-demo-flow').digest('hex')],
+      ],
+      [
+        'properties',
+        'select exists(select 1 from properties where id=any($1::uuid[])) as present',
+        [ids.properties],
+      ],
+      [
+        'property_media',
+        'select exists(select 1 from property_media where id=any($1::uuid[])) as present',
+        [ids.media],
+      ],
+      [
+        'property_edit_requests',
+        "select exists(select 1 from property_edit_requests where id='d7000000-0000-4000-8000-000000000001') as present",
+        [],
+      ],
+      [
+        'property_deletion_requests',
+        "select exists(select 1 from property_deletion_requests where id='d8000000-0000-4000-8000-000000000001') as present",
+        [],
+      ],
+      [
+        'subscription_plans',
+        'select exists(select 1 from subscription_plans where id=$1) as present',
+        [ids.plan],
+      ],
+      [
+        'payment_orders',
+        'select exists(select 1 from payment_orders where id=$1) as present',
+        [ids.order],
+      ],
+      [
+        'verified_payment_events',
+        'select exists(select 1 from verified_payment_events where id=$1) as present',
+        [ids.event],
+      ],
+      [
+        'entitlement_history',
+        "select exists(select 1 from entitlement_history where id='da000000-0000-4000-8000-000000000001') as present",
+        [],
+      ],
+      [
+        'system_settings',
+        "select exists(select 1 from system_settings where key='DEMO_FIXTURE_VERSION') as present",
+        [],
+      ],
+      [
+        'favorites',
+        "select exists(select 1 from favorites where id='db000000-0000-4000-8000-000000000001') as present",
+        [],
+      ],
+      [
+        'enquiries',
+        "select exists(select 1 from enquiries where id='dc000000-0000-4000-8000-000000000001') as present",
+        [],
+      ],
+      [
+        'appointments',
+        "select exists(select 1 from appointments where id='dd000000-0000-4000-8000-000000000001') as present",
+        [],
+      ],
+      [
+        'newsletter_subscriptions',
+        "select exists(select 1 from newsletter_subscriptions where id='de000000-0000-4000-8000-000000000001') as present",
+        [],
+      ],
+      [
+        'public_form_idempotency',
+        "select exists(select 1 from public_form_idempotency where id='df000000-0000-4000-8000-000000000001') as present",
+        [],
+      ],
+      [
+        'chat_filter_state',
+        'select exists(select 1 from chat_filter_state where conversation_id=$1) as present',
+        [ids.conversation],
+      ],
+    ] as const;
+    for (const [table, statement, values] of fixtures) {
+      const probe = await client.query<{ present: boolean }>(statement, [...values]);
+      if (!probe.rows[0]?.present)
+        throw new Error(`Local demo fixture verification failed for ${table}`);
+    }
+    process.stdout.write(
+      `Local demo fixture seeded idempotently. Inserted rows this run: ${inserted.length ? inserted.join(', ') : 'none (already present)'}\n`,
+    );
+    process.stdout.write(
+      `Verified demo fixtures in all ${requiredTables.length} application tables.\n`,
+    );
   }
-  process.stdout.write(
-    `Local demo fixture seeded idempotently. Inserted rows this run: ${inserted.length ? inserted.join(', ') : 'none (already present)'}\n`,
-  );
-  process.stdout.write(
-    `Verified demo fixtures in all ${requiredTables.length} application tables.\n`,
-  );
 } catch (error) {
   try {
-    await client.query('rollback');
+    if (!exportOnly) await client.query('rollback');
   } catch {
     /* Preserve the original failure. */
   }
   throw error;
 } finally {
-  await client.end();
+  if (!exportOnly) await client.end();
 }

@@ -965,3 +965,379 @@ test('edit proposals do not consume listing allowance and owners cannot read ano
     'allowance counts original listings, not their edit revisions',
   );
 });
+
+test('enterprise inventory scopes development and asset creation, protects drafts, and enforces lifecycle versions', async (t) => {
+  const ctx = await setup(t);
+  const owner = ctx.builder.accessToken;
+  const otherBrowser = browser(ctx.fixture.base);
+  const other = await otherBrowser.register();
+  async function write(path, body, token = owner, method = 'POST') {
+    const response = await ctx.builderBrowser.request(path, { method, body, token });
+    return { response, data: (await response.json()).data };
+  }
+  const org = await write('/inventory/organizations', {
+    name: 'Harbor Group',
+    legalName: 'Harbor Group Private Limited',
+    countryCode: 'IN',
+  });
+  assert.equal(org.response.status, 201);
+  const projectInput = {
+    organizationId: org.data.id,
+    name: 'Harbor Gardens',
+    country: 'India',
+    city: 'Kochi',
+    description: 'A residential development.',
+    status: 'ready',
+    amenities: ['Garden'],
+  };
+  const forbidden = await write('/inventory/developments', projectInput, other.accessToken);
+  assert.equal(forbidden.response.status, 404);
+  const project = await write('/inventory/developments', projectInput);
+  assert.equal(project.response.status, 201);
+  const image = await ctx.addMedia(ctx.builder.user.id);
+  const missingUnits = await write(
+    '/properties',
+    input([image], { organizationId: org.data.id, developmentId: project.data.id }),
+  );
+  assert.equal(missingUnits.response.status, 400);
+  const configuration = await write('/inventory/unit-types', {
+    developmentId: project.data.id,
+    name: '3 bedroom residence',
+    bedrooms: 3,
+    bathrooms: 2,
+    areas: [{ amount: '140', unit: 'sqm', basis: 'carpet' }],
+  });
+  assert.equal(configuration.response.status, 201);
+  const created = await write(
+    '/properties',
+    input([image], {
+      organizationId: org.data.id,
+      developmentId: project.data.id,
+      specifications: {
+        areas: [{ amount: '140', unit: 'sqm', basis: 'carpet' }],
+        addressVisibility: 'approximate',
+        verificationStatus: 'verified',
+      },
+    }),
+  );
+  assert.equal(created.response.status, 201);
+  assert.equal(
+    created.data.specifications.verificationStatus,
+    'unverified',
+    'Seller cannot self verify',
+  );
+  const id = randomUUID();
+  const draft = await write(
+    `/inventory/drafts/${id}`,
+    { title: 'Incomplete draft', payload: { title: 'Incomplete draft' } },
+    owner,
+    'PUT',
+  );
+  assert.equal(draft.response.status, 200);
+  assert.equal(
+    (await write(`/inventory/drafts/${id}`, { title: 'Stale draft', payload: {} }, owner, 'PUT'))
+      .response.status,
+    409,
+  );
+  assert.equal(
+    (await otherBrowser.request(`/inventory/drafts/${id}`, { token: other.accessToken })).status,
+    404,
+  );
+  assert.equal(
+    (
+      await write(
+        `/inventory/drafts/${id}`,
+        { title: 'Updated draft', payload: {}, version: 1 },
+        owner,
+        'PUT',
+      )
+    ).data.version,
+    2,
+  );
+  const approved = await ctx.adminBrowser.request(`/properties/admin/approve/${created.data.id}`, {
+    method: 'PATCH',
+    token: ctx.admin.accessToken,
+    body: { reason: 'Verified submission details.' },
+  });
+  assert.equal(approved.status, 200, await approved.clone().text());
+  const approvedProperty = (await approved.json()).data;
+  const lifecycle = {
+    status: 'under_offer',
+    reason: 'An offer has been received.',
+    expectedUpdatedAt: approvedProperty.updatedAt,
+  };
+  assert.equal(
+    (await write(`/properties/${created.data.id}/lifecycle`, lifecycle, other.accessToken, 'PATCH'))
+      .response.status,
+    404,
+  );
+  const changed = await write(
+    `/properties/${created.data.id}/lifecycle`,
+    lifecycle,
+    owner,
+    'PATCH',
+  );
+  assert.equal(changed.response.status, 200);
+  assert.equal(changed.data.status, 'under_offer');
+  assert.equal(
+    (await write(`/properties/${created.data.id}/lifecycle`, lifecycle, owner, 'PATCH')).response
+      .status,
+    409,
+  );
+  assert.equal(
+    (await ctx.builderBrowser.request(`/media/${image}/content.jpg`)).status,
+    404,
+    'Under offer media is not publicly leaked',
+  );
+  const history = await ctx.builderBrowser.request(`/properties/${created.data.id}/history`, {
+    token: owner,
+  });
+  assert.equal(history.status, 200);
+  assert.equal((await history.json()).data.length, 3);
+  assert.equal(
+    (
+      await ctx.builderBrowser.request('/properties', {
+        method: 'POST',
+        token: owner,
+        body: input([image], { bedrooms: -1 }),
+      })
+    ).status,
+    400,
+  );
+});
+
+test('password recovery tokens are single use and revoke existing sessions', async (t) => {
+  const ctx = await setup(t);
+  const { AuthService } = await import('../dist/auth/auth.service.js');
+  const { authFlows, refreshSessions } = await import('../dist/db/schema.js');
+  const { tokenHash, opaqueToken } = await import('../dist/auth/crypto.js');
+  const service = ctx.fixture.app.get(AuthService);
+  const token = opaqueToken();
+  await ctx.fixture.db.insert(authFlows).values({
+    tokenHash: tokenHash(token, 'password_reset'),
+    kind: 'password_reset',
+    browserHash: ctx.builder.user.id,
+    payload: { userId: ctx.builder.user.id },
+    expiresAt: new Date(Date.now() + 60000),
+  });
+  await service.completeRecovery(token, 'password_reset', 'DifferentStrongPass9');
+  await assert.rejects(
+    service.completeRecovery(token, 'password_reset', 'AnotherStrongPass9'),
+    (error) => error.code === 'UNAUTHENTICATED',
+  );
+  const sessions = await ctx.fixture.db
+    .select()
+    .from(refreshSessions)
+    .where(eq(refreshSessions.userId, ctx.builder.user.id));
+  assert.ok(sessions.every((row) => row.revokedAt));
+  assert.equal(
+    (
+      await ctx.builderBrowser.request('/auth/login', {
+        method: 'POST',
+        body: { email: ctx.builder.user.email, password: 'StrongPass9' },
+      })
+    ).status,
+    401,
+  );
+  assert.equal(
+    (
+      await ctx.builderBrowser.request('/auth/login', {
+        method: 'POST',
+        body: { email: ctx.builder.user.email, password: 'DifferentStrongPass9' },
+      })
+    ).status,
+    200,
+  );
+});
+
+test('deleted builders lose public listing media and image covers ignore preceding videos', async (t) => {
+  const ctx = await setup(t);
+  const video = await ctx.addMedia(ctx.builder.user.id, 'video');
+  const image = await ctx.addMedia(ctx.builder.user.id);
+  const response = await ctx.builderBrowser.request('/properties', {
+    method: 'POST',
+    token: ctx.builder.accessToken,
+    body: input([video, image]),
+  });
+  assert.equal(response.status, 201);
+  const property = (await response.json()).data;
+  await ctx.fixture.db
+    .update(properties)
+    .set({ status: 'available' })
+    .where(eq(properties.id, property.id));
+  const search = await ctx.builderBrowser.request('/properties/search?page=1&limit=12');
+  const result = (await search.json()).data;
+  assert.equal(result.items[0].coverMedia.id, image);
+  const range = await ctx.builderBrowser.request(`/media/${image}/content.jpg`, {
+    headers: { Range: 'bytes=0-1' },
+  });
+  assert.equal(range.status, 206);
+  assert.equal((await range.arrayBuffer()).byteLength, 2);
+  await ctx.fixture.db
+    .update(users)
+    .set({ deletedAt: new Date() })
+    .where(eq(users.id, ctx.builder.user.id));
+  assert.equal((await ctx.builderBrowser.request(`/media/${image}/content.jpg`)).status, 404);
+  assert.equal((await ctx.builderBrowser.request(`/properties/${property.id}`)).status, 404);
+});
+
+test('hosted rate-limit instances share atomic database counters and hash client keys', async (t) => {
+  const ctx = await setup(t);
+  const { RateLimiter } = await import('../dist/http/rate-limiter.js');
+  const { ApiConfig } = await import('../dist/config/config.module.js');
+  const { rateLimitBuckets } = await import('../dist/db/schema.js');
+  const config = new ApiConfig({
+    ...ctx.fixture.settings,
+    APP_ENV: 'prod',
+    RATE_LIMIT_MAX_REQUESTS: 2,
+  });
+  const database = ctx.fixture.app.get(
+    (await import('../dist/db/database.service.js')).DatabaseService,
+  );
+  const first = new RateLimiter(config, database);
+  const second = new RateLimiter(config, database);
+  const decisions = await Promise.all([
+    first.consumeShared('192.0.2.1', 'test'),
+    second.consumeShared('192.0.2.1', 'test'),
+    first.consumeShared('192.0.2.1', 'test'),
+  ]);
+  assert.equal(decisions.filter((item) => item.allowed).length, 2);
+  const rows = await ctx.fixture.db.select().from(rateLimitBuckets);
+  assert.equal(rows.length, 1);
+  assert.match(rows[0].key, /^[a-f0-9]{64}$/);
+  assert.equal(rows[0].count, 2);
+});
+
+test('admin MFA enrollment gates later sessions, rejects replay and retains verification through rotation', async (t) => {
+  const ctx = await setup(t);
+  const { AuthService } = await import('../dist/auth/auth.service.js');
+  const { ApiConfig } = await import('../dist/config/config.module.js');
+  const { DatabaseService } = await import('../dist/db/database.service.js');
+  const { totp } = await import('../dist/auth/totp.js');
+  const { randomBytes } = await import('node:crypto');
+  const database = ctx.fixture.app.get(DatabaseService);
+  const service = new AuthService(
+    new ApiConfig({
+      ...ctx.fixture.settings,
+      MFA_ENCRYPTION_KEY: randomBytes(32).toString('base64url'),
+    }),
+    database,
+  );
+  const principal = await service.verify(ctx.admin.accessToken);
+  const enrollment = await service.beginMfa(ctx.admin.user.id, principal.sessionId);
+  await service.verifyMfa(
+    ctx.admin.user.id,
+    principal.sessionId,
+    totp(enrollment.secret, Math.floor(Date.now() / 30000)),
+    true,
+  );
+  const login = await service.login({ email: ctx.admin.user.email, password: 'StrongPass9' });
+  assert.equal(login.user.mfaRequired, true);
+  const pending = await service.verify(login.accessToken);
+  assert.equal(pending.mfaPending, true);
+  assert.equal(
+    (await ctx.adminBrowser.request('/properties/admin/stats', { token: login.accessToken }))
+      .status,
+    403,
+    'First factor alone cannot access admin operations',
+  );
+  await assert.rejects(
+    service.verifyMfa(
+      ctx.admin.user.id,
+      pending.sessionId,
+      totp(enrollment.secret, Math.floor(Date.now() / 30000)),
+    ),
+    (error) => error.code === 'MFA_INVALID',
+  );
+  // Advance the accepted step in the fixture instead of waiting or relaxing the production clock checks.
+  await ctx.fixture.db
+    .update(users)
+    .set({ mfaLastStep: Math.floor(Date.now() / 30000) - 1 })
+    .where(eq(users.id, ctx.admin.user.id));
+  await service.verifyMfa(
+    ctx.admin.user.id,
+    pending.sessionId,
+    totp(enrollment.secret, Math.floor(Date.now() / 30000)),
+  );
+  assert.equal((await service.verify(login.accessToken)).mfaPending, false);
+  const refreshed = await service.refresh(login.refreshToken);
+  assert.ok(!refreshed.user.mfaRequired);
+  assert.equal((await service.verify(refreshed.accessToken)).mfaPending, false);
+});
+
+test('publication expiry consistently hides discovery, detail, saved listings and media', async (t) => {
+  const ctx = await setup(t);
+  const image = await ctx.addMedia(ctx.builder.user.id);
+  const response = await ctx.builderBrowser.request('/properties', {
+    method: 'POST',
+    token: ctx.builder.accessToken,
+    body: input([image], { publicationExpiresAt: new Date(Date.now() + 60000).toISOString() }),
+  });
+  assert.equal(response.status, 201);
+  const property = (await response.json()).data;
+  await ctx.fixture.db
+    .update(properties)
+    .set({ status: 'available' })
+    .where(eq(properties.id, property.id));
+  const saved = await ctx.builderBrowser.request(`/favorites/${property.id}`, {
+    method: 'POST',
+    token: ctx.builder.accessToken,
+  });
+  assert.equal(saved.status, 201);
+  await ctx.fixture.db
+    .update(properties)
+    .set({ publicationExpiresAt: new Date(Date.now() - 1000) })
+    .where(eq(properties.id, property.id));
+  const search = await ctx.builderBrowser.request('/properties/search?page=1&limit=12');
+  assert.equal((await search.json()).data.pagination.total, 0);
+  assert.equal((await ctx.builderBrowser.request(`/properties/${property.id}`)).status, 404);
+  assert.equal((await ctx.builderBrowser.request(`/media/${image}/content.jpg`)).status, 404);
+  const favorites = await ctx.builderBrowser.request('/favorites', {
+    token: ctx.builder.accessToken,
+  });
+  assert.equal((await favorites.json()).data[0].unavailable, true);
+});
+
+test('edit moderation revalidates typed expiry and keeps the approved version until review', async (t) => {
+  const ctx = await setup(t);
+  const image = await ctx.addMedia(ctx.builder.user.id);
+  const create = await ctx.builderBrowser.request('/properties', {
+    method: 'POST',
+    token: ctx.builder.accessToken,
+    body: input([image]),
+  });
+  const property = (await create.json()).data;
+  await ctx.fixture.db
+    .update(properties)
+    .set({ status: 'available' })
+    .where(eq(properties.id, property.id));
+  const expires = new Date(Date.now() + 3600000).toISOString();
+  const request = await ctx.builderBrowser.request(`/properties/request-edit/${property.id}`, {
+    method: 'PATCH',
+    token: ctx.builder.accessToken,
+    body: input([image], { publicationExpiresAt: expires }),
+  });
+  assert.equal(request.status, 201);
+  const proposal = (await request.json()).data;
+  const before = await ctx.fixture.db
+    .select()
+    .from(properties)
+    .where(eq(properties.id, property.id));
+  assert.equal(before[0].publicationExpiresAt, null);
+  const approve = await ctx.adminBrowser.request(
+    `/properties/admin/approve-edit/${proposal.pendingEditRequestId}`,
+    {
+      method: 'PATCH',
+      token: ctx.admin.accessToken,
+      body: { reason: 'Reviewed expiry and inventory details.' },
+    },
+  );
+  assert.equal(approve.status, 200, await approve.clone().text());
+  assert.equal((await approve.json()).data.publicationExpiresAt, expires);
+  const metadata = await ctx.builderBrowser.request(`/media/${image}/metadata`, {
+    method: 'PATCH',
+    token: ctx.builder.accessToken,
+    body: { caption: 'Unreviewed public change' },
+  });
+  assert.equal(metadata.status, 409, 'Published media metadata cannot bypass moderation');
+});

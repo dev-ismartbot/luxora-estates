@@ -9,6 +9,15 @@ import {
 } from '../lib/price';
 import { useExchangeRates } from './exchange-rate-provider';
 import { NativeSelect, NativeSelectOption } from './ui/native-select';
+import { Button } from './ui/button';
+import { ChevronDown } from 'lucide-react';
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+} from './ui/dropdown-menu';
 
 const key = 'luxora:currency';
 function snapshot(): Currency {
@@ -51,9 +60,49 @@ export function useCurrency() {
     },
   };
 }
-export function CurrencySelect({ shadcn = false }: { shadcn?: boolean }) {
+export function CurrencySelect({ menu = false }: { shadcn?: boolean; menu?: boolean }) {
   const { currency, setCurrency } = useCurrency();
   const id = useId();
+  if (menu)
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            className="currency-menu-trigger"
+            aria-label={`Display currency: ${currency}`}
+          >
+            {currency}
+            <ChevronDown size={13} aria-hidden="true" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" aria-label="Display currency" className="currency-menu">
+          <DropdownMenuRadioGroup
+            value={currency}
+            onValueChange={(value) => {
+              if (isCurrency(value)) setCurrency(value);
+            }}
+          >
+            {currencies.map((value) => (
+              <DropdownMenuRadioItem key={value} value={value}>
+                <span>{value}</span>
+                <span className="currency-menu-name">
+                  {
+                    {
+                      INR: 'Indian Rupee',
+                      USD: 'US Dollar',
+                      EUR: 'Euro',
+                      GBP: 'British Pound',
+                      AED: 'UAE Dirham',
+                    }[value]
+                  }
+                </span>
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
   const props = {
     id,
     value: currency,
@@ -66,26 +115,38 @@ export function CurrencySelect({ shadcn = false }: { shadcn?: boolean }) {
       <label className="sr-only" htmlFor={id}>
         Display currency
       </label>
-      {shadcn ? (
-        <NativeSelect {...props}>
-          {currencies.map((value) => (
-            <NativeSelectOption key={value}>{value}</NativeSelectOption>
-          ))}
-        </NativeSelect>
-      ) : (
-        <select {...props}>
-          {currencies.map((value) => (
-            <option key={value}>{value}</option>
-          ))}
-        </select>
-      )}
+      <NativeSelect {...props}>
+        {currencies.map((value) => (
+          <NativeSelectOption key={value}>{value}</NativeSelectOption>
+        ))}
+      </NativeSelect>
     </div>
   );
 }
-export function Price({ price, directRate }: { price: DisplayPrice; directRate?: string }) {
+export function Price({
+  price,
+  directRate,
+  approximate = false,
+}: {
+  price: DisplayPrice;
+  directRate?: string;
+  approximate?: boolean;
+}) {
   const { currency } = useCurrency();
-  const { rates } = useExchangeRates();
+  const { rates, updatedAt } = useExchangeRates();
+  const converted = formatPrice(price, currency, directRate, rates ?? undefined);
+  const missing = converted === 'Exchange rate unavailable';
+  const text = missing ? formatPrice(price) : converted;
+  const original = price.kind !== 'legacy' && price.kind !== 'contact' ? price.currency : currency;
+  const title = missing
+    ? `Original listing price in ${original}. Conversion to ${currency} is temporarily unavailable; rates will retry automatically.`
+    : original !== currency
+      ? `Approximate conversion to ${currency}${updatedAt ? ` using exchange rates updated ${updatedAt}` : ''}. Original listing price: ${formatPrice(price)}.`
+      : undefined;
   return (
-    <span className="price">{formatPrice(price, currency, directRate, rates ?? undefined)}</span>
+    <span className="price" title={title} aria-label={title ? `${text}. ${title}` : undefined}>
+      {approximate && !missing && original !== currency ? '≈ ' : ''}
+      {text}
+    </span>
   );
 }

@@ -1,13 +1,18 @@
 'use client';
 
+import { Button as ShadcnButton } from './ui/button';
+import { Textarea as ShadcnTextarea } from './ui/textarea';
+import { NativeSelect } from './ui/native-select';
+import { Input as ShadcnInput } from './ui/input';
+import { Dialog as DialogPrimitive } from 'radix-ui';
 import {
   createContext,
   useContext,
-  useEffect,
   useId,
   useRef,
   useState,
   type ButtonHTMLAttributes,
+  type Ref,
   type InputHTMLAttributes,
   type ReactNode,
   type SelectHTMLAttributes,
@@ -24,9 +29,19 @@ export function Button({
 }: ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: 'primary' | 'secondary' | 'quiet' | 'danger';
   loading?: boolean;
+  ref?: Ref<HTMLButtonElement>;
 }) {
   return (
-    <button
+    <ShadcnButton
+      variant={
+        variant === 'primary'
+          ? 'default'
+          : variant === 'danger'
+            ? 'destructive'
+            : variant === 'quiet'
+              ? 'ghost'
+              : 'outline'
+      }
       type="button"
       {...props}
       className={`button button-${variant} ${className}`}
@@ -35,7 +50,7 @@ export function Button({
     >
       {loading && <span className="spinner" aria-hidden="true" />}
       {children}
-    </button>
+    </ShadcnButton>
   );
 }
 
@@ -52,7 +67,7 @@ export function Input({
   return (
     <div className="field">
       <label htmlFor={fieldId}>{label}</label>
-      <input
+      <ShadcnInput
         {...props}
         id={fieldId}
         aria-invalid={Boolean(error)}
@@ -88,8 +103,9 @@ export function Select({
   return (
     <div className="field">
       <label htmlFor={fieldId}>{label}</label>
-      <select
+      <NativeSelect
         {...props}
+        size="default"
         id={fieldId}
         aria-invalid={Boolean(error)}
         aria-describedby={
@@ -99,7 +115,7 @@ export function Select({
         }
       >
         {children}
-      </select>
+      </NativeSelect>
       {hint && (
         <p className="field-hint" id={`${fieldId}-hint`}>
           {hint}
@@ -125,7 +141,7 @@ export function Textarea({
   return (
     <div className="field">
       <label htmlFor={fieldId}>{label}</label>
-      <textarea
+      <ShadcnTextarea
         {...props}
         id={fieldId}
         aria-invalid={Boolean(error)}
@@ -206,7 +222,7 @@ export function EmptyState({
         —
       </span>
       <h3>{title}</h3>
-      <p>{children}</p>
+      <div className="state-description">{children}</div>
       {action}
     </div>
   );
@@ -223,7 +239,7 @@ export function ErrorState({
   return (
     <div className="error-state" role="alert">
       <h3>{title}</h3>
-      <p>{children}</p>
+      <div className="state-description">{children}</div>
       {onRetry && <Button onClick={onRetry}>Try again</Button>}
     </div>
   );
@@ -283,6 +299,7 @@ export function Dialog({
   drawer = false,
   className = '',
   initialFocus,
+  restoreFocus,
 }: {
   open: boolean;
   onClose: () => void;
@@ -292,65 +309,59 @@ export function Dialog({
   drawer?: boolean;
   className?: string;
   initialFocus?: string;
+  restoreFocus?: () => void;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
-  const descriptionId = useId();
-  useEffect(() => {
-    const dialog = ref.current;
-    if (!open || !dialog) return;
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const overflow = document.body.style.overflow;
-    dialog.showModal();
-    if (initialFocus) dialog.querySelector<HTMLElement>(initialFocus)?.focus();
-    document.body.style.overflow = 'hidden';
-    return () => {
-      dialog.close();
-      document.body.style.overflow = overflow;
-      if (previous?.isConnected) previous.focus();
-    };
-  }, [open, initialFocus]);
+  const opener = useRef<HTMLElement | null>(null);
   return (
-    <dialog
-      ref={ref}
-      className={`${drawer ? 'dialog drawer' : 'dialog'} ${className}`.trim()}
-      aria-labelledby={titleId}
-      aria-describedby={description ? descriptionId : undefined}
-      onKeyDown={(event) => {
-        if (event.key !== 'Tab') return;
-        const controls = Array.from(
-          event.currentTarget.querySelectorAll<HTMLElement>(
-            'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]',
-          ),
-        ).filter((element) => element.getClientRects().length > 0);
-        const first = controls[0];
-        const last = controls.at(-1);
-        if (event.shiftKey && document.activeElement === first) {
-          event.preventDefault();
-          last?.focus();
-        } else if (!event.shiftKey && document.activeElement === last) {
-          event.preventDefault();
-          first?.focus();
-        }
-      }}
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
+    <DialogPrimitive.Root
+      open={open}
+      onOpenChange={(value) => {
+        if (!value) onClose();
       }}
     >
-      <div className="dialog-head">
-        <h2 id={titleId}>{title}</h2>
-        <Button aria-label={`Close ${title}`} onClick={onClose} variant="quiet">
-          ✕
-        </Button>
-      </div>
-      {description && (
-        <p id={descriptionId} className="muted">
-          {description}
-        </p>
-      )}
-      {children}
-    </dialog>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className="modal-backdrop" />
+        <DialogPrimitive.Content
+          className={`${drawer ? 'dialog drawer' : 'dialog'} ${className}`.trim()}
+          {...(!description ? { 'aria-describedby': undefined } : {})}
+          onCloseAutoFocus={(event) => {
+            if (restoreFocus) {
+              event.preventDefault();
+              restoreFocus();
+            } else if (opener.current?.isConnected) {
+              event.preventDefault();
+              opener.current.focus();
+            }
+          }}
+          onOpenAutoFocus={(event) => {
+            opener.current =
+              document.activeElement instanceof HTMLElement ? document.activeElement : null;
+            if (initialFocus) {
+              const target = event.currentTarget;
+              if (target instanceof HTMLElement) {
+                event.preventDefault();
+                target.querySelector<HTMLElement>(initialFocus)?.focus();
+              }
+            }
+          }}
+        >
+          <div className="dialog-head">
+            <DialogPrimitive.Title>{title}</DialogPrimitive.Title>
+            <DialogPrimitive.Close asChild>
+              <Button variant="quiet" aria-label={`Close ${title}`}>
+                ✕
+              </Button>
+            </DialogPrimitive.Close>
+          </div>
+          {description && (
+            <DialogPrimitive.Description className="muted">
+              {description}
+            </DialogPrimitive.Description>
+          )}
+          {children}
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   );
 }
 export function Drawer(props: Omit<Parameters<typeof Dialog>[0], 'drawer'>) {

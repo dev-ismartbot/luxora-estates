@@ -36,6 +36,8 @@ Luxora Estates is a luxury property marketplace with public property search, bui
 
 ### Property discovery
 
+City identity correction (2026-10-24): home/catalog and builder/inventory forms share a GeoNames-backed directory, with canonical city UUIDs, region/country suggestions and alternative-name matching. Bangalore resolves to Bengaluru. Backend writes validate identity; property coordinates remain independent. Chat and legacy city filters use the same directory. Existing ambiguous or geographically inconsistent records retain their data and are listed in a review report. See LOCATION_DIRECTORY.md for coverage and controlled rollout.
+
 - **Home discovery | Complete | Everyone**
   - Purpose: Present featured listings and builders.
   - Workflow: 1. Home asks for browser location, caches it for seven days, and reverse geocodes a city. 2. It calls property search within 250 km, then falls back to city results or general results. 3. It loads builder cards and public property statistics; search controls open `/just-for-you` with URL filters.
@@ -114,17 +116,17 @@ Luxora Estates is a luxury property marketplace with public property search, bui
 
 ### Enquiries and content
 
-- **Private viewing request | Stub | Everyone**
+- **Private viewing request | Implemented locally | Everyone submits; listing builder views**
   - Purpose: Collect name, phone, email, preferred date, and optional message.
-  - Workflow: 1. User opens the form on a property detail page. 2. Browser-required fields are filled. 3. Submission shows a toast and confirmation; no API call or record is created.
-  - Validations and errors: Required fields and email input validation; no server handling.
-  - Related: `/property/[id]`; no endpoint.
+  - Workflow: 1. User opens the form on a property detail page. 2. Browser and API validate contact and preferred date. 3. `POST /enquiries` persists an idempotent request and returns a receipt. 4. The owner builder sees it at `/requests`, tracks it as To contact, Contacted, or Finished, and contacts the requester to confirm availability.
+  - Validations and errors: Required fields, normalized phone/email, available listing, past-date rejection and idempotent retry. The preferred date is not a confirmed slot; Luxora does not send an alert.
+  - Related: `/property/[id]`, builder `/requests`; `POST /enquiries`, builder-only `GET /properties/my-viewing-requests`.
 
-- **Chat-card site visit or video tour | Stub | Everyone**
+- **Chat-card site visit or video tour | Implemented locally | Everyone submits; listing builder views**
   - Purpose: Capture a preferred visit type, date, time, contact details, and notes.
-  - Workflow: 1. User opens the form from a chat property card. 2. The form checks name, phone, and date. 3. A short simulated delay ends in a success toast; no request is sent or saved.
-  - Validations and errors: Empty name/phone/date and past dates show inline errors.
-  - Related: `/chat`, floating chat; no appointment endpoint.
+  - Workflow: 1. User opens the form from a chat property card. 2. Name, phone, date, visit type and optional time are validated. 3. `POST /appointments` persists the idempotent request. 4. The listing owner builder sees it at `/requests`, tracks it as To contact, Contacted, or Finished, and confirms availability directly.
+  - Validations and errors: Empty required fields and past dates are rejected. The preference does not reserve or confirm a visit, and no alert is sent.
+  - Related: `/chat`, floating chat, builder `/requests`; `POST /appointments`, builder-only `GET /properties/my-viewing-requests`.
 
 - **Newsletter, testimonials, and legal content | Partial | Everyone**
   - Purpose: Present marketing content and subscription inputs.
@@ -278,3 +280,7 @@ Backend paths below use `/api/v1`. The Next.js upload path does not.
 ## MISSED ITEMS
 
 - **Read-only rescan result:** Rechecked page routes, controllers, services, entities, migrations, and non-UI components. No additional user-facing route or API endpoint was found. The rescan confirmed the standalone `GET /api/v1/health` and `GET /api/v1/rag/ready` endpoints, the unused `property_views` entity, and the separate Next.js `/api/upload` route; all are included above.
+
+## User-approved newsletter extension — 2026-10-25
+
+This implementation is a later explicit user scope change and supersedes the earlier newsletter audit observation for current behavior. Visitors can request subscription; a signed 24-hour email confirmation is required before a record is eligible for marketing. The subscriber can unsubscribe via the website or email one-click controls. Admins can view/search records, export confirmed email addresses, and send a campaign to confirmed subscribers. Campaigns are capped at 500 recipients per synchronous send and retain provider-accepted counts (not final delivery/open/bounce analytics). This extension does not imply legal approval of consent wording, nor does it add CRM, automation, scheduling, or recurring campaigns.

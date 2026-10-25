@@ -150,6 +150,10 @@ export class ChatSessions {
     focus: string[],
     reset = false,
     recordResults = false,
+    pending?: ChatFilters,
+    requestId?: string,
+    seenIds?: string[],
+    unsupportedTravel = false,
   ) {
     const now = new Date();
     const [saved] = await this.database.db
@@ -167,7 +171,15 @@ export class ChatSessions {
             ? [...turn.state.resultHistory, { propertyIds: ids.slice(0, 8) }].slice(-4)
             : turn.state.resultHistory,
         focusIds: focus.slice(0, 2),
-        locality: { city: filters.city ?? null, country: filters.country ?? null },
+        locality: {
+          city: filters.city ?? null,
+          country: filters.country ?? null,
+          ...(pending ? { pending } : {}),
+          unsupportedTravel,
+          lastRequestId: requestId,
+          lastResultIds: ids.slice(0, 8),
+          seenIds: reset ? [] : seenIds?.slice(0, 256),
+        },
         contextExpiresAt: new Date(now.getTime() + 1_800_000),
         turnLockToken: null,
         turnLockExpiresAt: null,

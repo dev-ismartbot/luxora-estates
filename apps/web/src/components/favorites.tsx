@@ -1,6 +1,8 @@
 'use client';
 
 import Link from 'next/link';
+import { Heart } from 'lucide-react';
+import { Button } from './ui/button';
 import { usePathname } from 'next/navigation';
 import { createContext, useContext, useEffect, useState } from 'react';
 import { PropertyCardSchema } from '@luxora/contracts';
@@ -26,13 +28,13 @@ const Context = createContext<FavoriteContextValue | null>(null);
 async function readFavorites(): Promise<FavoriteItem[]> {
   const response = await auth.request('/favorites');
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.error?.message ?? 'Saved homes could not be loaded.');
-  if (!Array.isArray(body.data)) throw new Error('Unexpected saved homes response.');
+  if (!response.ok) throw new Error(body.error?.message ?? 'Saved listings could not be loaded.');
+  if (!Array.isArray(body.data)) throw new Error('Unexpected saved listings response.');
   return body.data.map((item: unknown) => {
-    if (!item || typeof item !== 'object') throw new Error('Unexpected saved home.');
+    if (!item || typeof item !== 'object') throw new Error('Unexpected saved listing.');
     const value = item as Record<string, unknown>;
     if (typeof value.propertyId !== 'string' || typeof value.createdAt !== 'string')
-      throw new Error('Unexpected saved home.');
+      throw new Error('Unexpected saved listing.');
     const unavailable = value.unavailable === true;
     const property = unavailable ? null : PropertyCardSchema.parse(value.property);
     return { propertyId: value.propertyId, createdAt: value.createdAt, property, unavailable };
@@ -56,7 +58,7 @@ export function FavoritesProvider({ children }: { children: React.ReactNode }) {
       setItems(await readFavorites());
       setError('');
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Saved homes could not be loaded.');
+      setError(reason instanceof Error ? reason.message : 'Saved listings could not be loaded.');
       throw reason;
     } finally {
       setLoadedOwnerId(session.user.id);
@@ -101,13 +103,13 @@ export function FavoritesProvider({ children }: { children: React.ReactNode }) {
           });
           if (!response.ok) {
             const body = await response.json().catch(() => ({}));
-            throw new Error(body.error?.message ?? 'Saved home could not be updated.');
+            throw new Error(body.error?.message ?? 'Saved listing could not be updated.');
           }
         },
         refresh,
       });
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Saved home could not be updated.');
+      setError(reason instanceof Error ? reason.message : 'Saved listing could not be updated.');
       throw reason;
     }
   }
@@ -123,7 +125,13 @@ export function useFavorites() {
   return value;
 }
 
-export function FavoriteButton({ propertyId }: { propertyId: string }) {
+export function FavoriteButton({
+  propertyId,
+  compact = false,
+}: {
+  propertyId: string;
+  compact?: boolean;
+}) {
   const pathname = usePathname();
   const { session } = useAuth();
   const { items, toggle } = useFavorites();
@@ -131,12 +139,59 @@ export function FavoriteButton({ propertyId }: { propertyId: string }) {
   const [error, setError] = useState('');
   const saved = items.some((item) => item.propertyId === propertyId);
 
+  function save() {
+    setBusy(true);
+    setError('');
+    void toggle(propertyId)
+      .catch((reason: unknown) =>
+        setError(reason instanceof Error ? reason.message : 'Could not update saved listings.'),
+      )
+      .finally(() => setBusy(false));
+  }
+
+  if (compact) {
+    return (
+      <span className="listing-card-save-wrap">
+        {session ? (
+          <Button
+            variant="outline"
+            size="icon"
+            className="listing-card-save"
+            type="button"
+            aria-pressed={saved}
+            aria-label={saved ? 'Remove from saved listings' : 'Save listing'}
+            title={saved ? 'Remove from saved listings' : 'Save listing'}
+            disabled={busy}
+            onClick={save}
+          >
+            <Heart aria-hidden="true" fill={saved ? 'currentColor' : 'none'} />
+          </Button>
+        ) : (
+          <Button variant="outline" size="icon" className="listing-card-save" asChild>
+            <Link
+              href={`/login?returnTo=${encodeURIComponent(pathname)}`}
+              aria-label="Sign in to save listing"
+              title="Sign in to save listing"
+            >
+              <Heart aria-hidden="true" />
+            </Link>
+          </Button>
+        )}
+        {error && (
+          <span role="alert" className="listing-card-save-error">
+            {error}
+          </span>
+        )}
+      </span>
+    );
+  }
+
   if (!session)
     return (
       <Link
         className="favorite-control"
         href={`/login?returnTo=${encodeURIComponent(pathname)}`}
-        aria-label="Sign in to save this home"
+        aria-label="Sign in to save this property"
       >
         ♡ <span>Save</span>
       </Link>
@@ -147,17 +202,9 @@ export function FavoriteButton({ propertyId }: { propertyId: string }) {
         className="favorite-control"
         type="button"
         aria-pressed={saved}
-        aria-label={saved ? 'Remove from saved homes' : 'Save this home'}
+        aria-label={saved ? 'Remove from saved listings' : 'Save this property'}
         disabled={busy}
-        onClick={() => {
-          setBusy(true);
-          setError('');
-          void toggle(propertyId)
-            .catch((reason: unknown) =>
-              setError(reason instanceof Error ? reason.message : 'Could not update saved homes.'),
-            )
-            .finally(() => setBusy(false));
-        }}
+        onClick={save}
       >
         {saved ? '♥' : '♡'} <span>{saved ? 'Saved' : 'Save'}</span>
       </button>

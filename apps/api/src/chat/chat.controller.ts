@@ -42,9 +42,9 @@ export class ChatController {
   ) {
     if (!this.sessions.configured()) throw new ApiException('DEPENDENCY_UNAVAILABLE');
     const owner = this.sessions.owner(request, response);
-    const releaseCapacity = this.limits.acquire(
+    const releaseCapacity = await this.limits.acquireShared(
       `${owner.kind}:${owner.id}`,
-      request.socket.remoteAddress ?? 'unknown',
+      request.ip ?? request.socket.remoteAddress ?? 'unknown',
       owner.kind === 'user',
     );
     let turn: ChatTurn | undefined;
@@ -80,7 +80,10 @@ export class ChatController {
         if (abort.signal.aborted) onAbort();
       });
       try {
-        await Promise.race([this.service.run(turn, body.message, emit, abort.signal), cancelled]);
+        await Promise.race([
+          this.service.run(turn, body.message, emit, abort.signal, body.requestId),
+          cancelled,
+        ]);
       } finally {
         abort.signal.removeEventListener('abort', onAbort);
       }
@@ -89,15 +92,19 @@ export class ChatController {
       if (!response.destroyed && !response.writableEnded) {
         const code = abort.signal.aborted
           ? 'CHAT_TIMEOUT'
-          : error instanceof ApiException && error.code === 'DEPENDENCY_UNAVAILABLE'
-            ? 'CHAT_UNAVAILABLE'
-            : 'CHAT_FAILED';
+          : error instanceof Error && error.message === 'provider_http_429'
+            ? 'CHAT_RATE_LIMITED'
+            : error instanceof ApiException && error.code === 'DEPENDENCY_UNAVAILABLE'
+              ? 'CHAT_UNAVAILABLE'
+              : 'CHAT_FAILED';
         const payload = ChatEventSchemas.error.parse({
           code,
           message:
-            code === 'CHAT_TIMEOUT'
-              ? 'The request took too long. Please try again.'
-              : 'The advisor could not complete this request. Please try again.',
+            code === 'CHAT_RATE_LIMITED'
+              ? 'The AI provider is busy or its request allowance has been reached. Please wait before trying again.'
+              : code === 'CHAT_TIMEOUT'
+                ? 'The request took too long. Please try again.'
+                : 'The advisor could not complete this request. Please try again.',
           retryable: true,
         });
         response.write(
@@ -114,7 +121,7 @@ export class ChatController {
       try {
         if (turn) await this.sessions.release(turn);
       } finally {
-        releaseCapacity();
+        await releaseCapacity();
       }
     }
   }

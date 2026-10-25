@@ -7,6 +7,8 @@ const errors = {
   INVALID_CREDENTIALS: [401, 'Email or password is incorrect.'],
   CSRF_FAILED: [403, 'Request verification failed. Reload and try again.'],
   OAUTH_FAILED: [401, 'External sign-in could not be completed.'],
+  MFA_INVALID: [400, 'The authenticator code is invalid or already used.'],
+  MFA_REQUIRED: [403, 'Complete administrator security verification.'],
   FORBIDDEN: [403, 'This action is not permitted.'],
   ORIGIN_FORBIDDEN: [403, 'This origin is not permitted.'],
   NOT_FOUND: [404, 'Resource not found.'],

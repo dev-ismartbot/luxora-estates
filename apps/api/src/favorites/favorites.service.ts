@@ -24,6 +24,7 @@ export class FavoritesService {
       rows.map(async (favorite) => {
         try {
           const detail = await this.properties.propertyDetail(favorite.propertyId);
+          const cover = detail.media.find((item) => item.kind === 'image');
           const property: PropertyCard = {
             id: detail.id,
             title: detail.title,
@@ -35,9 +36,7 @@ export class FavoritesService {
             bathrooms: detail.bathrooms,
             price: detail.price,
             legacyPriceText: detail.legacyPriceText,
-            coverMedia: detail.media[0]
-              ? { ...detail.media[0], kind: detail.media[0].kind as 'image' | 'video' }
-              : null,
+            coverMedia: cover ? { ...cover, kind: 'image' as const } : null,
             builder: detail.builder,
             createdAt: detail.createdAt,
           };

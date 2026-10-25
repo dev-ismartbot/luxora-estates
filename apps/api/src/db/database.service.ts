@@ -1,4 +1,5 @@
 import { Inject, Injectable, type OnModuleDestroy } from '@nestjs/common';
+import { readFileSync } from 'node:fs';
 import { Pool } from 'pg';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { ApiConfig } from '../config/config.module.js';
@@ -19,6 +20,14 @@ export class DatabaseService implements OnModuleDestroy {
     // Pool connections are lazy: startup/liveness never contacts a database or applies migrations.
     this.pool = new Pool({
       connectionString: env.DATABASE_URL,
+      ...(env.DB_TLS_REQUIRED === 'true' || env.DB_TLS_CA_FILE
+        ? {
+            ssl: {
+              rejectUnauthorized: true,
+              ...(env.DB_TLS_CA_FILE ? { ca: readFileSync(env.DB_TLS_CA_FILE, 'utf8') } : {}),
+            },
+          }
+        : {}),
       max: env.DB_POOL_MAX,
       connectionTimeoutMillis: env.DB_CONNECT_TIMEOUT_MS,
       idleTimeoutMillis: 30_000,
@@ -43,7 +52,19 @@ export class DatabaseService implements OnModuleDestroy {
   async isReady(): Promise<boolean> {
     if (!this.pool) return false;
     try {
-      await this.pool.query('SELECT 1');
+      await this.pool.query(
+        `SELECT id, organization_id, city_id, specifications,publication_expires_at FROM properties LIMIT 0`,
+      );
+      await this.pool.query(`SELECT id,geonames_id FROM location_cities LIMIT 0`);
+      await this.pool.query(`SELECT city_id,normalized_name FROM location_aliases LIMIT 0`);
+      await this.pool.query(`SELECT id FROM listing_revisions LIMIT 0`);
+      await this.pool.query(
+        `SELECT email_verified_at,mfa_secret_encrypted,mfa_enabled_at,mfa_last_step FROM users LIMIT 0`,
+      );
+      await this.pool.query(`SELECT key FROM rate_limit_buckets LIMIT 0`);
+      await this.pool.query(
+        `SELECT mfa_verified_at,authenticated_at FROM refresh_sessions LIMIT 0`,
+      );
       return true;
     } catch {
       return false;

@@ -1,7 +1,20 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Req } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Inject,
+  Param,
+  Patch,
+  Query,
+  Req,
+} from '@nestjs/common';
 import {
   AdminUserSchema,
   ProfileSchema,
+  PaginatedPublicBuildersSchema,
+  PublicBuilderPageQuerySchema,
   PublicBuilderSchema,
   UpdateProfileSchema,
   z,
@@ -19,9 +32,12 @@ export class UsersController {
   constructor(@Inject(UsersService) private readonly users: UsersService) {}
 
   @Get('builders')
-  @Serialize(z.array(PublicBuilderSchema))
-  builders() {
-    return this.users.publicBuilders();
+  @Serialize(z.union([z.array(PublicBuilderSchema), PaginatedPublicBuildersSchema]))
+  builders(
+    @Query(new ZodValidationPipe(PublicBuilderPageQuerySchema))
+    query: z.infer<typeof PublicBuilderPageQuerySchema>,
+  ) {
+    return this.users.publicBuilders(query);
   }
 
   @Get('builders/:id')

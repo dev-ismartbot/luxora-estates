@@ -9,10 +9,14 @@ export function EnquiryDialog({
   property,
   open,
   onClose,
+  onSuccess,
+  restoreFocus,
 }: {
   property: PropertyDetail;
   open: boolean;
   onClose: () => void;
+  onSuccess: () => void;
+  restoreFocus?: () => void;
 }) {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -42,6 +46,8 @@ export function EnquiryDialog({
     try {
       await submitPublicForm('enquiries', input, key.current.key);
       setSuccess(true);
+      onSuccess();
+      onClose();
     } catch (reason) {
       setError(
         reason instanceof Error
@@ -59,6 +65,7 @@ export function EnquiryDialog({
       onClose={onClose}
       title="Request a private viewing"
       description={`Send a viewing request for ${property.title}. This does not confirm a time.`}
+      restoreFocus={restoreFocus}
     >
       <form className="stacked-form" onSubmit={submit}>
         <Input

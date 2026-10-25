@@ -5,8 +5,12 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type { PropertyCard, PropertyDetail } from '@luxora/contracts';
 import { useChat } from './chat-provider';
 import { Button, Dialog } from './ui';
+import { Textarea } from './ui/textarea';
+import { ArrowUp, ArrowUpRight, MessageSquare, Plus, Square } from 'lucide-react';
 import { FavoriteButton } from './favorites';
-import { Price } from './currency';
+import { Price, useCurrency } from './currency';
+import { formatPrice } from '../lib/price';
+import type { ChatTurn } from '../lib/chat-store';
 import { displayPrice } from './property-cards';
 import { AppointmentRequestForm } from './appointment-request-form';
 import { getProperty, DiscoveryRequestError } from '../lib/discovery';
@@ -25,16 +29,29 @@ function ChatProperty({
   property,
   index,
   fromHistory,
+  detail,
+  matchLabels = [],
+  onCompare,
+  selected = false,
+  expanded = false,
 }: {
   property: PropertyCard;
   index: number;
   fromHistory?: boolean;
+  detail?: PropertyDetail;
+  matchLabels?: string[];
+  onCompare?: () => void;
+  selected?: boolean;
+  expanded?: boolean;
 }) {
+  const [showDetails, setShowDetails] = useState(expanded);
+  const { currency } = useCurrency();
   const [unavailable, setUnavailable] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const [visit, setVisit] = useState<PropertyDetail | null>(null),
     [whatsApp, setWhatsApp] = useState<string | null>(null);
+  const [visitRequested, setVisitRequested] = useState(false);
   const price = displayPrice(property),
     image = property.coverMedia?.kind === 'image' ? safeMedia(property.coverMedia.url) : undefined;
   async function act(kind: 'visit' | 'whatsapp') {
@@ -66,7 +83,21 @@ function ChatProperty({
       className={`chat-property${unavailable ? ' chat-property-unavailable' : ''}`}
       aria-label={`Property ${index + 1}: ${property.title}`}
     >
-      {image && <img src={image} alt="" className="chat-property-image" loading="lazy" />}
+      {image ? (
+        <div className="chat-property-visual">
+          <img
+            src={image}
+            alt={property.coverMedia?.altText || property.title}
+            className="chat-property-image"
+            loading="lazy"
+          />
+          {property.coverMedia?.caption && (
+            <p className="chat-media-caption">{property.coverMedia.caption}</p>
+          )}
+        </div>
+      ) : (
+        <div className="chat-photo-placeholder">No photo available</div>
+      )}
       <div className="chat-property-body">
         <div className="chat-property-heading">
           <span className="eyebrow">
@@ -74,15 +105,34 @@ function ChatProperty({
           </span>
           {!unavailable && <FavoriteButton propertyId={property.id} />}
         </div>
+        <p className="chat-property-price">
+          {price ? <Price price={price} approximate /> : 'Price unavailable'}
+        </p>
+        {price &&
+          price.kind !== 'legacy' &&
+          price.kind !== 'contact' &&
+          price.currency !== currency && (
+            <p className="chat-original-price">Original asking price: {formatPrice(price)}</p>
+          )}
         <h3>
           <Link href={`/property/${property.id}`}>{property.title}</Link>
         </h3>
         <p className="muted">
-          {property.city}, {property.country} · {property.bedrooms} beds · {property.bathrooms}{' '}
-          baths
+          {property.city}, {property.country} · {property.bedrooms}{' '}
+          {property.bedrooms === 1 ? 'bed' : 'beds'} · {property.bathrooms}{' '}
+          {property.bathrooms === 1 ? 'bath' : 'baths'}
         </p>
-        <p className="chat-property-price">
-          {price ? <Price price={price} /> : 'Price unavailable'}
+        {detail?.specifications?.areas.map((area) => (
+          <p className="chat-area" key={area.basis + area.unit}>
+            {area.amount} {area.unit} · {area.basis.replaceAll('_', ' ')} area
+          </p>
+        ))}
+        {detail && detail.features.length > 0 && (
+          <p className="chat-amenities">{detail.features.slice(0, 3).join(' · ')}</p>
+        )}
+        {matchLabels.length > 0 && <p className="chat-match-reasons">{matchLabels.join(' · ')}</p>}
+        <p className="chat-attribution">
+          Listed by {property.builder.company || property.builder.name}
         </p>
         {fromHistory && (
           <p className="chat-card-note">Earlier result · availability may have changed.</p>
@@ -94,21 +144,46 @@ function ChatProperty({
         ) : (
           <div className="chat-property-actions">
             <Link href={`/property/${property.id}`} className="button button-secondary">
-              Details <span aria-hidden="true">↗</span>
+              View property <span aria-hidden="true">↗</span>
             </Link>
-            <Button onClick={() => void act('visit')} aria-disabled={busy}>
-              Request a visit
-            </Button>
-            {property.builder.phone && (
-              <Button
-                onClick={() => void act('whatsapp')}
-                aria-disabled={busy}
-                aria-label={`Check WhatsApp contact for ${property.title}`}
-              >
-                WhatsApp
+            {onCompare && (
+              <Button variant="secondary" aria-pressed={selected} onClick={onCompare}>
+                {selected ? 'Selected' : 'Compare'}
               </Button>
             )}
+            <Button
+              variant="quiet"
+              aria-expanded={showDetails}
+              onClick={() => setShowDetails(!showDetails)}
+            >
+              {showDetails ? 'Less information' : 'More information'}
+            </Button>
           </div>
+        )}
+        {!unavailable && (
+          <>
+            {showDetails && (
+              <div className="chat-property-secondary">
+                {detail && <p>{detail.description}</p>}
+                <Button
+                  onClick={() => void act('visit')}
+                  disabled={busy || visitRequested}
+                  variant={visitRequested ? 'secondary' : 'primary'}
+                >
+                  {visitRequested ? '✓ Requested' : 'Request a visit'}
+                </Button>
+                {property.builder.phone && (
+                  <Button
+                    onClick={() => void act('whatsapp')}
+                    disabled={busy}
+                    aria-label={`Check WhatsApp contact for ${property.title}`}
+                  >
+                    WhatsApp
+                  </Button>
+                )}
+              </div>
+            )}
+          </>
         )}
         {busy && (
           <p role="status" className="chat-card-note">
@@ -139,27 +214,223 @@ function ChatProperty({
           visit ? `${visit.title}. A request is not a confirmed appointment.` : undefined
         }
       >
-        {visit && <AppointmentRequestForm key={visit.id} propertyId={visit.id} />}
+        {visit && (
+          <AppointmentRequestForm
+            key={visit.id}
+            propertyId={visit.id}
+            onSuccess={() => {
+              setVisitRequested(true);
+              setVisit(null);
+            }}
+          />
+        )}
       </Dialog>
     </article>
+  );
+}
+
+function ResultGroup({
+  turn,
+  compact,
+  interactive,
+  send,
+}: {
+  turn: ChatTurn;
+  compact: boolean;
+  interactive: boolean;
+  send: (message: string) => void;
+}) {
+  const [all, setAll] = useState(false);
+  const [selected, setSelected] = useState<number[]>([]);
+  const kind = turn.presentation?.kind ?? 'search';
+  const details = turn.presentation?.details ?? [];
+  if (kind === 'compare' && details.length === 2)
+    return (
+      <div className="chat-comparison">
+        <h3>Compare properties</h3>
+        <p className="chat-results-summary">
+          Compare recorded facts. On smaller screens, scroll the table sideways.
+        </p>
+        <div
+          className="chat-comparison-scroll"
+          tabIndex={0}
+          role="region"
+          aria-label="Property comparison"
+        >
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Feature</th>
+                {details.map((p) => (
+                  <th scope="col" key={p.id}>
+                    {p.title}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Price</th>
+                {details.map((p) => (
+                  <td key={p.id}>
+                    {displayPrice(p) ? <Price price={displayPrice(p)!} /> : 'Price not recorded'}
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <th scope="row">Location</th>
+                {details.map((p) => (
+                  <td key={p.id}>
+                    {p.city}, {p.country}
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <th scope="row">Beds / baths</th>
+                {details.map((p) => (
+                  <td key={p.id}>
+                    {p.bedrooms} / {p.bathrooms}
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <th scope="row">Recorded area</th>
+                {details.map((p) => (
+                  <td key={p.id}>
+                    {p.specifications?.areas.length
+                      ? p.specifications.areas
+                          .map(
+                            (a) =>
+                              a.amount + ' ' + a.unit + ' (' + a.basis.replaceAll('_', ' ') + ')',
+                          )
+                          .join(', ')
+                      : 'Not recorded'}
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <th scope="row">Amenities</th>
+                {details.map((p) => (
+                  <td key={p.id}>{p.features.join(', ') || 'Not recorded'}</td>
+                ))}
+              </tr>
+              <tr>
+                <th scope="row">Listed by</th>
+                {details.map((p) => (
+                  <td key={p.id}>{p.builder.company || p.builder.name}</td>
+                ))}
+              </tr>
+              <tr>
+                <th scope="row">Explore</th>
+                {details.map((p) => (
+                  <td key={p.id}>
+                    <Link href={'/property/' + p.id}>View property</Link>
+                  </td>
+                ))}
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        {turn.presentation?.notes.map((note) => (
+          <p className="chat-result-note" key={note}>
+            {note}
+          </p>
+        ))}
+      </div>
+    );
+  const visible = all || kind === 'details' ? turn.properties : turn.properties.slice(0, 3);
+  return (
+    <div className={`chat-result-group${compact ? ' chat-result-compact' : ''}`}>
+      <h3 className="chat-results-heading">
+        {kind === 'details' ? 'Property details' : 'Properties matching your search'}
+      </h3>
+      <p className="chat-results-summary">
+        {kind === 'details'
+          ? 'Recorded listing information'
+          : 'Showing ' +
+            visible.length +
+            ' of ' +
+            turn.properties.length +
+            ' listings in this response'}
+      </p>
+      <div className="chat-properties" aria-label="Recommended properties">
+        {visible.map((property, index) => (
+          <ChatProperty
+            key={property.id}
+            property={property}
+            index={index}
+            detail={details.find((p) => p.id === property.id)}
+            matchLabels={
+              turn.presentation?.matches.find((match) => match.propertyId === property.id)?.labels
+            }
+            fromHistory={turn.fromHistory}
+            expanded={kind === 'details'}
+            selected={selected.includes(index + 1)}
+            onCompare={
+              interactive && kind === 'search'
+                ? () =>
+                    setSelected((prior) =>
+                      prior.includes(index + 1)
+                        ? prior.filter((n) => n !== index + 1)
+                        : [...prior.slice(-1), index + 1],
+                    )
+                : undefined
+            }
+          />
+        ))}
+      </div>
+      {visible.length < turn.properties.length && (
+        <Button variant="secondary" onClick={() => setAll(true)}>
+          Show {turn.properties.length - visible.length} more in this response
+        </Button>
+      )}
+      {all && turn.properties.length === 8 && interactive && kind === 'search' && (
+        <Button variant="secondary" onClick={() => send('Show more')}>
+          Next results
+        </Button>
+      )}
+      {selected.length === 2 && interactive && (
+        <Button
+          variant="primary"
+          onClick={() => send('Compare property ' + selected[0] + ' and property ' + selected[1])}
+        >
+          Compare selected properties
+        </Button>
+      )}
+      {turn.presentation?.notes.map((note) => (
+        <p className="chat-result-note" key={note}>
+          {note}
+        </p>
+      ))}
+    </div>
   );
 }
 
 function useChatViewport() {
   useEffect(() => {
     const viewport = window.visualViewport;
-    const update = () =>
+    const header = document.querySelector('.site-header');
+    const update = () => {
       document.documentElement.style.setProperty(
         '--chat-viewport-height',
         `${viewport?.height ?? window.innerHeight}px`,
       );
+      document.documentElement.style.setProperty(
+        '--chat-header-height',
+        `${header?.getBoundingClientRect().height ?? 80}px`,
+      );
+    };
+    const observer = new ResizeObserver(update);
+    if (header) observer.observe(header);
     update();
     viewport?.addEventListener('resize', update);
     window.addEventListener('resize', update);
     return () => {
       viewport?.removeEventListener('resize', update);
       window.removeEventListener('resize', update);
+      observer.disconnect();
       document.documentElement.style.removeProperty('--chat-viewport-height');
+      document.documentElement.style.removeProperty('--chat-header-height');
     };
   }, []);
 }
@@ -167,9 +438,11 @@ function useChatViewport() {
 export function AdvisorPanel({
   compact = false,
   active = true,
+  onExpand,
 }: {
   compact?: boolean;
   active?: boolean;
+  onExpand?: () => void;
 }) {
   const { store, state } = useChat();
   const inputId = useId(),
@@ -179,10 +452,23 @@ export function AdvisorPanel({
     follow = useRef(true);
   useChatViewport();
   useEffect(() => {
+    if (input.current) {
+      input.current.style.height = 'auto';
+      input.current.style.height = `${Math.min(input.current.scrollHeight, 144)}px`;
+    }
+  }, [state.draft, active]);
+  useEffect(() => {
     const frame = requestAnimationFrame(() => {
       if (active && scroll.current) {
         if (!state.turns.length) scroll.current.scrollTop = 0;
-        else if (follow.current) scroll.current.scrollTop = scroll.current.scrollHeight;
+        else if (follow.current) {
+          const latest = state.turns.at(-1);
+          const turn = scroll.current.querySelector<HTMLElement>('.advisor-turn:last-child');
+          if (latest?.properties.length && turn) {
+            scroll.current.scrollTop +=
+              turn.getBoundingClientRect().top - scroll.current.getBoundingClientRect().top - 16;
+          } else scroll.current.scrollTop = scroll.current.scrollHeight;
+        }
       }
     });
     return () => cancelAnimationFrame(frame);
@@ -200,18 +486,25 @@ export function AdvisorPanel({
       aria-label="Property advisor"
     >
       <div className="advisor-toolbar">
-        <span>
-          <span className="advisor-dot" aria-hidden="true" /> Your property search
-        </span>
+        {compact ? (
+          <Link className="advisor-expand" href="/chat" onClick={onExpand}>
+            Open full conversation ↗
+          </Link>
+        ) : (
+          <span>
+            <span className="advisor-dot" aria-hidden="true" /> Property advisor{' '}
+            <small>AI assisted</small>
+          </span>
+        )}
         <Button
           variant="quiet"
           onClick={() => {
             store.reset();
             input.current?.focus();
           }}
-          disabled={!state.ready}
+          disabled={!state.ready || !state.turns.length || state.busy}
         >
-          New conversation
+          <Plus size={15} aria-hidden="true" /> New chat
         </Button>
       </div>
       <div
@@ -227,17 +520,17 @@ export function AdvisorPanel({
         {!state.turns.length && (
           <div className="advisor-welcome">
             <span className="advisor-monogram" aria-hidden="true">
-              L
+              <MessageSquare size={22} strokeWidth={1.4} />
             </span>
-            <p className="eyebrow">A more considered search</p>
+            <p className="eyebrow">Your search, thoughtfully guided</p>
             <h2>
-              Find a place
+              A place to call
               <br />
-              that feels like you.
+              your own.
             </h2>
             <p>
-              Tell me your city, budget and the space you have in mind. We’ll explore the available
-              homes together.
+              Share a location, budget or property style. I’ll help you explore listings and compare
+              the details.
             </p>
             <div className="advisor-quick-prompts" aria-label="Start a property search">
               {['Show available properties', 'Find apartments', 'Find villas'].map((prompt) => (
@@ -252,7 +545,7 @@ export function AdvisorPanel({
                   }}
                 >
                   {prompt}
-                  <span aria-hidden="true">↗</span>
+                  <ArrowUpRight size={16} aria-hidden="true" />
                 </button>
               ))}
             </div>
@@ -275,18 +568,22 @@ export function AdvisorPanel({
                   <span aria-hidden="true">L</span> Luxora advisor
                 </p>
                 {turn.properties.length > 0 && (
-                  <div className="chat-properties" aria-label="Recommended properties">
-                    {turn.properties.map((property, index) => (
-                      <ChatProperty
-                        property={property}
-                        index={index}
-                        key={property.id}
-                        fromHistory={turn.fromHistory}
-                      />
-                    ))}
+                  <ResultGroup
+                    turn={turn}
+                    compact={compact}
+                    interactive={turn === last && !state.busy}
+                    send={(message) => {
+                      follow.current = true;
+                      void store.send(message);
+                    }}
+                  />
+                )}
+                {turn.text && turn.properties.length === 0 && (
+                  <div className="chat-message-state">
+                    {turn.presentation?.kind === 'search' && <h3>No matching properties</h3>}
+                    <p className="advisor-answer-text">{turn.text}</p>
                   </div>
                 )}
-                {turn.text && <p className="advisor-answer-text">{turn.text}</p>}
                 {turn.outcome === 'streaming' && (
                   <p className="advisor-progress">
                     <span className="advisor-dot" aria-hidden="true" />
@@ -313,20 +610,22 @@ export function AdvisorPanel({
                 )}
                 {turn === last && turn.outcome === 'complete' && turn.suggestions.length > 0 && (
                   <div className="advisor-suggestions" aria-label="Suggested follow-up questions">
-                    {turn.suggestions.map((suggestion, index) => (
-                      <button
-                        key={`${index}-${suggestion}`}
-                        type="button"
-                        onClick={() => {
-                          follow.current = true;
-                          void store.send(suggestion);
-                          input.current?.focus();
-                        }}
-                        disabled={state.busy}
-                      >
-                        {suggestion}
-                      </button>
-                    ))}
+                    {turn.suggestions
+                      .filter((suggestion) => suggestion !== 'Show more')
+                      .map((suggestion, index) => (
+                        <button
+                          key={`${index}-${suggestion}`}
+                          type="button"
+                          onClick={() => {
+                            follow.current = true;
+                            void store.send(suggestion);
+                            input.current?.focus();
+                          }}
+                          disabled={state.busy}
+                        >
+                          {suggestion}
+                        </button>
+                      ))}
                   </div>
                 )}
               </div>
@@ -337,19 +636,39 @@ export function AdvisorPanel({
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {state.announcement}
       </div>
+      {state.criteria.length > 0 && (
+        <div className="advisor-applied-filters" aria-label="Current search filters">
+          <Button
+            variant="quiet"
+            disabled={state.busy}
+            onClick={() => {
+              const search = [...state.turns]
+                .reverse()
+                .find((turn) => turn.presentation?.kind === 'search');
+              if (search) store.setDraft(search.question);
+              input.current?.focus();
+            }}
+          >
+            Edit search
+          </Button>
+          {state.criteria.map((criterion) => (
+            <span key={criterion}>{criterion}</span>
+          ))}
+        </div>
+      )}
       <form className="advisor-composer" onSubmit={send}>
         <label htmlFor={inputId}>Your message</label>
         <div className="advisor-input-row">
-          <textarea
+          <Textarea
             ref={input}
             id={inputId}
-            rows={2}
+            rows={1}
             maxLength={500}
             value={state.draft}
             disabled={!state.ready}
             aria-describedby={countId}
             placeholder={
-              state.ready ? 'A villa in Hyderabad under ₹3 crore…' : 'Preparing your advisor…'
+              state.ready ? 'What kind of property are you looking for?' : 'Preparing your advisor…'
             }
             onChange={(event) => store.setDraft(event.target.value)}
             onKeyDown={(event) => {
@@ -361,7 +680,7 @@ export function AdvisorPanel({
           />
           {state.busy ? (
             <Button onClick={() => store.stop()} variant="secondary" aria-label="Stop response">
-              Stop
+              <Square size={16} aria-hidden="true" />
             </Button>
           ) : (
             <Button
@@ -370,12 +689,15 @@ export function AdvisorPanel({
               disabled={!state.ready || !state.draft.trim()}
               aria-label="Send message"
             >
-              Send <span aria-hidden="true">↗</span>
+              <ArrowUp size={19} aria-hidden="true" />
             </Button>
           )}
         </div>
         <div className="advisor-composer-meta">
-          <span>Enter to send · Shift + Enter for a new line</span>
+          <span>
+            AI can make mistakes. Verify listing details. Avoid sharing sensitive information.{' '}
+            <Link href="/privacy">Privacy</Link>
+          </span>
           <span id={countId}>{state.draft.length}/500</span>
         </div>
       </form>
@@ -385,13 +707,13 @@ export function AdvisorPanel({
 
 export function FloatingAdvisor() {
   const pathname = usePathname();
+  const launcher = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const { store } = useChat();
-  const launcher = useRef<HTMLButtonElement>(null);
   if (pathname === '/chat' || pathname.startsWith('/chat/')) return null;
   return (
     <div className="floating-advisor">
-      <button
+      <Button
         ref={launcher}
         className="advisor-launcher"
         type="button"
@@ -400,9 +722,9 @@ export function FloatingAdvisor() {
         aria-expanded={open}
         onClick={() => setOpen(true)}
       >
-        <span aria-hidden="true">✧</span>
+        <MessageSquare size={19} strokeWidth={1.5} aria-hidden="true" />
         <span>Ask Luxora</span>
-      </button>
+      </Button>
       <Dialog
         open={open}
         onClose={() => {
@@ -412,11 +734,9 @@ export function FloatingAdvisor() {
         title="Luxora advisor"
         className="chat-dialog"
         initialFocus="textarea"
+        restoreFocus={() => launcher.current?.focus()}
       >
-        <Link className="advisor-expand" href="/chat" onClick={() => setOpen(false)}>
-          Open full conversation ↗
-        </Link>
-        <AdvisorPanel compact active={open} />
+        <AdvisorPanel compact active={open} onExpand={() => setOpen(false)} />
       </Dialog>
     </div>
   );

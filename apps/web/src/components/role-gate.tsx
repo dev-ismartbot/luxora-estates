@@ -12,11 +12,13 @@ export function RoleGate({
   roles,
   title,
   children,
+  allowMfaSetup = false,
 }: {
   role?: AccountRole;
   roles?: AccountRole[];
   title?: string;
   children?: ReactNode;
+  allowMfaSetup?: boolean;
 }) {
   const { session, ready } = useAuth();
   const router = useRouter();
@@ -25,11 +27,15 @@ export function RoleGate({
   const activeRole = role ?? allowedRoles[0] ?? 'individual';
   const allowed = !!session && allowedRoles.includes(session.user.role);
   useEffect(() => {
+    if (ready && session?.user.mfaRequired && !allowMfaSetup) {
+      router.replace('/admin/security');
+      return;
+    }
     if (ready && !session) router.replace('/login');
     else if (ready && session && !allowedRolesKey.split('|').includes(session.user.role))
       router.replace(roleDestination(session.user.role));
-  }, [ready, session, allowedRolesKey, router]);
-  if (!ready || !session || !allowed)
+  }, [ready, session, allowedRolesKey, router, allowMfaSetup]);
+  if (!ready || !session || !allowed || (session.user.mfaRequired && !allowMfaSetup))
     return (
       <main className="auth-panel" role="status">
         Checking account access…
@@ -44,8 +50,7 @@ export function RoleGate({
         <Card>
           <p>Welcome, {session.user.name}.</p>
           <p className="muted">
-            Your workspace is ready. Management tools will appear as their project steps are
-            completed.
+            Use the workspace navigation to access your account and management tools.
           </p>
         </Card>
       )}

@@ -19,7 +19,10 @@ export function createChatRequest(options: {
   fetcher?: typeof fetch;
 }) {
   const fetcher = options.fetcher ?? fetch;
-  return async (body: { message: string; sessionToken?: string }, signal: AbortSignal) => {
+  return async (
+    body: { message: string; sessionToken?: string; requestId?: string },
+    signal: AbortSignal,
+  ) => {
     const owner = options.getSession()?.user.id;
     const send = () => {
       const current = options.getSession();

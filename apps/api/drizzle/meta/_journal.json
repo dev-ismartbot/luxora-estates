@@ -113,6 +113,97 @@
       "when": 1792151625171,
       "tag": "0015_violet_saracen",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1792512626097,
+      "tag": "0016_enterprise_inventory",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1792514129031,
+      "tag": "0017_account_verification",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1792514161274,
+      "tag": "0018_enterprise_security",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1792514464662,
+      "tag": "0019_shared_rate_limits",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1792517398884,
+      "tag": "0020_administrator_mfa",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1792517504920,
+      "tag": "0021_fresh_authentication_time",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1792517947049,
+      "tag": "0022_publication_expiry",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1792518500000,
+      "tag": "0023_viewing_request_workflow",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1792860000000,
+      "tag": "0024_canonical_locations",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1792860100000,
+      "tag": "0025_inventory_locations",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1792900956297,
+      "tag": "0026_short_the_hood",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1792901001637,
+      "tag": "0027_slim_leper_queen",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1792902026821,
+      "tag": "0028_thick_edwin_jarvis",
+      "breakpoints": true
     }
   ]
 }

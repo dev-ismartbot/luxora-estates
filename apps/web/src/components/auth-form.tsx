@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { LoginSchema, RegisterSchema, type SignupRole } from '@luxora/contracts';
 import { AuthRequestError, roleDestination } from '../lib/auth-client';
-import { apiBase, auth } from './auth-provider';
+import { authBase, auth } from './auth-provider';
 import { Button, Input } from './ui';
 
 export function AuthForm({
@@ -23,11 +23,11 @@ export function AuthForm({
     setBusy(true);
     setError('');
     try {
-      const response = await fetch(`${apiBase}/auth/providers`, { credentials: 'include' });
+      const response = await fetch(`${authBase}/providers`, { credentials: 'include' });
       const body = await response.json();
       if (!response.ok || !body.data?.google)
         throw new Error('Google sign-in is unavailable. Use your email and password.');
-      window.location.assign(`${apiBase}/auth/google${role ? `?role=${role}` : ''}`);
+      window.location.assign(`${authBase}/google${role ? `?role=${role}` : ''}`);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Google sign-in is unavailable.');
       setBusy(false);
@@ -72,7 +72,13 @@ export function AuthForm({
     <main className="auth-panel">
       <p className="auth-eyebrow">Luxora Estates</p>
       <h1>{role ? `Create your ${role} account` : 'Welcome back'}</h1>
-      <p>{role ? 'Find a home or share your properties.' : 'Sign in to your account.'}</p>
+      <p>
+        {role === 'builder'
+          ? 'Create your builder account to submit and manage listings.'
+          : role === 'individual'
+            ? 'Create an account to save properties and build your shortlist.'
+            : 'Sign in to your account.'}
+      </p>
       {error && (
         <div className="auth-error" role="alert">
           <p>{error}</p>
@@ -119,6 +125,11 @@ export function AuthForm({
         <Button variant="primary" type="submit" loading={busy}>
           {busy ? 'Please wait…' : role ? 'Create account' : 'Sign in'}
         </Button>
+        {!role && (
+          <Link href="/forgot-password" className="text-link">
+            Forgot password?
+          </Link>
+        )}
       </form>
       <Button className="auth-secondary" onClick={google} disabled={busy}>
         Continue with Google

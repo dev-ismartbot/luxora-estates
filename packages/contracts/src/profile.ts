@@ -38,6 +38,29 @@ export const PublicBuilderSchema = z.strictObject({
   createdAt: z.iso.datetime(),
 });
 
+export const PublicBuilderPageQuerySchema = z
+  .strictObject({
+    page: z.coerce.number().int().positive().optional(),
+    limit: z.coerce.number().int().positive().max(100).optional(),
+    q: z.string().trim().min(1).max(200).optional(),
+  })
+  .refine((query) => (query.page === undefined) === (query.limit === undefined), {
+    message: 'Page and limit must be supplied together.',
+  })
+  .refine(
+    (query) => query.page === undefined || Number.isSafeInteger((query.page - 1) * query.limit!),
+    { message: 'Page offset is out of range.' },
+  );
+
+export const PaginatedPublicBuildersSchema = z.strictObject({
+  items: z.array(PublicBuilderSchema),
+  pagination: z.strictObject({
+    page: z.number().int().positive(),
+    limit: z.number().int().positive(),
+    total: z.number().int().nonnegative(),
+  }),
+});
+
 export const AdminUserSchema = z.strictObject({
   id: z.uuid(),
   name: z.string(),
@@ -76,5 +99,6 @@ export const UploadedMediaSchema = z.strictObject({
 
 export type Profile = z.infer<typeof ProfileSchema>;
 export type PublicBuilder = z.infer<typeof PublicBuilderSchema>;
+export type PublicBuilderPageQuery = z.infer<typeof PublicBuilderPageQuerySchema>;
 export type UpdateProfile = z.infer<typeof UpdateProfileSchema>;
 export type UploadedMedia = z.infer<typeof UploadedMediaSchema>;

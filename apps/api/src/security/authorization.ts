@@ -11,6 +11,8 @@ import { ApiException } from '../http/api-exception.js';
 import type { ApiRequest } from '../http/request.js';
 
 const PUBLIC = Symbol('PUBLIC');
+const PENDING_MFA = Symbol('PENDING_MFA');
+export const AllowPendingMfa = () => SetMetadata(PENDING_MFA, true);
 const OPTIONAL_AUTH = Symbol('OPTIONAL_AUTH');
 const ROLES = Symbol('ROLES');
 const OWNER = Symbol('OWNER');
@@ -72,6 +74,11 @@ export class AccessGuard implements CanActivate {
     }
     const principal = PrincipalSchema.safeParse(await this.verifier.verify(authorization.slice(7)));
     if (!principal.success) throw new ApiException('UNAUTHENTICATED');
+    if (
+      principal.data.mfaPending &&
+      !this.reflector.getAllAndOverride<boolean>(PENDING_MFA, targets)
+    )
+      throw new ApiException('MFA_REQUIRED');
     request.principal = principal.data;
     return true;
   }

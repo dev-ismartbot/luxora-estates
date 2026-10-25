@@ -1,0 +1,31 @@
+{
+  "total": 300,
+  "india": 100,
+  "international": 200,
+  "countries": {
+    "India": 100,
+    "United States": 96,
+    "United Kingdom": 29,
+    "United Arab Emirates": 50,
+    "Spain": 25
+  },
+  "publishers": {
+    "SOBHA Limited": 35,
+    "Godrej Properties": 65,
+    "Toll Brothers": 96,
+    "Berkeley Group": 29,
+    "Emaar": 50,
+    "Taylor Wimpey Spain": 25
+  },
+  "withPublishedPrice": 173,
+  "withType": 212,
+  "metadataConflicts": 1,
+  "checkedPages": 406,
+  "failedPages": [
+    {
+      "url": "https://www.godrejproperties.com/mumbai/residential/planet-godrej",
+      "error": "HTTP 404"
+    }
+  ],
+  "approvedForImport": 0
+}

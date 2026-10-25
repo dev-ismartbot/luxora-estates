@@ -52,6 +52,12 @@ export class ApiExceptionFilter implements ExceptionFilter {
         return new ApiException('UNSUPPORTED_MEDIA_TYPE');
       }
     }
+    const cause = error && typeof error === 'object' && 'cause' in error ? error.cause : error;
+    if (cause && typeof cause === 'object' && 'code' in cause) {
+      if (cause.code === '23505') return new ApiException('CONFLICT');
+      if (cause.code === '23514' || cause.code === '23503')
+        return new ApiException('VALIDATION_FAILED');
+    }
     return new ApiException('INTERNAL_ERROR');
   }
 }

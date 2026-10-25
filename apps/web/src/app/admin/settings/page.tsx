@@ -4,13 +4,14 @@ import { useEffect, useState } from 'react';
 import {
   FreeLimitUpdateSchema,
   PlanSchema,
+  PlanCreateSchema,
   PlanSettingsSchema,
   type Plan,
 } from '@luxora/contracts';
 import { auth, useAuth } from '../../../components/auth-provider';
 import { RoleGate } from '../../../components/role-gate';
-import { WorkspaceShell } from '../../../components/site-shell';
-import { Button, Card, Input } from '../../../components/ui';
+import { OperationalChecks } from '../../../components/operational-checks';
+import { Button, Card, Input, Select, Dialog, Skeleton } from '../../../components/ui';
 
 async function data(response: Response) {
   const body = await response.json().catch(() => ({}));
@@ -24,6 +25,12 @@ export default function AdminSettingsPage() {
   const [freeLimit, setFreeLimit] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [editing, setEditing] = useState<Plan | null>(null);
+  const [deleting, setDeleting] = useState<Plan | null>(null);
+  const [deleteError, setDeleteError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [editError, setEditError] = useState('');
+  const [success, setSuccess] = useState('');
   const [form, setForm] = useState({
     name: '',
     price: '',
@@ -60,7 +67,8 @@ export default function AdminSettingsPage() {
       })
       .catch((e: unknown) => {
         if (current) setError(e instanceof Error ? e.message : 'Settings could not be loaded.');
-      });
+      })
+      .finally(() => current && setLoading(false));
     return () => {
       current = false;
     };
@@ -91,12 +99,17 @@ export default function AdminSettingsPage() {
     setBusy(true);
     setError('');
     try {
-      const body = {
+      const result = PlanCreateSchema.safeParse({
         ...form,
         price: form.price,
         propertyLimit: Number(form.propertyLimit),
         durationDays: Number(form.durationDays),
-      };
+      });
+      if (!result.success)
+        throw new Error(
+          'Check all fields. Use a valid price, whole-number allowance and duration of 1 to 36,500 days.',
+        );
+      const body = result.data;
       await data(
         await auth.request('/subscription/admin/plans', {
           method: 'POST',
@@ -104,6 +117,7 @@ export default function AdminSettingsPage() {
           body: JSON.stringify(body),
         }),
       );
+      setSuccess('Plan created.');
       setForm({
         name: '',
         price: '',
@@ -138,159 +152,288 @@ export default function AdminSettingsPage() {
     }
   }
   async function deletePlan(plan: Plan) {
-    if (
-      !window.confirm(
-        `Deactivate “${plan.name}” and move its current subscribers to the configured FREE allowance?`,
-      )
-    )
-      return;
     setBusy(true);
-    setError('');
+    setDeleteError('');
     try {
       await data(await auth.request(`/subscription/admin/plans/${plan.id}`, { method: 'DELETE' }));
+      setDeleting(null);
       await refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'The plan could not be removed.');
+      setDeleteError(e instanceof Error ? e.message : 'The plan could not be removed.');
     } finally {
       setBusy(false);
     }
   }
-  async function editPlan(plan: Plan) {
-    const name = window.prompt('Plan name', plan.name);
-    if (name === null) return;
-    const price = window.prompt('Price in major currency units', plan.price);
-    if (price === null) return;
-    const propertyLimit = window.prompt('Property allowance', String(plan.propertyLimit));
-    if (propertyLimit === null) return;
-    const durationDays = window.prompt('Duration in days', String(plan.durationDays));
-    if (durationDays === null) return;
-    const currency = window.prompt('Currency (INR, USD, EUR, GBP, AED)', plan.currency);
-    if (currency === null) return;
-    await updatePlan(plan, {
-      name,
-      price,
-      propertyLimit: Number(propertyLimit),
-      durationDays: Number(durationDays),
-      currency: currency as Plan['currency'],
+  async function saveEdit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!editing) return;
+    setBusy(true);
+    setEditError('');
+    try {
+      const result = PlanCreateSchema.safeParse({
+        ...form,
+        propertyLimit: Number(form.propertyLimit),
+        durationDays: Number(form.durationDays),
+      });
+      if (!result.success)
+        throw new Error(
+          'Check all fields. Use a valid price, whole-number allowance and duration of 1 to 36,500 days.',
+        );
+      await data(
+        await auth.request(`/subscription/admin/plans/${editing.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(result.data),
+        }),
+      );
+      setEditing(null);
+      resetForm();
+      setSuccess('Plan updated.');
+      await refresh();
+    } catch (e) {
+      setEditError(e instanceof Error ? e.message : 'The plan could not be updated.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  function resetForm() {
+    setForm({
+      name: '',
+      price: '',
+      currency: '',
+      propertyLimit: '',
+      durationDays: '',
+      active: true,
     });
   }
+  function closeEditor() {
+    if (!busy) {
+      setEditing(null);
+      resetForm();
+    }
+  }
+  const planFields = (
+    <fieldset className="plan-fields" disabled={busy}>
+      <legend className="sr-only">Plan details</legend>{' '}
+      <Input
+        label="Plan name"
+        className="plan-name-input"
+        value={form.name}
+        onChange={(e) => setForm({ ...form, name: e.target.value })}
+        required
+        maxLength={120}
+      />
+      <Input
+        label="Price"
+        hint="Amount in the selected currency."
+        type="number"
+        min="0"
+        step="any"
+        value={form.price}
+        onChange={(e) => setForm({ ...form, price: e.target.value })}
+        required
+      />
+      <Select
+        label="Currency"
+        value={form.currency}
+        onChange={(e) => setForm({ ...form, currency: e.target.value })}
+        required
+      >
+        <option value="" disabled>
+          Select currency
+        </option>
+        {['INR', 'USD', 'EUR', 'GBP', 'AED'].map((c) => (
+          <option key={c} value={c}>
+            {c}
+          </option>
+        ))}
+      </Select>
+      <Input
+        label="Listing allowance"
+        hint="Maximum listings included in this plan."
+        type="number"
+        min="0"
+        step="1"
+        value={form.propertyLimit}
+        onChange={(e) => setForm({ ...form, propertyLimit: e.target.value })}
+        required
+      />
+      <Input
+        label="Duration (days)"
+        hint="How long the plan remains valid."
+        max="36500"
+        type="number"
+        min="1"
+        step="1"
+        value={form.durationDays}
+        onChange={(e) => setForm({ ...form, durationDays: e.target.value })}
+        required
+      />
+    </fieldset>
+  );
   return (
-    <RoleGate role="admin">
-      <WorkspaceShell kind="admin" title="Plan and allowance settings">
-        {error && (
-          <p role="alert" className="field-error">
-            {error}
-          </p>
-        )}
-        <Card>
-          <h2>FREE listing allowance</h2>
-          <p>
-            Leave blank until the business allowance is decided. Listing submissions fail closed
-            while it is unset.
-          </p>
-          <form onSubmit={saveLimit}>
-            <Input
-              label="FREE property limit"
-              type="number"
-              min="0"
-              step="1"
-              value={freeLimit}
-              onChange={(e) => setFreeLimit(e.target.value)}
-            />
-            <Button disabled={busy || freeLimit === ''}>Save allowance</Button>
-          </form>
-        </Card>
-        <Card>
-          <h2>Configured plans</h2>
-          {plans.length ? (
-            plans.map((plan) => (
-              <section key={plan.id} className="admin-plan-row">
-                <h3>{plan.name}</h3>
-                <p>
-                  {plan.price} {plan.currency} · {plan.propertyLimit} properties ·{' '}
-                  {plan.durationDays} days · {plan.active ? 'Active' : 'Inactive'}
-                </p>
-                <Button variant="secondary" disabled={busy} onClick={() => void editPlan(plan)}>
-                  Edit plan
-                </Button>
-                <Button
-                  variant="secondary"
-                  disabled={busy}
-                  onClick={() => void updatePlan(plan, { active: !plan.active })}
-                >
-                  {plan.active ? 'Deactivate' : 'Activate'}
-                </Button>
-                <Button variant="quiet" disabled={busy} onClick={() => void deletePlan(plan)}>
-                  Delete plan
-                </Button>
-              </section>
-            ))
-          ) : (
-            <p>No plans are configured.</p>
+    <RoleGate role="admin" title="Plan and allowance settings">
+      {loading ? (
+        <Skeleton label="Loading plans and listing allowance" />
+      ) : (
+        <>
+          {success && (
+            <p role="status" className="plan-success">
+              {success}
+            </p>
           )}
-        </Card>
-        <Card>
-          <h2>Add a plan</h2>
-          <p>
-            Actual prices, currency, duration and allowance are business settings; no defaults are
-            prefilled.
-          </p>
-          <form onSubmit={createPlan} className="form-grid">
-            <Input
-              label="Plan name"
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              required
-              maxLength={120}
-            />
-            <Input
-              label="Price (major currency units)"
-              type="number"
-              min="0"
-              step="any"
-              value={form.price}
-              onChange={(e) => setForm({ ...form, price: e.target.value })}
-              required
-            />
-            <label>
-              Currency
-              <select
-                value={form.currency}
-                onChange={(e) => setForm({ ...form, currency: e.target.value })}
-                required
+          {error && (
+            <p role="alert" className="field-error">
+              {error}
+            </p>
+          )}
+          <Card>
+            <h2>FREE listing allowance</h2>
+            <p>
+              Leave blank until the business allowance is decided. Listing submissions fail closed
+              while it is unset.
+            </p>
+            <form onSubmit={saveLimit}>
+              <Input
+                label="FREE property limit"
+                type="number"
+                min="0"
+                step="1"
+                value={freeLimit}
+                onChange={(e) => setFreeLimit(e.target.value)}
+              />
+              <Button type="submit" disabled={busy || freeLimit === ''}>
+                Save allowance
+              </Button>
+            </form>
+          </Card>
+          <Card>
+            <h2>Configured plans</h2>
+            {plans.length ? (
+              plans.map((plan) => (
+                <section key={plan.id} className="admin-plan-row">
+                  <h3>{plan.name}</h3>
+                  <p>
+                    {plan.price} {plan.currency} · {plan.propertyLimit} properties ·{' '}
+                    {plan.durationDays} days · {plan.active ? 'Active' : 'Inactive'}
+                  </p>
+                  <Button
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() => {
+                      setEditError('');
+                      setEditing(plan);
+                      setForm({
+                        name: plan.name,
+                        price: plan.price,
+                        currency: plan.currency,
+                        propertyLimit: String(plan.propertyLimit),
+                        durationDays: String(plan.durationDays),
+                        active: plan.active,
+                      });
+                    }}
+                  >
+                    Edit plan
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() => void updatePlan(plan, { active: !plan.active })}
+                  >
+                    {plan.active ? 'Deactivate' : 'Activate'}
+                  </Button>
+                  <Button
+                    variant="danger"
+                    disabled={busy}
+                    onClick={() => {
+                      setDeleteError('');
+                      setDeleting(plan);
+                    }}
+                  >
+                    Delete plan
+                  </Button>
+                </section>
+              ))
+            ) : (
+              <p>No plans are configured.</p>
+            )}
+          </Card>
+          <Card>
+            <h2>Add a plan</h2>
+            <p>
+              Actual prices, currency, duration and allowance are business settings; no defaults are
+              prefilled.
+            </p>
+            {!editing && (
+              <form onSubmit={createPlan} className="plan-form">
+                {planFields}
+                <div className="plan-form-actions">
+                  <p>The plan becomes available when created.</p>
+                  <Button variant="primary" type="submit" loading={busy}>
+                    Create plan
+                  </Button>
+                </div>
+              </form>
+            )}
+            {editing && <p>Close the plan editor to create a new plan.</p>}
+          </Card>
+          <Dialog
+            open={Boolean(editing)}
+            onClose={closeEditor}
+            title="Edit plan"
+            description="Review the pricing, listing allowance and duration before saving."
+            className="plan-edit-dialog"
+            initialFocus="input"
+          >
+            <form onSubmit={saveEdit} className="plan-form">
+              {editError && (
+                <p role="alert" className="field-error">
+                  {editError}
+                </p>
+              )}
+              {planFields}
+              <div className="plan-form-actions">
+                <Button disabled={busy} onClick={closeEditor}>
+                  Cancel
+                </Button>
+                <Button type="submit" variant="primary" loading={busy}>
+                  Save changes
+                </Button>
+              </div>
+            </form>
+          </Dialog>
+          <OperationalChecks />
+          <Dialog
+            open={deleting !== null}
+            onClose={() => !busy && setDeleting(null)}
+            title="Remove listing plan?"
+            description={
+              deleting
+                ? `Remove “${deleting.name}” and move its current subscribers to the configured free allowance.`
+                : undefined
+            }
+          >
+            <p>Review the impact on current subscribers before continuing.</p>
+            {deleteError && (
+              <p className="field-error" role="alert">
+                {deleteError}
+              </p>
+            )}
+            <div className="dialog-actions">
+              <Button disabled={busy} onClick={() => setDeleting(null)}>
+                Cancel
+              </Button>
+              <Button
+                variant="danger"
+                loading={busy}
+                onClick={() => deleting && void deletePlan(deleting)}
               >
-                <option value="" disabled>
-                  Select currency
-                </option>
-                {['INR', 'USD', 'EUR', 'GBP', 'AED'].map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Input
-              label="Property allowance"
-              type="number"
-              min="0"
-              step="1"
-              value={form.propertyLimit}
-              onChange={(e) => setForm({ ...form, propertyLimit: e.target.value })}
-              required
-            />
-            <Input
-              label="Duration (days)"
-              type="number"
-              min="1"
-              step="1"
-              value={form.durationDays}
-              onChange={(e) => setForm({ ...form, durationDays: e.target.value })}
-              required
-            />
-            <Button disabled={busy}>Add plan</Button>
-          </form>
-        </Card>
-      </WorkspaceShell>
+                Remove plan
+              </Button>
+            </div>
+          </Dialog>
+        </>
+      )}
     </RoleGate>
   );
 }

@@ -15,7 +15,7 @@ try {
   const drawerBounds = await drawer.boundingBox();
   assert.ok(drawerBounds && drawerBounds.x >= 40, 'Drawer must leave a backdrop tap area');
   assert.equal(await mobile.locator('.header-currency').isVisible(), false);
-  assert.equal(await drawer.getByLabel('Display currency').isVisible(), true);
+  assert.equal(await drawer.getByRole('button', { name: /^Display currency:/ }).isVisible(), true);
   await mobile.screenshot({ path: 'docs/verification/chunk-1-menu-mobile.png' });
   await mobile.mouse.click(12, 400);
   await drawer.waitFor({ state: 'hidden' });

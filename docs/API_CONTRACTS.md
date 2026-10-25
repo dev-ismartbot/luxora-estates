@@ -203,16 +203,34 @@ POST `/api/upload`, authenticated multipart {file,purpose:profile-photo|property
 
 Approved: persist media owner and upload status. Do not delete unreferenced files until retention is defined; the earlier compensation/cleanup proposal is not approval to delete them immediately (D35/Q02).
 
-## Approved form completion — proposed new routes
+## Canonical city identity — 2026-10-24
+
+`GET /locations/cities?q=&country=` is a bounded public directory query: q is 2–120 characters, optional country is a recognized country name or ISO code, and up to twelve results contain `{id,name,region,country,countryCode}`. Queries recognize imported aliases and use normalized prefix matching. City IDs distinguish places with identical names.
+
+`GET /locations/countries?q=` returns up to eight matching countries as `{name,countryCode}`. The catalog autocomplete offers these alongside city results; selecting a country filters the catalog without imposing a city constraint. `GET /properties/search?q=` optionally matches a public listing title, city or country (1–120 characters), allowing catalog quick search to work for either place names or property titles.
+
+Property input and development/asset/office creation accept `cityId`. The API checks its city alias and country and derives canonical labels. Older callers without an ID must supply an unambiguous exact city/country match; ambiguous or unknown writes fail validation. Owned listings expose the nullable stored `cityId`. Search and maximum-price filters accept a UUID `cityId`; textual city searches resolve through the same directory. Unlinked legacy records retain safe discovery compatibility as described in LOCATION_DIRECTORY.md. No provider call or fabricated coordinate is required to resolve city identity.
+
+## Approved public form routes and owner request access
 | Method/path | Input | Response |
 |---|---|---|
 | POST /enquiries | propertyId,name,phone,email,preferredDate,message? + `Idempotency-Key` | public; 201 create/replay; 409 changed-payload conflict; saved private-viewing Receipt |
 | POST /appointments | propertyId,visitType,date,time?,name,phone,email?,notes? + `Idempotency-Key` | public; 201 create/replay; 409 changed-payload conflict; saved site-visit/video-tour Receipt |
-| POST /newsletter/subscriptions | email + `Idempotency-Key` | public; 201 new/replay, 200 normalized duplicate, same nonrevealing success; 409 changed-payload conflict |
+| POST /newsletter/subscriptions | email + `Idempotency-Key` | public; saves `pending`, sends confirmation through the configured email provider, and returns a nonrevealing success; 409 changed-payload conflict; unavailable email delivery returns 503 while retaining pending state for safe retry |
+| POST /newsletter/confirm | `{token}` | public signed confirmation; activates a pending address once; expired/invalid link rejected |
+| POST /newsletter/unsubscribe?token= | signed token | public signed opt-out; idempotent and used by the website preference page and one-click email unsubscribe |
+| GET /admin/newsletter/subscribers?page=&limit=&search= | admin bearer session | paginated email/status/date list plus audience counts; only confirmed records are campaign recipients |
+| GET /admin/newsletter/campaigns | admin bearer session | latest 50 campaign delivery summaries |
+| POST /admin/newsletter/campaigns/test | `{subject,body}` + admin bearer session | sends a preview only to the signed-in administrator's account email; subscriber audience is untouched |
+| POST /admin/newsletter/campaigns | `{subject,body}` + admin bearer session + unique `Idempotency-Key` | sends immediately to confirmed subscribers only (maximum 500); every message includes a visible unsubscribe link and one-click unsubscribe headers; partial provider failure is recorded, not auto-retried; same-key retry returns the existing campaign instead of sending twice |
+| GET /properties/my-viewing-requests?page=&limit=&status= | builder bearer session | owner-scoped, paginated enquiries and chat site/video requests with `to_contact`, `contacted`, or `finished` status; exact all-status counts; optional status filter |
+| PATCH /properties/my-viewing-requests/:source/:id/status | builder bearer session; `{status}` | owner-scoped status update for `source=enquiry|appointment`; persists status and status-updated timestamp; non-owner/nonexistent record returns not found |
 
-Recheck property public availability. Viewing name/phone/email/date required and valid email. Appointment name/phone/date required, reject past date against the server UTC calendar date; local date/time is not a confirmed slot or converted instant. Newsletter stores once and does not send mail. Rate-limit values are configurable; the implementation default is 10 per endpoint/client address per configured window (D54), not a legacy constant. Visit types are the supported site-visit/video-tour choices. The implementation's safety validation does not claim unrecovered legacy field-length limits.
+Recheck property public availability. Viewing name/phone/email/date required and valid email. Appointment name/phone/date required, reject past date against the server UTC calendar date; local date/time is not a confirmed slot or converted instant. Newsletter email addresses require explicit email confirmation; existing records are migrated to pending and are never emailed until confirmation. Rate-limit values are configurable; the implementation default is 10 per endpoint/client address per configured window (D54), not a legacy constant. Visit types are the supported site-visit/video-tour choices. The implementation's safety validation does not claim unrecovered legacy field-length limits.
 
 Approved (D42 supersedes the earlier timezone clause): trim/lowercase email and remove phone formatting separators while preserving country-code digits and any leading `+`, without inferring a country code. Store required appointment date as DATE and optional time as nullable TIME, without requiring an IANA timezone or converting to an instant. Require a unique idempotency key for duplicate prevention. D49 selects replay/conflict, UTC-date check and configurable rate limits; timezone interpretation is unnecessary for a preference-only request.
+
+Builder request tracking uses schema migration `0023_viewing_request_workflow.sql`. New and prior requests default to `to_contact`; the builder can move among `to_contact`, `contacted`, and `finished`. This records follow-up progress only and does not confirm or schedule a visit.
 
 ## Chat
 POST `/rag/recommend`, JSON {message,sessionToken?}, Accept text/event-stream. Login optional. Invalid explicitly supplied authentication -> 401; missing authentication -> visitor. Signed context token bound to server-derived owner; do not trust client owner/history/filters. Reject tampering; expired context starts clean.

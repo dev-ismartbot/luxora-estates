@@ -2,6 +2,12 @@ export type Currency = 'INR' | 'USD' | 'EUR' | 'GBP' | 'AED';
 
 export type RatesToInr = Record<Currency, string | null>;
 
+export function scaleMoneyAmount(value: string, unit: 'full' | 'lakh' | 'crore' = 'full'): string {
+  const amount = cents(value);
+  if (amount <= 0n) throw new Error('Enter a positive amount with at most two decimal places.');
+  return formatCents(amount * (unit === 'crore' ? 10_000_000n : unit === 'lakh' ? 100_000n : 1n));
+}
+
 function decimalParts(value: string): { coefficient: bigint; scale: number } {
   if (!/^\d+(?:\.\d+)?$/.test(value)) throw new Error('Invalid decimal value');
   const [whole = '0', fraction = ''] = value.split('.');

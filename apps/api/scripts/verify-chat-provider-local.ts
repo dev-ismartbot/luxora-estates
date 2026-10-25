@@ -44,20 +44,70 @@ async function verify() {
       check: (v: Awaited<ReturnType<HttpChatProvider['plan']>>) => v.intent === 'general',
     },
   ];
+  fixtures.push(
+    {
+      message: 'Find apartments in Dubai under AED 2 million',
+      check: (v) => v.filters.budgetCurrency === 'AED' && v.filters.maxPriceInr === '2000000',
+    },
+    {
+      message: 'Find houses in London below GBP 1 million with at least 3 bathrooms',
+      check: (v) =>
+        v.filters.budgetCurrency === 'GBP' &&
+        v.filters.maxPriceInr === '1000000' &&
+        v.filters.minBathrooms === 3,
+    },
+    {
+      message: 'Find villas with carpet area between 1000 and 2000 square feet',
+      check: (v) =>
+        v.filters.areaUnit === 'sqft' &&
+        v.filters.areaBasis === 'carpet' &&
+        v.filters.minArea === '1000',
+    },
+    {
+      message: 'Find listings by Verified Homes company',
+      check: (v) => v.filters.company?.toLowerCase() === 'verified homes',
+    },
+    {
+      message: 'Remove the pool requirement but keep gym',
+      check: (v) => v.removeAmenities.includes('pool') || v.clear.includes('required'),
+    },
+    { message: 'Show more results', check: (v) => v.intent === 'more' },
+    {
+      message: 'Find homes within fifteen minutes of the airport',
+      check: (v) => v.intent === 'clarify' && Boolean(v.question),
+    },
+    {
+      message: 'Dubaï: appartement à moins de 2000000 AED',
+      check: (v) => v.filters.budgetCurrency === 'AED' && v.filters.maxPriceInr === '2000000',
+    },
+  );
   const results = [];
   for (const fixture of fixtures) {
     const started = performance.now();
-    const plan = await provider.plan(fixture.message, emptyFilters(), [], deadline);
-    results.push({
-      passed: fixture.check(plan),
-      durationMs: Math.round(performance.now() - started),
-    });
+    try {
+      const plan = await provider.plan(fixture.message, emptyFilters(), [], deadline);
+      results.push({
+        case: results.length + 1,
+        passed: fixture.check(plan),
+        durationMs: Math.round(performance.now() - started),
+      });
+    } catch (error) {
+      const category =
+        error instanceof Error && /^provider_http_\d{3}$/.test(error.message)
+          ? error.message
+          : 'invalid_or_unavailable';
+      results.push({
+        case: results.length + 1,
+        passed: false,
+        category,
+        durationMs: Math.round(performance.now() - started),
+      });
+      if (category === 'provider_http_429') break;
+    }
   }
-  const guidance = await provider.general(
-    'Explain freehold ownership in general terms.',
-    [],
-    deadline,
-  );
+  const guidance = await provider
+    .general('Explain freehold ownership in general terms.', [], deadline)
+    .catch(() => '');
   console.log(
     JSON.stringify({
       provider: env.CHAT_PROVIDER,

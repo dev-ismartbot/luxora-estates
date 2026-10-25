@@ -1,30 +1,69 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import type { PropertyCard } from '@luxora/contracts';
-import { getCities, getCountries, getMaxPrice, searchProperties } from '../lib/discovery';
-import { convertCurrencyAmount } from '@luxora/contracts';
-import { useCurrency } from './currency';
+import { Search, SlidersHorizontal, ArrowDownUp } from 'lucide-react';
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+} from './ui/dropdown-menu';
+import { PropertyTypeSelect } from './property-type-select';
+import { CityPicker } from './city-picker';
+import { Input as ControlInput } from './ui/input';
+import { NativeSelect } from './ui/native-select';
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
+import {
+  convertCurrencyAmount,
+  propertyTypeOptions,
+  type Currency,
+  type PropertyCard,
+} from '@luxora/contracts';
 import { useExchangeRates } from './exchange-rate-provider';
+import { getCountries, getMaxPrice, searchPropertyPage } from '../lib/discovery';
 import { PropertyCards } from './property-cards';
-import { ErrorState } from './ui';
+import { PaginationControls } from './pagination-controls';
+import { Button, Dialog, ErrorState } from './ui';
 
+function subscribeMobile(callback: () => void) {
+  const media = window.matchMedia('(max-width:760px)');
+  media.addEventListener('change', callback);
+  return () => media.removeEventListener('change', callback);
+}
 type Filters = {
+  q: string;
   country: string;
   city: string;
+  cityId: string;
   propertyType: string;
   maxPriceInr: string;
   minBedrooms: string;
-  sort: 'newest' | 'price';
+  sort: 'newest' | 'price_asc' | 'price_desc';
+  budgetCurrency: Currency;
+  areaBasis: string;
+  minBathrooms: string;
+  furnishing: string;
+  constructionStatus: string;
+  features: string;
+  minAreaSqm: string;
 };
 const defaults: Filters = {
+  q: '',
   country: '',
   city: '',
+  cityId: '',
   propertyType: '',
   maxPriceInr: '',
   minBedrooms: '',
   sort: 'newest',
+  budgetCurrency: 'INR',
+  areaBasis: 'carpet',
+  minBathrooms: '',
+  furnishing: '',
+  constructionStatus: '',
+  features: '',
+  minAreaSqm: '',
 };
 
 function readFilters(): Filters {
@@ -32,25 +71,50 @@ function readFilters(): Filters {
   const bedrooms = params.get('minBedrooms') ?? '';
   const budget = params.get('maxPriceInr') ?? '';
   return {
+    q: params.get('q') ?? '',
     country: params.get('country') ?? '',
     city: params.get('city') ?? '',
+    cityId: params.get('cityId') ?? '',
     propertyType: params.get('propertyType') ?? '',
     maxPriceInr: /^\d+(?:\.\d{1,2})?$/.test(budget) && Number(budget) > 0 ? budget : '',
     minBedrooms: /^\d+$/.test(bedrooms) && Number.isSafeInteger(Number(bedrooms)) ? bedrooms : '',
-    sort: params.get('sort') === 'price' ? 'price' : 'newest',
+    sort:
+      params.get('sort') === 'price_desc'
+        ? 'price_desc'
+        : ['price', 'price_asc'].includes(params.get('sort') ?? '')
+          ? 'price_asc'
+          : 'newest',
+    budgetCurrency: (['INR', 'USD', 'EUR', 'GBP', 'AED'].includes(
+      params.get('budgetCurrency') ?? '',
+    )
+      ? params.get('budgetCurrency')
+      : 'INR') as Currency,
+    areaBasis: params.get('areaBasis') ?? 'carpet',
+    minBathrooms: params.get('minBathrooms') ?? '',
+    furnishing: params.get('furnishing') ?? '',
+    constructionStatus: params.get('constructionStatus') ?? '',
+    features: params.get('features') ?? '',
+    minAreaSqm: params.get('minAreaSqm') ?? '',
   };
 }
 
-function lowerPrice(property: PropertyCard) {
-  if (!property.price || property.price.mode === 'contact') return null;
-  return property.price.mode === 'range' ? property.price.minimum : property.price.amount;
+function readPage() {
+  const page = Number(new URLSearchParams(window.location.search).get('page') || '1');
+  return Number.isSafeInteger(page) && page > 0 ? page : 1;
 }
-
 export function PropertyCatalog() {
+  const resultsHeading = useRef<HTMLHeadingElement>(null);
+  const [reload, setReload] = useState(0);
+  const mobile = useSyncExternalStore(
+    subscribeMobile,
+    () => window.matchMedia('(max-width:760px)').matches,
+    () => false,
+  );
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [citySearch, setCitySearch] = useState('');
   const [filters, setFilters] = useState<Filters>(defaults);
   const [appliedFilters, setAppliedFilters] = useState<Filters>(defaults);
   const [countries, setCountries] = useState<string[]>([]);
-  const [cities, setCities] = useState<string[]>([]);
   const [types, setTypes] = useState<string[]>([]);
   const [data, setData] = useState<PropertyCard[]>([]);
   const [loading, setLoading] = useState(true);
@@ -59,14 +123,17 @@ export function PropertyCatalog() {
   const [maxPrice, setMaxPrice] = useState<string | null>(null);
   const [priceError, setPriceError] = useState('');
   const [initialized, setInitialized] = useState(false);
-  const { currency } = useCurrency();
   const { rates } = useExchangeRates();
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
 
   useEffect(() => {
     let active = true;
     const initial = readFilters();
     // Browser URL state is only available after hydration.
     // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPage(readPage());
+    setCitySearch(initial.city || initial.q);
     setFilters(initial);
     setAppliedFilters(initial);
     setInitialized(true);
@@ -81,21 +148,11 @@ export function PropertyCatalog() {
   useEffect(() => {
     if (!initialized) return;
     let active = true;
-    void getCities(filters.country || undefined)
-      .then((items) => active && setCities(items))
-      .catch(() => active && setCities([]));
-    return () => {
-      active = false;
-    };
-  }, [filters.country, initialized]);
-
-  useEffect(() => {
-    if (!initialized) return;
-    let active = true;
     const timer = window.setTimeout(() => {
       void getMaxPrice({
         country: filters.country || undefined,
         city: filters.city || undefined,
+        cityId: filters.cityId || undefined,
         propertyType: filters.propertyType || undefined,
       })
         .then((result) => {
@@ -117,26 +174,70 @@ export function PropertyCatalog() {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [filters.country, filters.city, filters.propertyType, initialized]);
+  }, [filters.country, filters.city, filters.cityId, filters.propertyType, initialized]);
 
   useEffect(() => {
     if (!initialized) return;
     let active = true;
-    void searchProperties({
+    queueMicrotask(() => {
+      if (active) {
+        setLoading(true);
+        setError('');
+      }
+    });
+    const budget = appliedFilters.maxPriceInr;
+    const converted = budget
+      ? appliedFilters.budgetCurrency === 'INR'
+        ? budget
+        : rates
+          ? convertCurrencyAmount(budget, appliedFilters.budgetCurrency, 'INR', rates)
+          : null
+      : undefined;
+    if (budget && converted === null) {
+      queueMicrotask(() => {
+        if (active) {
+          setError('Currency conversion is unavailable. Choose INR or retry later.');
+          setLoading(false);
+        }
+      });
+      return () => {
+        active = false;
+      };
+    }
+    void searchPropertyPage({
+      q: appliedFilters.q || undefined,
+      page,
+      limit: 12,
+      sort: appliedFilters.sort,
+      minBathrooms: appliedFilters.minBathrooms ? Number(appliedFilters.minBathrooms) : undefined,
+      furnishing: (appliedFilters.furnishing || undefined) as 'furnished' | undefined,
+      constructionStatus: (appliedFilters.constructionStatus || undefined) as 'ready' | undefined,
+      features: appliedFilters.features || undefined,
+      minAreaSqm: appliedFilters.minAreaSqm ? Number(appliedFilters.minAreaSqm) : undefined,
       country: appliedFilters.country || undefined,
       city: appliedFilters.city || undefined,
+      cityId: appliedFilters.cityId || undefined,
       propertyType: appliedFilters.propertyType || undefined,
+      areaBasis: appliedFilters.areaBasis as 'carpet',
       maxPriceInr:
         /^\d+(?:\.\d{1,2})?$/.test(appliedFilters.maxPriceInr) &&
         Number(appliedFilters.maxPriceInr) > 0
-          ? appliedFilters.maxPriceInr
+          ? (converted ?? undefined)
           : undefined,
       minBedrooms: appliedFilters.minBedrooms ? Number(appliedFilters.minBedrooms) : undefined,
     })
-      .then((items) => {
+      .then((result) => {
         if (active) {
-          setData(items);
-          setTypes([...new Set(items.map((item) => item.propertyType))].sort());
+          setData(result.items);
+          setTotal(result.total);
+          setTypes(
+            [
+              ...new Set([
+                ...propertyTypeOptions,
+                ...result.items.map((item) => item.propertyType),
+              ]),
+            ].sort(),
+          );
         }
       })
       .catch((reason: unknown) => {
@@ -151,18 +252,34 @@ export function PropertyCatalog() {
     };
   }, [
     appliedFilters.country,
+    appliedFilters.q,
     appliedFilters.city,
     appliedFilters.propertyType,
     appliedFilters.maxPriceInr,
     appliedFilters.minBedrooms,
     initialized,
+    page,
+    appliedFilters.cityId,
+    appliedFilters.sort,
+    rates,
+    appliedFilters.budgetCurrency,
+    appliedFilters.areaBasis,
+    appliedFilters.minBathrooms,
+    appliedFilters.furnishing,
+    appliedFilters.constructionStatus,
+    appliedFilters.features,
+    appliedFilters.minAreaSqm,
+    reload,
   ]);
 
   useEffect(() => {
     const restore = () => {
       const restored = readFilters();
+      setReload((value) => value + 1);
+      setPage(readPage());
       setLoading(true);
       setError('');
+      setCitySearch(restored.city || restored.q);
       setFilters(restored);
       setAppliedFilters(restored);
     };
@@ -170,47 +287,52 @@ export function PropertyCatalog() {
     return () => window.removeEventListener('popstate', restore);
   }, []);
 
-  const sorted = useMemo(() => {
-    if (appliedFilters.sort === 'newest') return data;
-    const ranked = data.map((property) => {
-      const amount = lowerPrice(property);
-      const value =
-        amount && property.price
-          ? rates && convertCurrencyAmount(amount, property.price.currency, currency, rates)
-          : null;
-      return { property, value };
-    });
-    return ranked
-      .sort((a, b) => {
-        if (a.value === null && b.value !== null) return 1;
-        if (a.value !== null && b.value === null) return -1;
-        if (a.value !== null && b.value !== null) {
-          const left = BigInt(a.value.replace('.', ''));
-          const right = BigInt(b.value.replace('.', ''));
-          if (left !== right) return left < right ? -1 : 1;
-        }
-        return (
-          b.property.createdAt.localeCompare(a.property.createdAt) ||
-          a.property.id.localeCompare(b.property.id)
-        );
-      })
-      .map((item) => item.property);
-  }, [appliedFilters.sort, currency, data, rates]);
+  const appliedLabels = [
+    appliedFilters.q,
+    appliedFilters.country,
+    appliedFilters.city,
+    appliedFilters.propertyType,
+    appliedFilters.maxPriceInr
+      ? `Up to ${appliedFilters.budgetCurrency} ${Number(appliedFilters.maxPriceInr).toLocaleString()}`
+      : '',
+    appliedFilters.minBedrooms ? `${appliedFilters.minBedrooms}+ beds` : '',
+    appliedFilters.minBathrooms ? `${appliedFilters.minBathrooms}+ baths` : '',
+    appliedFilters.features,
+    appliedFilters.furnishing.replaceAll('_', ' '),
+    appliedFilters.constructionStatus.replaceAll('_', ' '),
+    appliedFilters.minAreaSqm
+      ? `${appliedFilters.minAreaSqm}+ m² (${appliedFilters.areaBasis.replaceAll('_', ' ')})`
+      : '',
+  ].filter(Boolean);
+
+  const sorted = data;
 
   function update(next: Filters, push = true) {
+    setReload((value) => value + 1);
     setLoading(true);
     setError('');
     setFilterError('');
+    setPage(1);
+    setCitySearch(next.city || next.q);
     setFilters(next);
     setAppliedFilters(next);
     const params = new URLSearchParams();
     for (const key of [
+      'q',
       'country',
       'city',
+      'cityId',
       'propertyType',
       'maxPriceInr',
       'minBedrooms',
       'sort',
+      'budgetCurrency',
+      'areaBasis',
+      'minBathrooms',
+      'furnishing',
+      'constructionStatus',
+      'features',
+      'minAreaSqm',
     ] as const)
       if (next[key]) params.set(key, next[key]);
     const url = `${window.location.pathname}${params.size ? `?${params.toString()}` : ''}`;
@@ -222,7 +344,9 @@ export function PropertyCatalog() {
     event.preventDefault();
     const budget = filters.maxPriceInr.trim();
     if (budget && (!/^\d+(?:\.\d{1,2})?$/.test(budget) || Number(budget) <= 0)) {
-      setFilterError('Enter a positive INR budget with up to two decimal places.');
+      setFilterError(
+        `Enter a positive ${filters.budgetCurrency} budget with up to two decimal places.`,
+      );
       return;
     }
     const bedrooms = filters.minBedrooms.trim();
@@ -233,167 +357,362 @@ export function PropertyCatalog() {
     setFilterError('');
     setError('');
     update(filters);
+    setFiltersOpen(false);
   }
 
-  useEffect(() => {
-    if (!initialized) return;
-    const params = new URLSearchParams();
-    for (const key of [
-      'country',
-      'city',
-      'propertyType',
-      'maxPriceInr',
-      'minBedrooms',
-      'sort',
-    ] as const)
-      if (filters[key]) params.set(key, filters[key]);
-    window.history.replaceState(
-      null,
-      '',
-      `${window.location.pathname}${params.size ? `?${params.toString()}` : ''}`,
-    );
-  }, [filters, initialized]);
+  function changePage(next: number) {
+    setError('');
+    setLoading(true);
+    setPage(next);
+    const url = new URL(window.location.href);
+    if (next === 1) url.searchParams.delete('page');
+    else url.searchParams.set('page', String(next));
+    window.history.pushState(null, '', url.pathname + url.search);
+    resultsHeading.current?.focus();
+  }
 
-  return (
-    <main className="container discovery-page">
-      <div className="page-heading">
-        <p className="eyebrow">Property collection</p>
-        <h1>Find a home that feels like yours.</h1>
-        <p>Search available homes by location, type, budget and space.</p>
-      </div>
-      <div className="catalog-layout">
-        <form className="catalog-filters" onSubmit={submit} aria-label="Property filters">
-          <h2>Refine your search</h2>
-          <label className="field">
-            <span>Country</span>
-            <select
-              value={filters.country}
-              onChange={(event) =>
-                setFilters({ ...filters, country: event.target.value, city: '' })
-              }
-            >
-              <option value="">Every country</option>
-              {countries.map((value) => (
-                <option key={value}>{value}</option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span>City</span>
-            <select
-              value={filters.city}
-              onChange={(event) => setFilters({ ...filters, city: event.target.value })}
-            >
-              <option value="">Every city</option>
-              {cities.map((value) => (
-                <option key={value}>{value}</option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span>Property type</span>
-            <input
-              list="property-types"
-              value={filters.propertyType}
-              onChange={(event) => setFilters({ ...filters, propertyType: event.target.value })}
-              placeholder="Any type"
-            />
-            <datalist id="property-types">
-              {types.map((value) => (
-                <option key={value} value={value} />
-              ))}
-            </datalist>
-          </label>
-          <label className="field">
-            <span>Maximum budget (INR)</span>
-            <input
-              type="number"
-              min="0.01"
-              step="0.01"
-              value={filters.maxPriceInr}
-              onChange={(event) => setFilters({ ...filters, maxPriceInr: event.target.value })}
-              placeholder={maxPrice ? `Up to ₹${maxPrice}` : 'No limit'}
-              aria-invalid={Boolean(filterError && filters.maxPriceInr)}
-              aria-describedby={
-                filterError && filters.maxPriceInr ? 'catalog-filter-error' : undefined
-              }
-            />
-          </label>
-          {priceError ? (
-            <p className="field-hint" role="status">
-              Budget ceiling unavailable: {priceError}
-            </p>
-          ) : (
-            maxPrice && <p className="field-hint">Available range up to ₹{maxPrice}</p>
+  const filterForm = (
+    <form className="catalog-filters" onSubmit={submit} aria-label="Property filters">
+      <h2>Refine your search</h2>
+
+      <label className="field">
+        <span>Country</span>
+        <NativeSelect
+          value={filters.country}
+          onChange={(event) =>
+            setFilters({ ...filters, country: event.target.value, city: '', cityId: '' })
+          }
+        >
+          <option value="">Every country</option>
+          {filters.country && !countries.includes(filters.country) && (
+            <option value={filters.country}>{filters.country}</option>
           )}
+          {countries.map((value) => (
+            <option key={value}>{value}</option>
+          ))}
+        </NativeSelect>
+      </label>
+      <CityPicker
+        value={filters.city}
+        cityId={filters.cityId}
+        onTextChange={(value) => setFilters({ ...filters, city: value, cityId: '' })}
+        onSelect={(value) =>
+          setFilters({
+            ...filters,
+            q: '',
+            city: value.name,
+            cityId: value.id,
+            country: value.country,
+          })
+        }
+        onCountrySelect={(value) =>
+          setFilters({ ...filters, country: value.name, city: '', cityId: '' })
+        }
+      />
+      <div className="field">
+        <label htmlFor="catalog-property-type">Property type</label>
+        <PropertyTypeSelect
+          id="catalog-property-type"
+          value={filters.propertyType}
+          options={types}
+          onValueChange={(propertyType) => setFilters((current) => ({ ...current, propertyType }))}
+        />
+      </div>
+      <label className="field">
+        <span>Budget currency</span>
+        <NativeSelect
+          value={filters.budgetCurrency}
+          onChange={(event) =>
+            setFilters({ ...filters, budgetCurrency: event.target.value as Currency })
+          }
+        >
+          {['INR', 'USD', 'EUR', 'GBP', 'AED'].map((value) => (
+            <option key={value}>{value}</option>
+          ))}
+        </NativeSelect>
+      </label>
+      <label className="field">
+        <span>Maximum budget ({filters.budgetCurrency})</span>
+        <ControlInput
+          type="number"
+          min="0.01"
+          step="0.01"
+          value={filters.maxPriceInr}
+          onChange={(event) => setFilters({ ...filters, maxPriceInr: event.target.value })}
+          placeholder={
+            filters.budgetCurrency === 'INR' && maxPrice ? `Up to ₹${maxPrice}` : 'No limit'
+          }
+          aria-invalid={Boolean(filterError && filters.maxPriceInr)}
+          aria-describedby={filterError && filters.maxPriceInr ? 'catalog-filter-error' : undefined}
+        />
+      </label>
+      <label className="field">
+        <span>Minimum bedrooms</span>
+        <ControlInput
+          type="number"
+          min="0"
+          step="1"
+          value={filters.minBedrooms}
+          onChange={(event) => setFilters({ ...filters, minBedrooms: event.target.value })}
+          placeholder="Any"
+        />
+      </label>
+      {filterError && (
+        <p className="field-hint" id="catalog-filter-error" role="alert">
+          {filterError}
+        </p>
+      )}
+      {priceError ? (
+        <p className="field-hint" role="status">
+          Budget ceiling unavailable: {priceError}
+        </p>
+      ) : (
+        maxPrice && (
+          <p className="field-hint">
+            Available range up to INR {Number(maxPrice).toLocaleString()}
+          </p>
+        )
+      )}
+      <details className="catalog-advanced">
+        <summary>More filters</summary>
+        <div className="catalog-extra-fields">
           <label className="field">
-            <span>Minimum bedrooms</span>
-            <input
+            <span>Minimum bathrooms</span>
+            <ControlInput
               type="number"
               min="0"
               step="1"
-              value={filters.minBedrooms}
-              onChange={(event) => setFilters({ ...filters, minBedrooms: event.target.value })}
-              placeholder="Any"
+              value={filters.minBathrooms}
+              onChange={(event) => setFilters({ ...filters, minBathrooms: event.target.value })}
             />
           </label>
-          {filterError && (
-            <p className="field-hint" id="catalog-filter-error" role="alert">
-              {filterError}
-            </p>
-          )}
           <label className="field">
-            <span>Sort by</span>
-            <select
-              value={filters.sort}
-              onChange={(event) => {
-                const sort = event.target.value as Filters['sort'];
-                setFilters({ ...filters, sort });
-                setAppliedFilters((current) => ({ ...current, sort }));
-              }}
+            <span>Area basis</span>
+            <NativeSelect
+              value={filters.areaBasis}
+              onChange={(event) => setFilters({ ...filters, areaBasis: event.target.value })}
             >
-              <option value="newest">Newest</option>
-              <option value="price">Price: low to high</option>
-            </select>
+              {['carpet', 'built_up', 'saleable', 'plot'].map((value) => (
+                <option key={value} value={value}>
+                  {value.replaceAll('_', ' ')}
+                </option>
+              ))}
+            </NativeSelect>
           </label>
-          {filters.sort === 'price' && !rates && (
-            <p className="field-hint" role="status">
-              Exchange rate unavailable. Prices remain in their listing currency.
-            </p>
-          )}
-          <button className="button button-primary" type="submit">
-            Apply filters
-          </button>
-          <button
-            className="button button-secondary"
-            type="button"
-            onClick={() => update(defaults)}
+          <label className="field">
+            <span>Minimum area (m²)</span>
+            <ControlInput
+              type="number"
+              min="0.01"
+              step="0.01"
+              value={filters.minAreaSqm}
+              onChange={(event) => setFilters({ ...filters, minAreaSqm: event.target.value })}
+            />
+          </label>
+          <label className="field">
+            <span>Furnishing</span>
+            <NativeSelect
+              value={filters.furnishing}
+              onChange={(event) => setFilters({ ...filters, furnishing: event.target.value })}
+            >
+              <option value="">Any</option>
+              {['unfurnished', 'part_furnished', 'furnished'].map((value) => (
+                <option key={value} value={value}>
+                  {value.replaceAll('_', ' ')}
+                </option>
+              ))}
+            </NativeSelect>
+          </label>
+          <label className="field">
+            <span>Construction</span>
+            <NativeSelect
+              value={filters.constructionStatus}
+              onChange={(event) =>
+                setFilters({ ...filters, constructionStatus: event.target.value })
+              }
+            >
+              <option value="">Any</option>
+              {['planned', 'under_construction', 'ready'].map((value) => (
+                <option key={value} value={value}>
+                  {value.replaceAll('_', ' ')}
+                </option>
+              ))}
+            </NativeSelect>
+          </label>
+          <label className="field">
+            <span>Required amenities</span>
+            <ControlInput
+              placeholder="Pool, Gym"
+              value={filters.features}
+              onChange={(event) => setFilters({ ...filters, features: event.target.value })}
+            />
+            <small>Separate amenities with commas.</small>
+          </label>
+        </div>
+      </details>
+      <div className="catalog-filter-actions">
+        <Button variant="primary" type="submit">
+          Apply filters
+        </Button>
+        <Button
+          onClick={() => {
+            update(defaults);
+            setFiltersOpen(false);
+          }}
+        >
+          Clear filters
+        </Button>
+      </div>
+    </form>
+  );
+  return (
+    <main className="container discovery-page property-catalog-page">
+      <div className="page-heading">
+        <p className="eyebrow">Property collection</p>
+        <h1>Find a property that fits your plans.</h1>
+        <p>Explore available properties by location, type, budget and space.</p>
+      </div>
+      <div className="catalog-layout">
+        <div className="catalog-toolbar">
+          <form
+            className="catalog-quick-search"
+            role="search"
+            onSubmit={(event) => {
+              event.preventDefault();
+              update({
+                ...appliedFilters,
+                q: citySearch.trim(),
+                city: '',
+                cityId: '',
+              });
+            }}
           >
-            Clear filters
-          </button>
-        </form>
+            <Search size={18} aria-hidden="true" />
+            <CityPicker
+              hideLabel
+              label="Search by city"
+              value={citySearch}
+              cityId={citySearch === appliedFilters.city ? appliedFilters.cityId : undefined}
+              onTextChange={setCitySearch}
+              onSelect={(value) => {
+                setCitySearch(value.name);
+                update({
+                  ...appliedFilters,
+                  q: '',
+                  city: value.name,
+                  cityId: value.id,
+                  country: value.country,
+                });
+              }}
+              onCountrySelect={(value) => {
+                setCitySearch('');
+                update({
+                  ...appliedFilters,
+                  q: '',
+                  city: '',
+                  cityId: '',
+                  country: value.name,
+                });
+              }}
+            />
+            <Button type="submit" variant="primary">
+              Search
+            </Button>
+          </form>
+          <Button
+            className="catalog-filter-trigger"
+            onClick={() => {
+              setFilters(appliedFilters);
+              setFilterError('');
+              setFiltersOpen(true);
+            }}
+          >
+            <SlidersHorizontal size={16} aria-hidden="true" />
+            Filter
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                className="catalog-sort-trigger"
+                aria-label={`Sort properties: ${appliedFilters.sort === 'newest' ? 'Newest' : appliedFilters.sort === 'price_asc' ? 'Price low to high' : 'Price high to low'}`}
+              >
+                <ArrowDownUp size={16} aria-hidden="true" />
+                Sort
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" aria-label="Sort properties">
+              <DropdownMenuRadioGroup
+                value={appliedFilters.sort}
+                onValueChange={(sort) =>
+                  update({ ...appliedFilters, sort: sort as Filters['sort'] })
+                }
+              >
+                <DropdownMenuRadioItem value="newest">Newest first</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="price_asc">Price: low to high</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="price_desc">Price: high to low</DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+        <Dialog
+          open={filtersOpen}
+          onClose={() => setFiltersOpen(false)}
+          title="Filter properties"
+          drawer={mobile}
+          className="catalog-filter-dialog"
+        >
+          {filterForm}
+        </Dialog>
+
         <section className="catalog-results" aria-labelledby="catalog-results-title">
           <div className="section-heading">
             <div>
-              <h2 id="catalog-results-title">Available properties</h2>
-              <p>{loading ? 'Searching…' : `${sorted.length} homes`}</p>
+              <h2 id="catalog-results-title" ref={resultsHeading} tabIndex={-1}>
+                Available properties
+              </h2>
+              <p role="status">
+                {loading
+                  ? 'Searching…'
+                  : error
+                    ? 'Search unavailable'
+                    : `${total} ${total === 1 ? 'listing' : 'listings'} · Page ${page}`}
+              </p>
             </div>
             <Link href="/agencies" className="text-link">
               Explore builders
             </Link>
           </div>
+          {appliedLabels.length > 0 && (
+            <div className="catalog-applied" aria-label="Applied filters">
+              {appliedLabels.map((label, index) => (
+                <span key={index}>{label}</span>
+              ))}
+            </div>
+          )}
           {loading ? (
-            <div className="property-grid" aria-label="Loading properties">
+            <div className="listing-card-grid" aria-label="Loading properties">
               {Array.from({ length: 6 }, (_, i) => (
                 <div className="property-skeleton" key={i} />
               ))}
             </div>
           ) : error ? (
-            <ErrorState title="Search could not be completed">{error}</ErrorState>
+            <ErrorState title="Search could not be completed">
+              {error}
+              <Button onClick={() => setReload((value) => value + 1)}>Retry search</Button>
+            </ErrorState>
           ) : (
             <PropertyCards
               properties={sorted}
-              emptyMessage="No homes match these filters. Try a broader search."
+              emptyMessage="No properties match these filters. Try a broader search."
+            />
+          )}
+          {!loading && !error && (
+            <PaginationControls
+              page={page}
+              limit={12}
+              total={total}
+              label="properties"
+              onPageChange={changePage}
             />
           )}
         </section>

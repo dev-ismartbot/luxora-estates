@@ -14,6 +14,7 @@ export const LoginSchema = z.strictObject({
   password: z.string().min(1).max(1024),
 });
 export const AuthUserSchema = z.strictObject({
+  mfaRequired: z.boolean().optional(),
   id: z.uuid(),
   name: z.string(),
   email: EmailSchema,
