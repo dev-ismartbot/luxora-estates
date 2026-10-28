@@ -11,7 +11,7 @@ import { ApiConfig, parseApiEnvironment } from '../dist/config/config.module.js'
 import { DatabaseService } from '../dist/db/database.service.js';
 
 test('real local Drizzle transactions commit, roll back atomically and enforce statement timeout', async (t) => {
-  config({ path: ['.env.local', '.env'], quiet: true });
+  config({ path: '.env.local', quiet: true });
   // Require an explicitly local existing config; never replace hosted flags to make them pass.
   assert.equal(process.env.APP_ENV, 'local', 'Local APP_ENV is required');
   assert.equal(process.env.NODE_ENV, 'development', 'Development NODE_ENV is required');

@@ -2,7 +2,7 @@ import { config } from 'dotenv';
 import { createHash } from 'node:crypto';
 import pg from 'pg';
 
-config({ path: ['.env.local', '.env'], quiet: true });
+config({ path: '.env.local', quiet: true });
 const target = new URL(process.env.DATABASE_URL ?? '');
 if (
   process.env.APP_ENV !== 'local' ||

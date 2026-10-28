@@ -2,7 +2,7 @@ import { config } from 'dotenv';
 import { Client } from 'pg';
 import fs from 'node:fs/promises';
 
-config({ path: ['.env.local', '.env'], quiet: true });
+config({ path: '.env.local', quiet: true });
 let client;
 try {
   const target = new URL(process.env.DATABASE_URL);

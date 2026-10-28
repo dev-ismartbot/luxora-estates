@@ -11,7 +11,7 @@ cp -n apps/api/.env.example apps/api/.env.local
 cp -n apps/web/.env.example apps/web/.env.local
 ```
 
-If files already exist, compare them with the examples and add missing settings individually. The API reads `.env.local` before `.env`; shell/platform values override both. The web app uses Next.js environment loading. Restart local processes after configuration changes.
+If files already exist, compare them with the examples and add missing settings individually. The API and local helpers read only `.env.local` by default; `.env` is not loaded. Shell/platform values take precedence. The web app uses Next.js environment loading. Restart local processes after configuration changes.
 
 1. Set the API `DATABASE_URL` to the local PostgreSQL database named `luxora_estates_local`. The local runtime rejects hosted databases. URL-encode special characters in the password.
 2. Configure `JWT_SECRET` with at least 32 random characters and set `AUTH_ENABLED=true` when authentication is needed. The existing `pnpm auth:setup:local` command can prepare local authentication. Newsletter signing also requires `JWT_SECRET`.
@@ -24,11 +24,11 @@ The browser Geoapify key is optional for homepage location lookup. The city dire
 
 ## Hosted client demo: Vercel and Render
 
-Use `apps/web/.env.production.example` for Vercel and `apps/api/.env.production.example` for Render. The supplied Luxora URLs are public examples based on the addresses given in this chat; confirm them before using the templates. These files are examples only and are not loaded automatically.
+The repository keeps one template per app: `apps/web/.env.example` and `apps/api/.env.example`. These document local defaults; do not import them unchanged into hosting. Separate production/demo templates were removed to reduce confusion. Configure hosted values in the hosting dashboards.
 
-On Render, replace and uncomment the required database, JWT and Supabase media values before importing. `APP_ENV=prod` and `NODE_ENV=production` select the hosted runtime. The template keeps Razorpay in test mode and uses the Resend demo sender. Select the target environment when importing into hosting dashboards. Add provider keys only for features you will demonstrate.
+On Render, set `APP_ENV=prod`, `NODE_ENV=production`, `HOST=0.0.0.0`, `FRONTEND_URL` to the HTTPS website origin, and the hosted database, JWT, TLS and Supabase media settings. Configure `AUTH_ENABLED=true` and `AUTH_COOKIE_SAME_SITE=lax` for the website auth proxy. Set Google callback to the website callback below. Keep Razorpay in test mode for demonstrations. Add actual provider credentials only for features you will demonstrate.
 
-On Vercel, import the public frontend settings and use the production build. Next.js/Vercel manages `NODE_ENV`; do not put backend secrets in frontend variables. Public-variable changes require a new frontend build. Hosted Google authentication uses the website callback `https://luxora-estates-eta.vercel.app/api/auth/google/callback`. API-only LinkedIn OAuth retains the API host callback.
+On Vercel, set `APP_ENV=prod`, `NEXT_PUBLIC_API_URL=https://luxora-estates-api.onrender.com/api/v1` and `NEXT_PUBLIC_AUTH_TRANSPORT=same-origin`, and use the production build. Confirm the API URL matches your service. Next.js/Vercel manages `NODE_ENV`; do not put backend secrets in frontend variables. Public-variable changes require a new frontend build. Hosted Google authentication uses the website callback `https://luxora-estates-eta.vercel.app/api/auth/google/callback`. API-only LinkedIn OAuth retains the API host callback.
 
 Chat messages use the website's `/api/chat` streaming adapter. It forwards to the existing `NEXT_PUBLIC_API_URL` API base and returns the host-only visitor cookie on the website's own origin, so guest follow-ups work even when third-party cookies are blocked. No additional key or environment variable is needed. Deploy the frontend change to activate it; existing Render conversation signing, ownership checks and cookie security remain authoritative. Previously cached guest direct-API conversations reset once on this transport update because their visitor cookie belonged to the API host. Signed-in conversation caches remain valid. New conversations persist across page reloads. The adapter allows 120 seconds at the hosting-function boundary while preserving the API's 90-second deadline; validate streaming on the selected hosting plan during release acceptance.
 

@@ -17,7 +17,7 @@ if (
 )
   throw new Error('Unknown location importer option.');
 const positional = args.filter((arg) => !arg.startsWith('--'));
-config({ path: envFile ? resolve(envFile) : ['.env.local', '.env'], quiet: true });
+config({ path: envFile ? resolve(envFile) : '.env.local', quiet: true });
 const directory = resolve(positional[0] ?? '../../.artifacts/geonames');
 const sourceFile = positional[1] ?? 'cities500.txt';
 if (!/^[A-Za-z0-9_-]+\.txt$/.test(sourceFile))

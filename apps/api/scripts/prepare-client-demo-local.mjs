@@ -6,7 +6,7 @@ import { config } from 'dotenv';
 import { Client } from 'pg';
 import { format } from 'prettier';
 
-if (process.argv[2] !== 'export-builders') config({ path: ['.env.local', '.env'], quiet: true });
+if (process.argv[2] !== 'export-builders') config({ path: '.env.local', quiet: true });
 
 const apiRoot = process.cwd();
 const projectRoot = resolve(apiRoot, '../..');
