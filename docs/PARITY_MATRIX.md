@@ -393,3 +393,7 @@ VERIFIED LOCALLY for the implemented directory workflow: internal city IDs, GeoN
 ### Builder request tracking — 2026-10-24
 
 Added persisted `to_contact`, `contacted`, and `finished` statuses to both enquiry and appointment records. Builder `/requests` has status filters, all-stage counts, visible status badges and a shared select control. A builder can update only requests attached to their own non-deleted properties; status changes record `status_updated_at`. Migration `0023_viewing_request_workflow.sql` defaults existing and new records to `to_contact`. Local builds, lint/type checks and read-only DB verification passed; migration applied only to the gated local database. Owner-authenticated update behavior still needs signed-in interaction acceptance. No hosted data mutation or deployment.
+
+### Environment file simplification — 2026-10-28
+
+API runtime and local helpers load only .env.local by default; platform settings retain precedence and explicit hosted operator file selectors remain supported. One example template per app retained. Lint, types and 57 unit/HTTP tests passed; no release or provider acceptance claimed.

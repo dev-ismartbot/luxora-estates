@@ -34,7 +34,7 @@ export async function startAuthFixture(
   frontendURL = 'http://localhost:3000',
   overrides = {},
 ) {
-  config({ path: ['.env.local', '.env'], quiet: true });
+  config({ path: '.env.local', quiet: true });
   if (
     process.env.APP_ENV !== 'local' ||
     process.env.NODE_ENV !== 'development' ||

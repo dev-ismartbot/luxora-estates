@@ -4,7 +4,7 @@ import { isAbsolute, resolve, sep } from 'node:path';
 import { config } from 'dotenv';
 import { Client } from 'pg';
 
-config({ path: ['.env.local', '.env'], quiet: true });
+config({ path: '.env.local', quiet: true });
 
 const exportOnly = process.argv.includes('--export-sql');
 const exportedStatements: string[] = [];

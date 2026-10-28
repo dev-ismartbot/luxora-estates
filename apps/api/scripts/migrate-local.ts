@@ -4,7 +4,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { fileURLToPath } from 'node:url';
 
-config({ path: ['.env.local', '.env'], quiet: true });
+config({ path: '.env.local', quiet: true });
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error('DATABASE_URL is required for local migration');

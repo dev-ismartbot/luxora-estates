@@ -12,7 +12,7 @@ if (!['localhost', '127.0.0.1'].includes(new URL(frontend).hostname))
   throw new Error('Local preview origin required');
 let fixture;
 async function cleanupOrphans() {
-  config({ path: ['.env.local', '.env'], quiet: true });
+  config({ path: '.env.local', quiet: true });
   const settings = ApiEnvironmentSchema.safeParse(process.env);
   if (
     !settings.success ||
