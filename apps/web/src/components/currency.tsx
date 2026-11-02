@@ -145,7 +145,7 @@ export function Price({
       : undefined;
   return (
     <span className="price" title={title} aria-label={title ? `${text}. ${title}` : undefined}>
-      {approximate && !missing && original !== currency ? '≈ ' : ''}
+      {approximate && !missing && original !== currency && !text.includes('≈') ? '≈ ' : ''}
       {text}
     </span>
   );

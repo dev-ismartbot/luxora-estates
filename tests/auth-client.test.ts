@@ -18,6 +18,27 @@ const json = (data: unknown, status = 200) =>
     status,
     headers: { 'Content-Type': 'application/json' },
   });
+test('sign-in reminder is prepared before subscribers observe each login or OAuth exchange', async () => {
+  let prepared = false;
+  let observed = 0;
+  const fetcher: typeof fetch = async (url) =>
+    String(url).endsWith('/csrf') ? json({ csrfToken: 'csrf' }) : json(data('access'));
+  const client = createAuthClient({
+    baseUrl: 'http://local/api/v1',
+    fetcher,
+    onSignIn: () => {
+      prepared = true;
+    },
+  });
+  client.subscribe(() => {
+    assert.equal(prepared, true);
+    observed++;
+  });
+  await client.signIn('login', {});
+  prepared = false;
+  await client.exchange('code');
+  assert.equal(observed, 2);
+});
 test('simultaneous 401 responses share one refresh and each request retries once', async () => {
   let refreshes = 0;
   let protectedCalls = 0;

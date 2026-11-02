@@ -4,8 +4,29 @@ import {
   ApiEnvironmentSchema,
   WebEnvironmentSchema,
   HealthResponseSchema,
+  PropertyInputSchema,
   formatEnvironmentError,
 } from '@luxora/contracts';
+
+test('property input accepts an unlocated canonical-city listing and rejects half a coordinate pair', () => {
+  const input = {
+    title: 'Harbor Residence',
+    description: 'A completed test property.',
+    propertyType: 'Villa',
+    listingType: 'sale',
+    street: '10 Shore Road',
+    city: 'Kochi',
+    country: 'India',
+    zip: '682001',
+    bedrooms: 3,
+    bathrooms: 2,
+    features: [],
+    price: { mode: 'fixed', currency: 'INR', amount: '12500000.00' },
+    mediaIds: ['11111111-1111-4111-8111-111111111111'],
+  };
+  assert.equal(PropertyInputSchema.safeParse(input).success, true);
+  assert.equal(PropertyInputSchema.safeParse({ ...input, latitude: 9.93 }).success, false);
+});
 
 test('health is a nonsecret, strict shared envelope', () => {
   assert.deepEqual(HealthResponseSchema.parse({ data: { status: 'ok' } }), {

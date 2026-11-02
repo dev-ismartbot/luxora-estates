@@ -15,6 +15,7 @@ export function createAuthClient(options: {
   fetcher?: typeof fetch;
   onUnauthorized?: () => void;
   onOwnerChange?: () => void;
+  onSignIn?: (session: AuthSession) => void;
   withSessionLock?: <T>(work: () => Promise<T>) => Promise<T>;
 }) {
   const fetcher = options.fetcher ?? fetch;
@@ -68,10 +69,15 @@ export function createAuthClient(options: {
       cache: 'no-store',
     });
   }
-  async function accept(response: Response, expectedGeneration: number): Promise<AuthSession> {
+  async function accept(
+    response: Response,
+    expectedGeneration: number,
+    signedIn = false,
+  ): Promise<AuthSession> {
     const next = SessionSchema.parse(await decode(response));
     if (generation !== expectedGeneration)
       throw new AuthRequestError('The session changed. Please try again.', 401);
+    if (signedIn) options.onSignIn?.(next);
     publish(next);
     return next;
   }
@@ -118,12 +124,12 @@ export function createAuthClient(options: {
     async signIn(path: 'login' | 'register', body: unknown) {
       if (pendingRefresh) await pendingRefresh.catch(() => undefined);
       const current = ++generation;
-      return locked(async () => accept(await post(path, body), current));
+      return locked(async () => accept(await post(path, body), current, path === 'login'));
     },
     async exchange(code: string) {
       if (pendingRefresh) await pendingRefresh.catch(() => undefined);
       const current = ++generation;
-      return locked(async () => accept(await post('oauth/exchange', { code }), current));
+      return locked(async () => accept(await post('oauth/exchange', { code }), current, true));
     },
     async logout() {
       if (pendingRefresh) await pendingRefresh.catch(() => undefined);

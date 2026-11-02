@@ -1,5 +1,7 @@
 'use client';
 import { MediaPreview } from '../../../components/listing-media-manager';
+import Link from 'next/link';
+import { formatListingPrice } from '../../../lib/price';
 
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -93,11 +95,9 @@ function ListingSummary({ property }: { property: OwnedProperty }) {
         media
       </p>
       <p>
-        {property.price?.mode === 'fixed' || property.price?.mode === 'starting'
-          ? `${property.price.mode === 'starting' ? 'From ' : ''}${property.price.amount} ${property.price.currency}`
-          : property.price?.mode === 'range'
-            ? `${property.price.minimum}–${property.price.maximum} ${property.price.currency}`
-            : `Contact for price${property.price ? ` (${property.price.currency})` : ''}`}
+        {property.price
+          ? formatListingPrice(property.price)
+          : property.legacyPriceText || 'Price unavailable'}
       </p>
       <p className="muted">{property.description}</p>
       <Badge
@@ -133,6 +133,7 @@ export default function AdminPropertiesPage() {
   const [actionError, setActionError] = useState('');
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
+  const [preview, setPreview] = useState<OwnedProperty | null>(null);
 
   const refresh = useCallback(async () => {
     if (!session || session.user.role !== 'admin') return;
@@ -291,25 +292,31 @@ export default function AdminPropertiesPage() {
                   activeResults.map((property) => (
                     <Card className="review-card" key={property.id}>
                       <ListingSummary property={property} />
-                      <Button
-                        variant="danger"
-                        loading={busy === `delete-${property.id}`}
-                        onClick={() =>
-                          requestAction({
-                            key: `delete-${property.id}`,
-                            path: `/properties/admin/direct-delete/${property.id}`,
-                            method: 'DELETE',
-                            title: `Remove “${property.title}”?`,
-                            description:
-                              'This will hide the property from public search and release its listing allowance.',
-                            confirmLabel: 'Remove listing',
-                            variant: 'danger',
-                            supportsReason: false,
-                          })
-                        }
-                      >
-                        Remove active listing
-                      </Button>
+                      <div className="listing-actions">
+                        <Link className="button button-secondary" href={`/property/${property.id}`}>
+                          View property
+                        </Link>
+                        <Button onClick={() => setPreview(property)}>Preview</Button>
+                        <Button
+                          variant="danger"
+                          loading={busy === `delete-${property.id}`}
+                          onClick={() =>
+                            requestAction({
+                              key: `delete-${property.id}`,
+                              path: `/properties/admin/direct-delete/${property.id}`,
+                              method: 'DELETE',
+                              title: `Remove “${property.title}”?`,
+                              description:
+                                'This will hide the property from public search and release its listing allowance.',
+                              confirmLabel: 'Remove listing',
+                              variant: 'danger',
+                              supportsReason: false,
+                            })
+                          }
+                        >
+                          Remove active listing
+                        </Button>
+                      </div>
                     </Card>
                   ))
                 )}
@@ -333,6 +340,7 @@ export default function AdminPropertiesPage() {
                     <Card className="review-card" key={property.id}>
                       <ListingSummary property={property} />
                       <div className="listing-actions">
+                        <Button onClick={() => setPreview(property)}>Preview</Button>
                         <Button
                           variant="primary"
                           loading={busy === `approve-${property.id}`}
@@ -394,6 +402,9 @@ export default function AdminPropertiesPage() {
                 {requests.editRequests.map((request) => (
                   <Card className="review-card review-card-edit" key={request.requestId}>
                     <ListingSummary property={request.property} />
+                    <Button onClick={() => setPreview(request.property)}>
+                      Preview current listing
+                    </Button>
                     <h4>Proposed version</h4>
                     <div className="table-frame">
                       <table className="data-table">
@@ -519,6 +530,7 @@ export default function AdminPropertiesPage() {
                     <ListingSummary property={request.property} />
                     <p>Builder reason: {request.reason || 'No reason provided.'}</p>
                     <div className="listing-actions">
+                      <Button onClick={() => setPreview(request.property)}>Preview listing</Button>
                       <Button
                         variant="danger"
                         loading={busy === `delete-approve-${request.property.id}`}
@@ -570,6 +582,41 @@ export default function AdminPropertiesPage() {
           </>
         )}
       </div>
+      <Dialog
+        open={Boolean(preview)}
+        onClose={() => setPreview(null)}
+        title="Property preview"
+        description="Review the saved listing and its media."
+        className="property-preview-dialog"
+      >
+        {preview && (
+          <>
+            <div className="property-preview-gallery">
+              {preview.media.map((media) => (
+                <MediaPreview
+                  key={media.id}
+                  url={media.url}
+                  kind={media.kind}
+                  label={media.altText || preview.title}
+                />
+              ))}
+            </div>
+            <div className="property-preview-content">
+              <ListingSummary property={preview} />
+              {preview.features.length > 0 && (
+                <div className="property-preview-description">
+                  <h4>Features</h4>
+                  <ul>
+                    {preview.features.map((feature, index) => (
+                      <li key={index}>{feature}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          </>
+        )}
+      </Dialog>
       <Dialog
         open={pendingAction !== null}
         onClose={() => {

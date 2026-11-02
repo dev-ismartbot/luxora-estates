@@ -9,7 +9,7 @@ export default async function LoginPage({
     <AuthForm
       initialError={
         params.error === 'oauth_failed'
-          ? 'External sign-in could not be completed. Please try again.'
+          ? 'We couldn’t sign you in with Google. Please try again. If you already have an account, use the same way you signed in before.'
           : ''
       }
     />

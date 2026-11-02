@@ -10,6 +10,8 @@ export function PropertyTypeSelect({
   id,
   required,
   disabled,
+  invalid,
+  describedBy,
   options = [],
 }: {
   value: string;
@@ -17,6 +19,8 @@ export function PropertyTypeSelect({
   id?: string;
   required?: boolean;
   disabled?: boolean;
+  invalid?: boolean;
+  describedBy?: string;
   options?: string[];
 }) {
   const generated = useId();
@@ -30,6 +34,8 @@ export function PropertyTypeSelect({
         value={custom ? '__custom_type__' : value}
         required={required}
         disabled={disabled}
+        aria-invalid={invalid || undefined}
+        aria-describedby={describedBy}
         onChange={(event) => {
           const next = event.target.value;
           setCustomChosen(next === '__custom_type__');
@@ -55,6 +61,8 @@ export function PropertyTypeSelect({
           onChange={(event) => onValueChange(event.target.value)}
           required={required}
           disabled={disabled}
+          aria-invalid={invalid || undefined}
+          aria-describedby={describedBy}
         />
       )}
     </div>

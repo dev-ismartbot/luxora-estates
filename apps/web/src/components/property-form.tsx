@@ -1,35 +1,70 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   PropertyAllowanceSchema,
   PropertyInputSchema,
   PropertyPriceSchema,
   PropertySpecificationsSchema,
-  validPostcode,
-  type PropertySpecifications,
   scaleMoneyAmount,
-  z,
+  canonicalFeatures,
+  validPostcode,
   type OwnedProperty,
   type PropertyInput,
+  type PropertySpecifications,
+  z,
 } from '@luxora/contracts';
-import { PropertyTypeSelect } from './property-type-select';
-import { CityPicker } from './city-picker';
-import { AreaEditor } from './area-editor';
 import { auth } from './auth-provider';
-import { Button, Dialog, Input, Select, Textarea, useToast } from './ui';
+import { CityPicker } from './city-picker';
+import { PropertyTypeSelect } from './property-type-select';
 import { ListingMediaManager, MediaPreview, type QueuedMedia } from './listing-media-manager';
 import { uploadMedia } from '../lib/media-upload';
-import { ChevronDown } from 'lucide-react';
+import { formatListingPrice } from '../lib/price';
+import { Button, Dialog, Input, Select, Textarea, useToast } from './ui';
 
-async function data<T>(response: Response, parse: (value: unknown) => T): Promise<T> {
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.error?.message ?? 'The request could not be completed.');
-  return parse(body.data);
+type Step = 0 | 1 | 2 | 3 | 4;
+const steps = ['Property', 'Location', 'Price', 'Gallery', 'Review'] as const;
+const amenityOptions = [
+  'Pool',
+  'Gym',
+  'Parking',
+  'Garden',
+  'Lift',
+  'Security',
+  'Clubhouse',
+  'Play area',
+  'Power backup',
+  'Air conditioning',
+];
+const DraftListSchema = z.array(
+  z.object({
+    id: z.uuid(),
+    title: z.string(),
+    propertyId: z.string().nullable().optional(),
+    version: z.number(),
+  }),
+);
+const DraftSchema = z.object({
+  id: z.uuid(),
+  version: z.number(),
+  payload: z.record(z.string(), z.unknown()),
+});
+
+function message(error: unknown) {
+  return error instanceof z.ZodError
+    ? error.issues.map((issue) => `${issue.path.join(' ')}: ${issue.message}`).join(' · ')
+    : error instanceof Error
+      ? error.message
+      : 'The listing could not be submitted.';
 }
 
-function money(value: string, unit: string) {
-  return scaleMoneyAmount(value, unit === 'lakh' || unit === 'crore' ? unit : 'full');
+async function responseData<T>(
+  response: Response,
+  schema: { parse: (value: unknown) => T },
+): Promise<T> {
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error?.message ?? 'The request could not be completed.');
+  return schema.parse(body.data);
 }
 
 export function PropertyForm({
@@ -40,10 +75,71 @@ export function PropertyForm({
   propertyId?: string;
 }) {
   const toast = useToast();
-  const [publicationExpiresAt, setPublicationExpiresAt] = useState(
-    initial?.publicationExpiresAt ?? '',
-  );
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const [step, setStep] = useState<Step>(0);
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState('');
+  const [error, setError] = useState('');
+  const [showRequired, setShowRequired] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [allowance, setAllowance] = useState<z.infer<typeof PropertyAllowanceSchema> | null>(null);
+  const [allowanceError, setAllowanceError] = useState('');
+  const [allowanceLoading, setAllowanceLoading] = useState(!propertyId);
+
   const [title, setTitle] = useState(initial?.title ?? '');
+  const [description, setDescription] = useState(initial?.description ?? '');
+  const [propertyType, setPropertyType] = useState(initial?.propertyType ?? '');
+  const [bedrooms, setBedrooms] = useState(String(initial?.bedrooms ?? 0));
+  const [bathrooms, setBathrooms] = useState(String(initial?.bathrooms ?? 0));
+  const [features, setFeatures] = useState(initial?.features.join('\n') ?? '');
+  const [amenityInput, setAmenityInput] = useState('');
+  const [amenityMessage, setAmenityMessage] = useState('');
+  const selectedAmenities = canonicalFeatures(features.split('\n'));
+  const customAmenities = features
+    .split('\n')
+    .filter(
+      (value) =>
+        !amenityOptions.some(
+          (option) => canonicalFeatures([value])[0]?.toLowerCase() === option.toLowerCase(),
+        ),
+    )
+    .map((value) => value.trim())
+    .filter(Boolean);
+  function addAmenity() {
+    const value = amenityInput.trim().replace(/\s+/g, ' ');
+    if (!value) {
+      setAmenityMessage('Enter an amenity to add.');
+      return;
+    }
+    const normalized = canonicalFeatures([value])[0] ?? value;
+    if (selectedAmenities.some((item) => item.toLowerCase() === normalized.toLowerCase())) {
+      setAmenityMessage('That amenity is already added.');
+      return;
+    }
+    setFeatures([...features.split('\n').filter((item) => item.trim()), normalized].join('\n'));
+    setAmenityInput('');
+    setAmenityMessage('Amenity added.');
+  }
+  const [street, setStreet] = useState(initial?.street ?? '');
+  const [city, setCity] = useState(initial?.city ?? '');
+  const [cityId, setCityId] = useState(initial?.cityId ?? '');
+  const [country, setCountry] = useState(initial?.country ?? '');
+  const [zip, setZip] = useState(initial?.zip ?? '');
+  const [priceMode, setPriceMode] = useState<NonNullable<OwnedProperty['price']>['mode']>(
+    initial?.price?.mode ?? 'fixed',
+  );
+  const [currency, setCurrency] = useState(initial?.price?.currency ?? 'INR');
+  const [unit, setUnit] = useState<'full' | 'lakh' | 'crore'>('full');
+  const [amount, setAmount] = useState(
+    initial?.price && 'amount' in initial.price ? initial.price.amount : '',
+  );
+  const [minimum, setMinimum] = useState(
+    initial?.price && 'minimum' in initial.price ? initial.price.minimum : '',
+  );
+  const [maximum, setMaximum] = useState(
+    initial?.price && 'maximum' in initial.price ? initial.price.maximum : '',
+  );
   const [specifications, setSpecifications] = useState<PropertySpecifications>(
     initial?.specifications ?? {
       areas: [],
@@ -51,329 +147,312 @@ export function PropertyForm({
       verificationStatus: 'unverified',
     },
   );
-  const hasInitialSpecs = Boolean(
-    initial?.publicationExpiresAt ||
-    initial?.specifications?.areas?.length ||
-    initial?.specifications?.floor !== undefined ||
-    initial?.specifications?.totalFloors !== undefined ||
-    initial?.specifications?.parkingSpaces !== undefined ||
-    initial?.specifications?.furnishing ||
-    initial?.specifications?.tenure ||
-    initial?.specifications?.constructionStatus ||
-    initial?.specifications?.possessionDate ||
-    initial?.specifications?.yearBuilt ||
-    initial?.specifications?.sourceUrl ||
-    initial?.specifications?.sourceReference ||
-    (initial?.specifications?.addressVisibility &&
-      initial.specifications.addressVisibility !== 'exact'),
-  );
-  const [showSpecifications, setShowSpecifications] = useState(hasInitialSpecs);
-  const filledSpecsCount = [
-    Boolean(publicationExpiresAt),
-    specifications.areas.length > 0,
-    specifications.floor !== undefined,
-    specifications.totalFloors !== undefined,
-    specifications.parkingSpaces !== undefined,
-    Boolean(specifications.furnishing),
-    Boolean(specifications.tenure),
-    Boolean(specifications.constructionStatus),
-    Boolean(specifications.possessionDate),
-    specifications.yearBuilt !== undefined,
-    specifications.addressVisibility === 'approximate',
-    Boolean(specifications.sourceUrl),
-    Boolean(specifications.sourceReference),
-  ].filter(Boolean).length;
-  const [inventory, setInventory] = useState<{
-    organizations: { id: string; name: string }[];
-    developments: { id: string; name: string; organizationId: string }[];
-    assets: { id: string; reference: string; organizationId: string }[];
-  }>({ organizations: [], developments: [], assets: [] });
-  const [organizationId, setOrganizationId] = useState(initial?.organizationId ?? '');
-  const [target, setTarget] = useState(
-    initial?.assetId
+  const [mediaIds, setMediaIds] = useState(initial?.media.map((item) => item.id) ?? []);
+  const [files, setFiles] = useState<QueuedMedia[]>([]);
+  const [mediaOrder, setMediaOrder] = useState(initial?.media.map((item) => item.id) ?? []);
+  const [rightsConfirmed, setRightsConfirmed] = useState(false);
+  const [drafts, setDrafts] = useState<z.infer<typeof DraftListSchema>>([]);
+  const [draftId, setDraftId] = useState('');
+  const [draftVersion, setDraftVersion] = useState<number>();
+  const [draftExtras, setDraftExtras] = useState<{
+    organizationId?: string;
+    target?: string;
+    publicationExpiresAt?: string;
+  }>({
+    organizationId: initial?.organizationId ?? undefined,
+    target: initial?.assetId
       ? `asset:${initial.assetId}`
       : initial?.developmentId
         ? `development:${initial.developmentId}`
-        : '',
-  );
-  const [draftId, setDraftId] = useState('');
-  const [draftVersion, setDraftVersion] = useState<number>();
-  const [drafts, setDrafts] = useState<{ id: string; title: string; version: number }[]>([]);
-  const [draftMessage, setDraftMessage] = useState('');
-  const [draftBusy, setDraftBusy] = useState(false);
+        : undefined,
+    publicationExpiresAt: initial?.publicationExpiresAt ?? undefined,
+  });
   const [selectedDraft, setSelectedDraft] = useState('');
+  const [draftBusy, setDraftBusy] = useState(false);
+  const [draftMessage, setDraftMessage] = useState('');
   const [deleteDraftOpen, setDeleteDraftOpen] = useState(false);
-  const [deleteDraftError, setDeleteDraftError] = useState('');
-  const refreshDrafts = useCallback(async () => {
-    try {
-      setDrafts(
-        await data(
-          await auth.request('/inventory/drafts'),
-          (value) => value as { id: string; title: string; version: number }[],
-        ),
-      );
-    } catch {
-      setDraftMessage('Drafts are temporarily unavailable.');
-    }
-  }, []);
-  useEffect(() => {
-    void auth
-      .request('/inventory')
-      .then((response) => data(response, (value) => value as typeof inventory))
-      .then(setInventory)
-      .catch(() => undefined);
-    void refreshDrafts();
-  }, [refreshDrafts]);
-  function fields() {
-    return {
-      title,
-      description,
-      propertyType,
-      street,
-      city,
-      cityId,
-      country,
-      zip,
-      bedrooms,
-      bathrooms,
-      features,
-      priceMode,
-      currency,
-      amount,
-      minimum,
-      maximum,
-      unit,
-      specifications,
-      publicationExpiresAt,
-      organizationId,
-      target,
-    };
-  }
-  async function saveDraft() {
-    if (draftBusy || busy) return;
-    setDraftBusy(true);
-    try {
-      const id = draftId || crypto.randomUUID();
-      const saved = await data(
-        await auth.request(`/inventory/drafts/${id}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            title: title || 'Untitled listing',
-            propertyId,
-            payload: fields(),
-            version: draftVersion,
-          }),
-        }),
-        (value) => value as { id: string; version: number },
-      );
-      setDraftId(saved.id);
-      setSelectedDraft(saved.id);
-      setDraftVersion(saved.version);
-      setDraftMessage(
-        'Draft saved. Files stay on this device; reselect them when resuming elsewhere.',
-      );
-      await refreshDrafts();
-    } catch (reason) {
-      setDraftMessage(reason instanceof Error ? reason.message : 'Draft could not be saved.');
-    } finally {
-      setDraftBusy(false);
-    }
-  }
-  async function resumeDraft(id: string) {
-    if (draftBusy || busy) return;
-    setDraftBusy(true);
-    try {
-      const saved = await data(
-        await auth.request(`/inventory/drafts/${id}`),
-        (value) => value as { id: string; version: number; payload: ReturnType<typeof fields> },
-      );
-      const v = saved.payload;
-      setPublicationExpiresAt(v.publicationExpiresAt ?? '');
-      setTitle(v.title ?? '');
-      setDescription(v.description ?? '');
-      setPropertyType(v.propertyType ?? '');
-      setStreet(v.street ?? '');
-      setCity(v.city ?? '');
-      setCityId(v.cityId ?? '');
-      setCountry(v.country ?? '');
-      setZip(v.zip ?? '');
-      setBedrooms(v.bedrooms ?? '0');
-      setBathrooms(v.bathrooms ?? '0');
-      setFeatures(v.features ?? '');
-      setPriceMode(v.priceMode ?? 'fixed');
-      setCurrency(v.currency ?? 'INR');
-      setAmount(v.amount ?? '');
-      setMinimum(v.minimum ?? '');
-      setMaximum(v.maximum ?? '');
-      setUnit(v.unit ?? 'rupee');
-      setSpecifications(PropertySpecificationsSchema.parse(v.specifications ?? {}));
-      if (
-        v.publicationExpiresAt ||
-        v.specifications?.areas?.length ||
-        v.specifications?.floor !== undefined ||
-        v.specifications?.totalFloors !== undefined ||
-        v.specifications?.parkingSpaces !== undefined ||
-        v.specifications?.furnishing ||
-        v.specifications?.tenure ||
-        v.specifications?.constructionStatus ||
-        v.specifications?.possessionDate ||
-        v.specifications?.yearBuilt ||
-        v.specifications?.sourceUrl ||
-        v.specifications?.sourceReference ||
-        (v.specifications?.addressVisibility && v.specifications.addressVisibility !== 'exact')
-      ) {
-        setShowSpecifications(true);
-      }
-      setOrganizationId(v.organizationId ?? '');
-      setTarget(v.target ?? '');
-      setDraftId(id);
-      setDraftVersion(saved.version);
-      setDraftMessage('Draft restored. Add media before submitting.');
-    } catch {
-      setDraftMessage('This draft could not be restored.');
-    } finally {
-      setDraftBusy(false);
-    }
-  }
-  async function deleteSavedDraft() {
-    if (!selectedDraft || draftBusy) return;
-    setDraftBusy(true);
-    setDeleteDraftError('');
-    try {
-      const response = await auth.request(`/inventory/drafts/${selectedDraft}`, {
-        method: 'DELETE',
-      });
-      if (!response.ok) await data(response, (value) => value);
-      setDrafts((current) => current.filter((item) => item.id !== selectedDraft));
-      if (draftId === selectedDraft) {
-        setDraftId('');
-        setDraftVersion(undefined);
-      }
-      setSelectedDraft('');
-      setDeleteDraftOpen(false);
-      setDraftMessage('Saved draft deleted. The fields currently on this page have been kept.');
-    } catch (reason) {
-      setDeleteDraftError(reason instanceof Error ? reason.message : 'Draft could not be deleted.');
-    } finally {
-      setDraftBusy(false);
-    }
-  }
-  const linkage = {
-    organizationId: organizationId || undefined,
-    assetId: target.startsWith('asset:') ? target.slice(6) : undefined,
-    developmentId: target.startsWith('development:') ? target.slice(12) : undefined,
-  };
 
-  const [description, setDescription] = useState(initial?.description ?? '');
-  const [propertyType, setPropertyType] = useState(initial?.propertyType ?? '');
-  const [street, setStreet] = useState(initial?.street ?? '');
-  const [city, setCity] = useState(initial?.city ?? '');
-  const [cityId, setCityId] = useState(initial?.cityId ?? '');
-  const [country, setCountry] = useState(initial?.country ?? '');
-  const [zip, setZip] = useState(initial?.zip ?? '');
-  const [bedrooms, setBedrooms] = useState(String(initial?.bedrooms ?? 0));
-  const [bathrooms, setBathrooms] = useState(String(initial?.bathrooms ?? 0));
-  const [features, setFeatures] = useState(initial?.features.join('\n') ?? '');
-  const initialPrice = initial?.price;
-  const [priceMode, setPriceMode] = useState(initialPrice?.mode ?? 'fixed');
-  const [currency, setCurrency] = useState(initialPrice?.currency ?? 'INR');
-  const [amount, setAmount] = useState(
-    initialPrice && 'amount' in initialPrice ? initialPrice.amount : '',
-  );
-  const [minimum, setMinimum] = useState(
-    initialPrice && 'minimum' in initialPrice ? initialPrice.minimum : '',
-  );
-  const [maximum, setMaximum] = useState(
-    initialPrice && 'maximum' in initialPrice ? initialPrice.maximum : '',
-  );
-  const [unit, setUnit] = useState('rupee');
-  const [mediaIds, setMediaIds] = useState(initial?.media.map((item) => item.id) ?? []);
-  const [newFiles, setNewFiles] = useState<QueuedMedia[]>([]);
-  const [mediaOrder, setMediaOrder] = useState(initial?.media.map((item) => item.id) ?? []);
-  const [rightsConfirmed, setRightsConfirmed] = useState(false);
-  const uploadAbort = useRef<AbortController | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [progress, setProgress] = useState('');
-  const [error, setError] = useState('');
-  const [previewOpen, setPreviewOpen] = useState(false);
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const errorRef = useRef<HTMLParagraphElement>(null);
-  useEffect(() => {
-    if (error) errorRef.current?.focus();
-  }, [error]);
-  const [allowance, setAllowance] = useState<{
-    limit: number;
-    used: number;
-    remaining: number;
-  } | null>(null);
-  const [allowanceError, setAllowanceError] = useState('');
-  const [allowanceLoading, setAllowanceLoading] = useState(!propertyId);
+  async function refreshDrafts() {
+    try {
+      const result = await responseData(await auth.request('/inventory/drafts'), DraftListSchema);
+      setDrafts(result.filter((draft) => (draft.propertyId || '') === (propertyId || '')));
+    } catch {
+      setDraftMessage('Saved drafts are unavailable. Try again later.');
+    }
+  }
 
   useEffect(() => {
-    if (propertyId) return;
     let active = true;
     void auth
-      .request('/properties/my-allowance')
-      .then((response) => data(response, (value) => PropertyAllowanceSchema.parse(value)))
-      .then((value) => {
-        if (active) setAllowance(value);
-      })
-      .catch((reason: unknown) => {
+      .request('/inventory/drafts')
+      .then((response) => responseData(response, DraftListSchema))
+      .then((result) => {
         if (active)
-          setAllowanceError(
-            reason instanceof Error ? reason.message : 'Listing allowance is unavailable.',
-          );
+          setDrafts(result.filter((draft) => (draft.propertyId || '') === (propertyId || '')));
       })
-      .finally(() => {
-        if (active) setAllowanceLoading(false);
+      .catch(() => {
+        if (active) setDraftMessage('Saved drafts are unavailable. Try again later.');
       });
     return () => {
       active = false;
     };
   }, [propertyId]);
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (draftBusy || busy) return;
-    setBusy(true);
-    setError('');
-    setFieldErrors({});
-    setProgress('');
+  async function saveDraft() {
+    if (busy || draftBusy) return;
+    setDraftBusy(true);
     try {
-      if (!cityId)
-        throw new Error(
-          'Select the property city, region and country from the location suggestions.',
-        );
-      if (!propertyId && (!allowance || allowance.remaining < 1))
-        throw new Error(
-          allowanceError || 'No listing slot is available. Contact support or check your plan.',
-        );
-      if (mediaIds.length + newFiles.filter((item) => !item.mediaId).length > 15)
-        throw new Error('A listing can have up to 15 media files.');
+      const id = draftId || crypto.randomUUID();
+      const saved = await responseData(
+        await auth.request(`/inventory/drafts/${id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: title.trim() || 'Untitled listing',
+            propertyId,
+            version: draftVersion,
+            payload: {
+              ...draftExtras,
+              title,
+              description,
+              propertyType,
+              bedrooms,
+              bathrooms,
+              features,
+              amenityInput,
+              street,
+              city,
+              cityId,
+              country,
+              zip,
+              priceMode,
+              currency,
+              unit,
+              amount,
+              minimum,
+              maximum,
+              specifications,
+            },
+          }),
+        }),
+        DraftSchema,
+      );
+      setDraftId(saved.id);
+      setDraftVersion(saved.version);
+      setSelectedDraft(saved.id);
+      setDraftMessage(
+        'Draft saved. Photos and videos are not saved in drafts; add them again when you resume.',
+      );
+      await refreshDrafts();
+    } catch (reason) {
+      setDraftMessage(message(reason));
+    } finally {
+      setDraftBusy(false);
+    }
+  }
+
+  async function resumeDraft() {
+    if (!selectedDraft || busy || draftBusy) return;
+    setDraftBusy(true);
+    try {
+      const saved = await responseData(
+        await auth.request(`/inventory/drafts/${selectedDraft}`),
+        DraftSchema,
+      );
+      const v = saved.payload;
+      const str = (key: string, fallback = '') =>
+        typeof v[key] === 'string' ? (v[key] as string) : fallback;
+      const specs = PropertySpecificationsSchema.safeParse(v.specifications ?? {});
+      if (!specs.success)
+        throw new Error('This draft contains invalid specifications and could not be restored.');
+      const mode = str('priceMode', 'fixed');
+      const draftCurrency = str('currency', 'INR');
+      if (
+        !['fixed', 'starting', 'range', 'contact'].includes(mode) ||
+        !['INR', 'USD', 'EUR', 'GBP', 'AED'].includes(draftCurrency)
+      )
+        throw new Error('This draft contains an unsupported price or currency.');
+      setTitle(str('title'));
+      setDescription(str('description'));
+      setPropertyType(str('propertyType'));
+      setBedrooms(str('bedrooms', '0'));
+      setBathrooms(str('bathrooms', '0'));
+      setFeatures(str('features'));
+      setAmenityInput(str('amenityInput'));
+      setAmenityMessage('');
+      setStreet(str('street'));
+      setCity(str('city'));
+      setCityId(str('cityId'));
+      setCountry(str('country'));
+      setZip(str('zip'));
+      setPriceMode(mode as typeof priceMode);
+      setCurrency(draftCurrency as typeof currency);
+      const draftUnit = str('unit', 'full');
+      setUnit(draftUnit === 'lakh' || draftUnit === 'crore' ? draftUnit : 'full');
+      setAmount(str('amount'));
+      setMinimum(str('minimum'));
+      setMaximum(str('maximum'));
+      setSpecifications(specs.data);
+      setDraftExtras({
+        organizationId: str('organizationId') || undefined,
+        target: str('target') || undefined,
+        publicationExpiresAt: str('publicationExpiresAt') || undefined,
+      });
+      setFiles([]);
+      setMediaIds(initial?.media.map((item) => item.id) ?? []);
+      setMediaOrder(initial?.media.map((item) => item.id) ?? []);
+      setRightsConfirmed(false);
+      setDraftId(saved.id);
+      setDraftVersion(saved.version);
+      setStep(0);
+      setShowRequired(false);
+      setError('');
+      setDraftMessage('Draft restored. Add any new photos and videos again before submitting.');
+    } catch (reason) {
+      setDraftMessage(message(reason));
+    } finally {
+      setDraftBusy(false);
+    }
+  }
+
+  async function deleteDraft() {
+    if (!selectedDraft || draftBusy) return;
+    setDraftBusy(true);
+    try {
+      const response = await auth.request(`/inventory/drafts/${selectedDraft}`, {
+        method: 'DELETE',
+      });
+      if (!response.ok) throw new Error('The draft could not be deleted.');
+      if (draftId === selectedDraft) {
+        setDraftId('');
+        setDraftVersion(undefined);
+      }
+      setSelectedDraft('');
+      setDeleteDraftOpen(false);
+      setDraftMessage('Draft deleted. The details on this page are unchanged.');
+      await refreshDrafts();
+    } catch (reason) {
+      setDraftMessage(message(reason));
+    } finally {
+      setDraftBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    if (propertyId) return;
+    let live = true;
+    auth
+      .request('/properties/my-allowance')
+      .then((response) => responseData(response, PropertyAllowanceSchema))
+      .then((value) => {
+        if (live) setAllowance(value);
+      })
+      .catch((reason: unknown) => {
+        if (live) setAllowanceError(message(reason));
+      })
+      .finally(() => {
+        if (live) setAllowanceLoading(false);
+      });
+    return () => {
+      live = false;
+    };
+  }, [propertyId]);
+
+  useEffect(() => {
+    if (error) errorRef.current?.focus();
+  }, [error]);
+
+  function validate(next: Step) {
+    if (next >= 1) {
+      if (amenityInput.trim()) throw new Error('Add the amenity you entered before continuing.');
+      if (!title.trim() || !description.trim() || !propertyType.trim())
+        throw new Error('Add a title, description and property type.');
+      if (
+        !bedrooms.trim() ||
+        !bathrooms.trim() ||
+        !Number.isInteger(Number(bedrooms)) ||
+        Number(bedrooms) < 0 ||
+        !Number.isInteger(Number(bathrooms)) ||
+        Number(bathrooms) < 0
+      )
+        throw new Error('Enter valid bedroom and bathroom counts.');
+    }
+    if (next >= 2 && (!street.trim() || !cityId || !country.trim()))
+      throw new Error('Enter a street address and select a city from the suggestions.');
+    if (next >= 2 && !validPostcode(country, zip))
+      throw new Error('Check the postal code for the selected country.');
+    if (next >= 3) price();
+    if (next >= 4) {
+      if (mediaOrder.length < 1) throw new Error('Add at least one photograph.');
       const hasImage =
         initial?.media.some((item) => mediaIds.includes(item.id) && item.kind === 'image') ||
-        newFiles.some(
+        files.some(
           (item) =>
             item.file.type.startsWith('image/') &&
             (!item.mediaId || mediaIds.includes(item.mediaId)),
         );
-      if (!hasImage) throw new Error('Add at least one image to the listing.');
-      if (newFiles.length && !rightsConfirmed)
-        throw new Error('Confirm that you are authorized to publish the uploaded media.');
-      const price =
-        priceMode === 'contact'
-          ? { mode: 'contact' as const, currency }
-          : priceMode === 'range'
-            ? {
-                mode: 'range' as const,
-                currency,
-                minimum: money(minimum, unit),
-                maximum: money(maximum, unit),
-              }
-            : { mode: priceMode as 'fixed' | 'starting', currency, amount: money(amount, unit) };
-      const validPrice = PropertyPriceSchema.parse(price);
-      const draftInput = {
+      if (!hasImage) throw new Error('Add at least one photograph.');
+      if (files.length > 0 && !rightsConfirmed)
+        throw new Error('Confirm your right to publish these files.');
+    }
+  }
+
+  function price() {
+    const convert = (value: string) => scaleMoneyAmount(value, currency === 'INR' ? unit : 'full');
+    return PropertyPriceSchema.parse(
+      priceMode === 'contact'
+        ? { mode: 'contact', currency }
+        : priceMode === 'range'
+          ? { mode: 'range', currency, minimum: convert(minimum), maximum: convert(maximum) }
+          : { mode: priceMode, currency, amount: convert(amount) },
+    );
+  }
+
+  let displayedPrice = 'Price not set';
+  if (step === 4) {
+    try {
+      const value = price();
+      displayedPrice = formatListingPrice(value);
+    } catch {
+      /* The review stage validates price before entry. */
+    }
+  }
+
+  function go(next: Step) {
+    try {
+      if (next > step) setShowRequired(true);
+      if (next > step) validate(next);
+      setError('');
+      setShowRequired(false);
+      setStep(next);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (reason) {
+      setError(message(reason));
+    }
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || draftBusy) return;
+    if (step !== 4) {
+      go((step + 1) as Step);
+      return;
+    }
+    try {
+      setShowRequired(true);
+      validate(4);
+    } catch (reason) {
+      setError(message(reason));
+      return;
+    }
+    if (!propertyId && (!allowance || allowance.remaining < 1)) {
+      setError(allowanceError || 'No listing slot is available. Check your plan.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      const base = {
         title,
         description,
         propertyType,
@@ -389,714 +468,474 @@ export function PropertyForm({
           .split('\n')
           .map((value) => value.trim())
           .filter(Boolean),
-        price: validPrice,
-        publicationExpiresAt: publicationExpiresAt || undefined,
-        specifications,
-        ...linkage,
+        price: price(),
+        specifications: PropertySpecificationsSchema.parse(specifications),
+        ...(draftExtras.organizationId ? { organizationId: draftExtras.organizationId } : {}),
+        ...(draftExtras.target?.startsWith('asset:')
+          ? { assetId: draftExtras.target.slice(6) }
+          : {}),
+        ...(draftExtras.target?.startsWith('development:')
+          ? { developmentId: draftExtras.target.slice(12) }
+          : {}),
+        ...(draftExtras.publicationExpiresAt || initial?.publicationExpiresAt
+          ? {
+              publicationExpiresAt:
+                draftExtras.publicationExpiresAt || initial?.publicationExpiresAt || undefined,
+            }
+          : {}),
       };
-      // Validate listing fields before uploading bytes. Coordinates are optional.
+      // Validate all authored fields before any upload is attempted.
       z.object(PropertyInputSchema.shape)
         .omit({ mediaIds: true, latitude: true, longitude: true })
-        .parse(draftInput);
+        .parse(base);
       if (!validPostcode(country, zip))
         throw new Error('Check the postal code for the selected country.');
+      if (mediaOrder.length > 15) throw new Error('A listing supports at most 15 files.');
+      const controller = new AbortController();
+      abortRef.current = controller;
+      const resolved = new Map(
+        files.filter((file) => file.mediaId).map((file) => [file.key, file.mediaId!]),
+      );
+      for (const [index, file] of files.entries()) {
+        if (file.mediaId) continue;
+        setProgress(`Uploading ${index + 1} of ${files.length} files`);
+        const uploaded = await uploadMedia(
+          file.file,
+          'property-media',
+          (percent) => {
+            setFiles((current) =>
+              current.map((item) =>
+                item.key === file.key ? { ...item, progress: percent, error: undefined } : item,
+              ),
+            );
+          },
+          controller.signal,
+        );
+        resolved.set(file.key, uploaded.mediaId);
+        setMediaIds((current) =>
+          current.includes(uploaded.mediaId) ? current : [...current, uploaded.mediaId],
+        );
+        setFiles((current) =>
+          current.map((item) =>
+            item.key === file.key ? { ...item, mediaId: uploaded.mediaId } : item,
+          ),
+        );
+      }
+      for (const file of files) {
+        const id = resolved.get(file.key);
+        if (!id) continue;
+        const response = await auth.request(`/media/${id}/metadata`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            altText: file.altText || title,
+            caption: file.caption || '',
+            category:
+              file.category ?? (file.file.type.startsWith('video/') ? 'video_tour' : 'other'),
+            rightsConfirmed,
+          }),
+        });
+        if (!response.ok) throw new Error('Media details could not be saved. Retry submission.');
+      }
       const point =
         initial &&
         street === initial.street &&
         city === initial.city &&
+        cityId === (initial.cityId ?? '') &&
         country === initial.country &&
         zip === initial.zip &&
         initial.latitude !== null &&
         initial.longitude !== null
           ? { latitude: initial.latitude, longitude: initial.longitude }
           : {};
-      const readyMedia = [...mediaIds];
-      const resolvedIds = new Map(
-        newFiles.filter((item) => item.mediaId).map((item) => [item.key, item.mediaId!]),
-      );
-      uploadAbort.current = new AbortController();
-      const pendingFiles = newFiles.filter((item) => !item.mediaId);
-      if (pendingFiles.length) {
-        for (const [index, entry] of pendingFiles.entries()) {
-          setProgress(`Uploading file ${index + 1} of ${pendingFiles.length}…`);
-          let uploaded;
-          try {
-            uploaded = await uploadMedia(
-              entry.file,
-              'property-media',
-              (percent) =>
-                setNewFiles((current) =>
-                  current.map((item) =>
-                    item.key === entry.key
-                      ? { ...item, progress: percent, error: undefined }
-                      : item,
-                  ),
-                ),
-              uploadAbort.current.signal,
-            );
-          } catch (reason) {
-            setNewFiles((current) =>
-              current.map((item) =>
-                item.key === entry.key
-                  ? { ...item, error: reason instanceof Error ? reason.message : 'Upload failed.' }
-                  : item,
-              ),
-            );
-            throw reason;
-          }
-          resolvedIds.set(entry.key, uploaded.mediaId);
-          readyMedia.push(uploaded.mediaId);
-          setMediaIds((current) =>
-            current.includes(uploaded.mediaId) ? current : [...current, uploaded.mediaId],
-          );
-          setNewFiles((current) =>
-            current.map((item) =>
-              item.file === entry.file ? { ...item, mediaId: uploaded.mediaId } : item,
-            ),
-          );
-        }
-        setMediaIds(readyMedia);
-      }
-      for (const entry of newFiles)
-        if (
-          entry.mediaId &&
-          mediaIds.includes(entry.mediaId) &&
-          !readyMedia.includes(entry.mediaId)
-        )
-          readyMedia.push(entry.mediaId);
-      for (const entry of newFiles) {
-        const id = resolvedIds.get(entry.key);
-        if (id) {
-          const metadata = await auth.request(`/media/${id}/metadata`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              altText: entry.altText ?? title,
-              caption: entry.caption ?? '',
-              category:
-                entry.category ?? (entry.file.type.startsWith('video/') ? 'video_tour' : 'other'),
-              rightsConfirmed,
-            }),
-          });
-          if (!metadata.ok) throw new Error('Media details could not be saved. Retry submission.');
-        }
-      }
       const input: PropertyInput = PropertyInputSchema.parse({
-        title,
-        description,
-        propertyType,
-        listingType: 'sale',
-        street,
-        city,
-        cityId,
-        country,
-        zip,
-        bedrooms: Number(bedrooms),
-        bathrooms: Number(bathrooms),
-        features: features
-          .split('\n')
-          .map((value) => value.trim())
-          .filter(Boolean),
-        price: validPrice,
-        publicationExpiresAt: publicationExpiresAt || undefined,
-        specifications,
-        ...linkage,
-        mediaIds: mediaOrder
-          .map((key) => resolvedIds.get(key) ?? key)
-          .filter((id) => readyMedia.includes(id)),
+        ...base,
+        mediaIds: mediaOrder.map((key) => resolved.get(key) ?? key),
         ...point,
       });
-      setProgress(propertyId ? 'Sending your changes for review…' : 'Submitting your listing…');
-      await data(
-        await auth.request(propertyId ? `/properties/request-edit/${propertyId}` : '/properties', {
+      setProgress(
+        propertyId ? 'Sending your changes for review' : 'Sending your property for review',
+      );
+      const response = await auth.request(
+        propertyId ? `/properties/request-edit/${propertyId}` : '/properties',
+        {
           method: propertyId ? 'PATCH' : 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(input),
-        }),
-        (value) => value,
+        },
       );
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.error?.message ?? 'The listing could not be submitted.');
+      }
       if (draftId)
         await auth
           .request(`/inventory/drafts/${draftId}`, { method: 'DELETE' })
           .catch(() => undefined);
-      toast(propertyId ? 'Edit request sent for review.' : 'Listing sent for review.', 'success');
+      toast(propertyId ? 'Changes sent for review.' : 'Property sent for review.', 'success');
       window.location.assign('/profile');
     } catch (reason) {
-      const message =
-        reason instanceof z.ZodError
-          ? reason.issues.map((issue) => `${issue.path.join(' ')}: ${issue.message}`).join(' · ')
-          : reason instanceof Error
-            ? reason.message
-            : 'The listing could not be submitted.';
-      if (reason instanceof z.ZodError)
-        setFieldErrors(
-          Object.fromEntries(reason.issues.map((issue) => [String(issue.path[0]), issue.message])),
-        );
-      setError(message);
-      toast(message, 'error');
+      const text = message(reason);
+      setError(text);
+      toast(text, 'error');
     } finally {
       setBusy(false);
-      uploadAbort.current = null;
       setProgress('');
+      abortRef.current = null;
     }
   }
 
   return (
-    <form className="property-form" onSubmit={(event) => void submit(event)}>
-      <div className="listing-workspace-toolbar">
-        <div>
-          <h2>{propertyId ? 'Update your listing' : 'Listing details'}</h2>
-          <p>Complete the details below. Save a draft to return to your work later.</p>
-        </div>
-        <div className="listing-toolbar-actions">
-          <Button disabled={busy || draftBusy} onClick={() => setPreviewOpen(true)}>
-            Preview listing
-          </Button>
-          <Button
-            variant="primary"
-            disabled={busy}
-            loading={draftBusy}
-            onClick={() => void saveDraft()}
-          >
-            Save draft
-          </Button>
-        </div>
-      </div>
-      {draftMessage && (
-        <p className="listing-draft-message" role="status">
-          {draftMessage}
+    <form
+      className="property-form property-wizard"
+      onSubmit={(event) => void submit(event)}
+      noValidate
+    >
+      <header className="property-wizard-header">
+        <p className="property-wizard-kicker">
+          LUXORA ESTATES / {propertyId ? 'EDIT PROPERTY' : 'SUBMIT A PROPERTY'}
         </p>
-      )}
-      <div className="listing-completeness" aria-label="Listing completeness">
-        {[
-          {
-            name: 'Details',
-            done: !!title.trim() && !!description.trim() && !!propertyType.trim(),
-          },
-          { name: 'Price', done: priceMode === 'contact' || !!amount || (!!minimum && !!maximum) },
-          { name: 'Location', done: !!street.trim() && !!city.trim() && !!country.trim() },
-          { name: 'Media', done: mediaOrder.length > 0 },
-        ].map((section) => (
-          <span
-            key={section.name}
-            className={section.done ? 'badge badge-success' : 'badge badge-neutral'}
-          >
-            {section.done ? '✓' : '○'} {section.name}
-          </span>
-        ))}
-      </div>
-      {drafts.filter((item) =>
-        propertyId
-          ? 'propertyId' in item && item.propertyId === propertyId
-          : !('propertyId' in item && item.propertyId),
-      ).length > 0 && (
-        <div className="listing-draft-panel">
-          <div className="listing-draft-heading">
-            <h3>Saved drafts</h3>
-            <p>Resume a saved copy or delete a draft you no longer need.</p>
-          </div>
-          <div className="listing-draft-controls">
+        <h1>
+          {propertyId
+            ? 'Shape the next chapter of your listing.'
+            : 'Introduce your property to the world.'}
+        </h1>
+        <p>
+          {propertyId
+            ? 'Changes go to our team for review. Your current listing remains visible until approved.'
+            : 'A thoughtful listing begins with the essentials. Complete each stage, then review before sending.'}
+        </p>
+      </header>
+      <div className="property-drafts">
+        <div>
+          <strong>Save your progress</strong>
+          <p>Return to your property details later. Photos and videos must be added again.</p>
+        </div>
+        <Button type="button" disabled={busy} loading={draftBusy} onClick={() => void saveDraft()}>
+          Save draft
+        </Button>
+        {drafts.length > 0 && (
+          <div className="property-drafts-controls">
             <Select
-              disabled={busy || draftBusy}
-              label="Choose a draft"
+              label="Saved drafts"
               value={selectedDraft}
+              disabled={busy || draftBusy}
               onChange={(event) => setSelectedDraft(event.target.value)}
             >
-              <option value="">Select a saved draft</option>
-              {drafts
-                .filter((item) =>
-                  propertyId
-                    ? 'propertyId' in item && item.propertyId === propertyId
-                    : !('propertyId' in item && item.propertyId),
-                )
-                .map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.title}
-                  </option>
-                ))}
+              <option value="">Choose a draft</option>
+              {drafts.map((draft) => (
+                <option key={draft.id} value={draft.id}>
+                  {draft.title}
+                </option>
+              ))}
             </Select>
             <Button
-              disabled={busy || draftBusy || !selectedDraft}
-              onClick={() => void resumeDraft(selectedDraft)}
+              type="button"
+              disabled={!selectedDraft || busy || draftBusy}
+              onClick={() => void resumeDraft()}
             >
-              Resume draft
+              Resume
             </Button>
             <Button
+              type="button"
               variant="quiet"
-              disabled={busy || draftBusy || !selectedDraft}
-              onClick={() => {
-                setDeleteDraftError('');
-                setDeleteDraftOpen(true);
-              }}
+              disabled={!selectedDraft || busy || draftBusy}
+              onClick={() => setDeleteDraftOpen(true)}
             >
-              Delete draft
+              Delete
             </Button>
           </div>
-        </div>
-      )}
+        )}
+        {draftMessage && (
+          <p role="status" className="property-drafts-message">
+            {draftMessage}
+          </p>
+        )}
+      </div>
       <Dialog
         open={deleteDraftOpen}
         onClose={() => {
           if (!draftBusy) setDeleteDraftOpen(false);
         }}
-        title="Delete saved draft"
-        description="This permanently removes the saved draft. Your published listing and the fields currently on this page will not be changed."
-        className="draft-delete-dialog"
+        title="Delete saved draft?"
+        description="This deletes the saved draft. The details currently on this page will remain."
       >
         <p>
-          <strong>{drafts.find((item) => item.id === selectedDraft)?.title}</strong>
+          <strong>{drafts.find((draft) => draft.id === selectedDraft)?.title}</strong>
         </p>
-        {deleteDraftError && (
-          <p role="alert" className="field-error">
-            {deleteDraftError}
-          </p>
-        )}
-        <div className="listing-toolbar-actions">
-          <Button disabled={draftBusy} onClick={() => setDeleteDraftOpen(false)}>
+        <div className="property-wizard-actions">
+          <Button type="button" disabled={draftBusy} onClick={() => setDeleteDraftOpen(false)}>
             Cancel
           </Button>
-          <Button variant="danger" loading={draftBusy} onClick={() => void deleteSavedDraft()}>
+          <Button
+            type="button"
+            variant="danger"
+            loading={draftBusy}
+            onClick={() => void deleteDraft()}
+          >
             Delete draft
           </Button>
         </div>
       </Dialog>
-      <section>
-        <h2>Organization and inventory</h2>
-        <p className="field-hint">
-          Link a specific asset or development offer, or leave this as an independent listing.
-        </p>
-        <a className="text-link" href="/inventory">
-          Manage organizations and developments →
-        </a>
-        <Select
-          disabled={busy}
-          label="Organization"
-          value={organizationId}
-          onChange={(event) => {
-            setOrganizationId(event.target.value);
-            setTarget('');
-          }}
-        >
-          <option value="">Independent listing</option>
-          {inventory.organizations.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.name}
-            </option>
-          ))}
-        </Select>
-        {organizationId && (
-          <Select
-            disabled={busy}
-            label="Listing represents"
-            value={target}
-            onChange={(event) => setTarget(event.target.value)}
+      <nav className="property-wizard-steps" aria-label="Submission stages">
+        {steps.map((label, index) => (
+          <button
+            key={label}
+            type="button"
+            aria-current={index === step ? 'step' : undefined}
+            onClick={() => go(index as Step)}
+            disabled={busy || index > step + 1}
           >
-            <option value="">Standalone property</option>
-            {inventory.assets
-              .filter((item) => item.organizationId === organizationId)
-              .map((item) => (
-                <option key={item.id} value={`asset:${item.id}`}>
-                  Asset · {item.reference}
-                </option>
-              ))}
-            {inventory.developments
-              .filter((item) => item.organizationId === organizationId)
-              .map((item) => (
-                <option key={item.id} value={`development:${item.id}`}>
-                  Development · {item.name}
-                </option>
-              ))}
-          </Select>
-        )}
-      </section>
-      {!propertyId && (
-        <p aria-live="polite" role={allowanceError ? 'alert' : undefined}>
-          {allowanceLoading
-            ? 'Checking listing allowance…'
-            : allowance
-              ? `${allowance.used} of ${allowance.limit} listing slots used · ${allowance.remaining} remaining.`
-              : allowanceError || 'Listing allowance is unavailable.'}
-        </p>
-      )}
-      {error && (
-        <p ref={errorRef} tabIndex={-1} className="field-error" role="alert">
-          {error}
-        </p>
-      )}
-      <section aria-labelledby="listing-details">
-        <h2 id="listing-details">Property details</h2>
-        <Input
-          disabled={busy}
-          label="Listing title"
-          error={fieldErrors.title}
-          required
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-        />
-        <Textarea
-          disabled={busy}
-          label="Description"
-          error={fieldErrors.description}
-          required
-          rows={6}
-          value={description}
-          onChange={(event) => setDescription(event.target.value)}
-        />
-        <div className="field">
-          <label htmlFor="listing-property-type">Property type</label>
-          <PropertyTypeSelect
-            id="listing-property-type"
-            value={propertyType}
-            onValueChange={setPropertyType}
-            required
-            disabled={busy}
-          />
-          {fieldErrors.propertyType && (
-            <p className="field-error" role="alert">
-              {fieldErrors.propertyType}
+            <span>{String(index + 1).padStart(2, '0')}</span>
+            {label}
+          </button>
+        ))}
+      </nav>
+      <div className="property-wizard-layout">
+        <div className="property-wizard-main">
+          {error && (
+            <p
+              ref={errorRef}
+              tabIndex={-1}
+              className="field-error property-wizard-error"
+              role="alert"
+            >
+              {error}
             </p>
           )}
-        </div>
-        <div className="form-grid">
-          <Input
-            disabled={busy}
-            label="Bedrooms"
-            error={fieldErrors.bedrooms}
-            type="number"
-            min="0"
-            step="1"
-            required
-            value={bedrooms}
-            onChange={(event) => setBedrooms(event.target.value)}
-          />
-          <Input
-            disabled={busy}
-            label="Bathrooms"
-            error={fieldErrors.bathrooms}
-            type="number"
-            min="0"
-            step="1"
-            required
-            value={bathrooms}
-            onChange={(event) => setBathrooms(event.target.value)}
-          />
-        </div>
-        <Textarea
-          disabled={busy}
-          label="Features"
-          hint="One feature per line."
-          rows={4}
-          value={features}
-          onChange={(event) => setFeatures(event.target.value)}
-        />
-      </section>
-      <section aria-labelledby="listing-price">
-        <h2 id="listing-price">Sale price</h2>
-        <Select
-          disabled={busy}
-          label="Price type"
-          value={priceMode}
-          onChange={(event) => setPriceMode(event.target.value as typeof priceMode)}
-        >
-          <option value="fixed">Fixed price</option>
-          <option value="starting">Starting from</option>
-          <option value="range">Price range</option>
-          <option value="contact">Contact for price</option>
-        </Select>
-        <Select
-          disabled={busy}
-          label="Currency"
-          value={currency}
-          onChange={(event) => {
-            setCurrency(event.target.value as typeof currency);
-            if (event.target.value !== 'INR') setUnit('rupee');
-          }}
-        >
-          {['INR', 'USD', 'EUR', 'GBP', 'AED'].map((value) => (
-            <option key={value}>{value}</option>
-          ))}
-        </Select>
-        {priceMode !== 'contact' && (
-          <Select
-            disabled={busy}
-            label="Amount units"
-            hint="Enter INR as rupees, lakhs, or crores."
-            value={unit}
-            onChange={(event) => setUnit(event.target.value)}
-          >
-            <option value="rupee">Full amount</option>
-            {currency === 'INR' && (
-              <>
-                <option value="lakh">Lakhs</option>
-                <option value="crore">Crores</option>
-              </>
-            )}
-          </Select>
-        )}
-        {priceMode === 'range' ? (
-          <div className="form-grid">
-            <Input
-              disabled={busy}
-              label="Minimum price"
-              type="number"
-              min="0.01"
-              step="0.01"
-              required
-              value={minimum}
-              onChange={(event) => setMinimum(event.target.value)}
-            />
-            <Input
-              disabled={busy}
-              label="Maximum price"
-              type="number"
-              min="0.01"
-              step="0.01"
-              required
-              value={maximum}
-              onChange={(event) => setMaximum(event.target.value)}
-            />
-          </div>
-        ) : (
-          priceMode !== 'contact' && (
-            <Input
-              disabled={busy}
-              label="Price"
-              type="number"
-              min="0.01"
-              step="0.01"
-              required
-              value={amount}
-              onChange={(event) => setAmount(event.target.value)}
-            />
-          )
-        )}
-      </section>
-      <section aria-labelledby="listing-location">
-        <h2 id="listing-location">Location</h2>
-        <Input
-          disabled={busy}
-          label="Street address"
-          error={fieldErrors.street}
-          autoComplete="street-address"
-          required
-          value={street}
-          onChange={(event) => setStreet(event.target.value)}
-        />
-        <div className="form-grid">
-          <CityPicker
-            disabled={busy}
-            label="City"
-            error={fieldErrors.city}
-            required
-            value={city}
-            cityId={cityId}
-            onTextChange={(value) => {
-              setCity(value);
-              setCityId('');
-            }}
-            onSelect={(value) => {
-              setCity(value.name);
-              setCountry(value.country);
-              setCityId(value.id);
-            }}
-          />
-          <Input
-            disabled={busy}
-            label="Country"
-            error={fieldErrors.country}
-            autoComplete="country-name"
-            required
-            value={country}
-            onChange={(event) => {
-              setCountry(event.target.value);
-              setCityId('');
-            }}
-          />
-        </div>
-        <Input
-          disabled={busy}
-          label="ZIP / postal code"
-          error={fieldErrors.zip}
-          autoComplete="postal-code"
-          value={zip}
-          onChange={(event) => setZip(event.target.value)}
-        />
-      </section>
-      <section aria-labelledby="listing-specifications" className="property-form-specifications">
-        <div className="specifications-toggle-header">
-          <div className="specifications-title-block">
-            <div className="specifications-heading-row">
-              <h2 id="listing-specifications">Specifications</h2>
-              <span className="badge badge-neutral">Optional</span>
-              {!showSpecifications && filledSpecsCount > 0 && (
-                <span className="badge badge-success">{filledSpecsCount} added</span>
-              )}
-            </div>
-            <p className="field-hint">
-              Optional structural details including floor level, area breakdown, furnishing, tenure,
-              and building timeline.
-            </p>
-          </div>
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={busy}
-            onClick={() => setShowSpecifications((current) => !current)}
-            aria-expanded={showSpecifications}
-            aria-controls="listing-specifications-content"
-            className="specifications-dropdown-button"
-          >
-            <span>{showSpecifications ? 'Hide specifications' : 'Add specifications'}</span>
-            <ChevronDown
-              className={`specifications-dropdown-icon ${showSpecifications ? 'is-open' : ''}`}
-              size={16}
-              aria-hidden="true"
-            />
-          </Button>
-        </div>
-        {showSpecifications && (
-          <div id="listing-specifications-content" className="specifications-dropdown-content">
-            <Input
-              disabled={busy}
-              label="Publication expiry (optional, UTC)"
-              type="datetime-local"
-              value={publicationExpiresAt ? publicationExpiresAt.slice(0, 16) : ''}
-              onChange={(event) =>
-                setPublicationExpiresAt(event.target.value ? `${event.target.value}:00.000Z` : '')
-              }
-              hint="The listing stops appearing publicly at this UTC time. Leave blank if no expiry is set."
-            />
-            <AreaEditor
-              disabled={busy}
-              areas={specifications.areas}
-              onChange={(areas) => setSpecifications({ ...specifications, areas })}
-            />
-            <div className="form-grid">
+          {step === 0 && (
+            <section aria-labelledby="wizard-property-title">
+              <div className="property-wizard-section-heading">
+                <span>01 / THE PROPERTY</span>
+                <h2 id="wizard-property-title">Tell its story.</h2>
+                <p>Start with the facts a buyer needs to understand the space.</p>
+              </div>
               <Input
+                label="Listing title"
+                error={showRequired && !title.trim() ? 'Enter a listing title.' : undefined}
+                required
+                value={title}
                 disabled={busy}
-                label="Floor"
-                type="number"
-                step="1"
-                value={specifications.floor ?? ''}
-                onChange={(event) =>
-                  setSpecifications({
-                    ...specifications,
-                    floor: event.target.value ? Number(event.target.value) : undefined,
-                  })
-                }
+                onChange={(event) => setTitle(event.target.value)}
+                placeholder="A clear name for your property"
               />
-              <Input
-                disabled={busy}
-                label="Total floors"
-                type="number"
-                min="1"
-                step="1"
-                value={specifications.totalFloors ?? ''}
-                onChange={(event) =>
-                  setSpecifications({
-                    ...specifications,
-                    totalFloors: event.target.value ? Number(event.target.value) : undefined,
-                  })
-                }
-              />
-              <Input
-                disabled={busy}
-                label="Parking spaces"
-                type="number"
-                min="0"
-                step="1"
-                value={specifications.parkingSpaces ?? ''}
-                onChange={(event) =>
-                  setSpecifications({
-                    ...specifications,
-                    parkingSpaces: event.target.value ? Number(event.target.value) : undefined,
-                  })
-                }
-              />
-              <Select
-                disabled={busy}
-                label="Furnishing"
-                value={specifications.furnishing ?? ''}
-                onChange={(event) =>
-                  setSpecifications({
-                    ...specifications,
-                    furnishing: (event.target.value ||
-                      undefined) as PropertySpecifications['furnishing'],
-                  })
-                }
+              <div
+                className={`field ${showRequired && !propertyType.trim() ? 'property-wizard-invalid' : ''}`}
               >
-                <option value="">Not specified</option>
-                {['unfurnished', 'part_furnished', 'furnished'].map((value) => (
-                  <option key={value} value={value}>
-                    {value.replaceAll('_', ' ')}
-                  </option>
-                ))}
-              </Select>
-              <Select
+                <label htmlFor="wizard-type">Property type</label>
+                <PropertyTypeSelect
+                  id="wizard-type"
+                  invalid={showRequired && !propertyType.trim()}
+                  describedBy={
+                    showRequired && !propertyType.trim() ? 'wizard-type-error' : undefined
+                  }
+                  value={propertyType}
+                  onValueChange={setPropertyType}
+                  required
+                  disabled={busy}
+                />
+                {showRequired && !propertyType.trim() && (
+                  <p id="wizard-type-error" className="field-error" role="alert">
+                    Select a property type.
+                  </p>
+                )}
+              </div>
+              <div className="form-grid">
+                <Input
+                  label="Bedrooms"
+                  error={
+                    showRequired &&
+                    (!bedrooms.trim() ||
+                      !Number.isInteger(Number(bedrooms)) ||
+                      Number(bedrooms) < 0)
+                      ? 'Enter a valid number.'
+                      : undefined
+                  }
+                  type="number"
+                  min="0"
+                  step="1"
+                  required
+                  value={bedrooms}
+                  disabled={busy}
+                  onChange={(event) => setBedrooms(event.target.value)}
+                />
+                <Input
+                  label="Bathrooms"
+                  error={
+                    showRequired &&
+                    (!bathrooms.trim() ||
+                      !Number.isInteger(Number(bathrooms)) ||
+                      Number(bathrooms) < 0)
+                      ? 'Enter a valid number.'
+                      : undefined
+                  }
+                  type="number"
+                  min="0"
+                  step="1"
+                  required
+                  value={bathrooms}
+                  disabled={busy}
+                  onChange={(event) => setBathrooms(event.target.value)}
+                />
+              </div>
+              <Textarea
+                label="Description"
+                error={showRequired && !description.trim() ? 'Enter a description.' : undefined}
+                required
+                rows={7}
+                value={description}
                 disabled={busy}
-                label="Tenure"
-                value={specifications.tenure ?? ''}
-                onChange={(event) =>
-                  setSpecifications({
-                    ...specifications,
-                    tenure: (event.target.value || undefined) as PropertySpecifications['tenure'],
-                  })
-                }
-              >
-                <option value="">Not specified</option>
-                {['freehold', 'leasehold', 'other'].map((value) => (
-                  <option key={value}>{value}</option>
-                ))}
-              </Select>
-              <Select
-                disabled={busy}
-                label="Construction status"
-                value={specifications.constructionStatus ?? ''}
-                onChange={(event) =>
-                  setSpecifications({
-                    ...specifications,
-                    constructionStatus: (event.target.value ||
-                      undefined) as PropertySpecifications['constructionStatus'],
-                  })
-                }
-              >
-                <option value="">Not specified</option>
-                {['planned', 'under_construction', 'ready'].map((value) => (
-                  <option value={value} key={value}>
-                    {value.replaceAll('_', ' ')}
-                  </option>
-                ))}
-              </Select>
-              <Input
-                disabled={busy}
-                label="Possession date"
-                type="date"
-                value={specifications.possessionDate ?? ''}
-                onChange={(event) =>
-                  setSpecifications({
-                    ...specifications,
-                    possessionDate: event.target.value || undefined,
-                  })
-                }
+                onChange={(event) => setDescription(event.target.value)}
+                hint="Describe the property accurately. Only claim features you can verify."
               />
+              <fieldset className="property-amenities" disabled={busy}>
+                <legend>Amenities</legend>
+                <p>Select the amenities available at this property.</p>
+                <div className="property-amenities-options">
+                  {amenityOptions.map((option) => (
+                    <label key={option}>
+                      <input
+                        type="checkbox"
+                        checked={selectedAmenities.some(
+                          (item) => item.toLowerCase() === option.toLowerCase(),
+                        )}
+                        onChange={(event) => {
+                          const next = features
+                            .split('\n')
+                            .filter(
+                              (value) =>
+                                value.trim() &&
+                                canonicalFeatures([value])[0]?.toLowerCase() !==
+                                  option.toLowerCase(),
+                            );
+                          if (event.target.checked) next.push(option);
+                          setFeatures(next.join('\n'));
+                        }}
+                      />
+                      <span>{option}</span>
+                    </label>
+                  ))}
+                </div>
+                <div className="property-amenity-add">
+                  <Input
+                    label="Add another amenity"
+                    value={amenityInput}
+                    disabled={busy}
+                    onChange={(event) => {
+                      setAmenityInput(event.target.value);
+                      setAmenityMessage('');
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault();
+                        addAmenity();
+                      }
+                    }}
+                    placeholder="Enter an amenity"
+                  />
+                  <Button type="button" disabled={busy} onClick={addAmenity}>
+                    Add
+                  </Button>
+                </div>
+                {amenityMessage && (
+                  <p role="status" className="property-amenity-message">
+                    {amenityMessage}
+                  </p>
+                )}
+                {customAmenities.length > 0 && (
+                  <ul className="property-amenity-custom" aria-label="Other amenities">
+                    {customAmenities.map((item, index) => (
+                      <li key={`${item}-${index}`}>
+                        <span>{item}</span>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          aria-label={`Remove ${item}`}
+                          onClick={() =>
+                            setFeatures(
+                              features
+                                .split('\n')
+                                .filter(
+                                  (value) => value.trim().toLowerCase() !== item.toLowerCase(),
+                                )
+                                .join('\n'),
+                            )
+                          }
+                        >
+                          ×
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </fieldset>
+            </section>
+          )}
+          {step === 1 && (
+            <section aria-labelledby="wizard-location-title">
+              <div className="property-wizard-section-heading">
+                <span>02 / LOCATION</span>
+                <h2 id="wizard-location-title">Place it on the map.</h2>
+                <p>Select a city from the directory. Coordinates are optional and never guessed.</p>
+              </div>
               <Input
+                label="Street address"
+                error={showRequired && !street.trim() ? 'Enter a street address.' : undefined}
+                autoComplete="street-address"
+                required
+                value={street}
                 disabled={busy}
-                label="Year built"
-                type="number"
-                min="1000"
-                max="9999"
-                value={specifications.yearBuilt ?? ''}
-                onChange={(event) =>
-                  setSpecifications({
-                    ...specifications,
-                    yearBuilt: event.target.value ? Number(event.target.value) : undefined,
-                  })
+                onChange={(event) => setStreet(event.target.value)}
+              />
+              <div className="form-grid">
+                <CityPicker
+                  label="City"
+                  error={
+                    showRequired && !cityId ? 'Select a city from the suggestions.' : undefined
+                  }
+                  value={city}
+                  cityId={cityId}
+                  required
+                  disabled={busy}
+                  onTextChange={(value) => {
+                    setCity(value);
+                    setCityId('');
+                  }}
+                  onSelect={(value) => {
+                    setCity(value.name);
+                    setCityId(value.id);
+                    setCountry(value.country);
+                  }}
+                />
+                <Input
+                  label="Country"
+                  error={showRequired && !country.trim() ? 'Enter a country.' : undefined}
+                  autoComplete="country-name"
+                  required
+                  value={country}
+                  disabled={busy}
+                  onChange={(event) => {
+                    setCountry(event.target.value);
+                    setCityId('');
+                  }}
+                />
+              </div>
+              <Input
+                label="Postal code"
+                error={
+                  showRequired && !validPostcode(country, zip)
+                    ? 'Check the postal code for the selected country.'
+                    : undefined
                 }
+                autoComplete="postal-code"
+                value={zip}
+                disabled={busy}
+                onChange={(event) => setZip(event.target.value)}
               />
               <Select
-                disabled={busy}
-                label="Public map precision"
+                label="Address shown to the public"
                 value={specifications.addressVisibility}
+                disabled={busy}
                 onChange={(event) =>
                   setSpecifications({
                     ...specifications,
@@ -1104,132 +943,343 @@ export function PropertyForm({
                   })
                 }
               >
-                <option value="exact">Show exact address</option>
-                <option value="approximate">Show approximate area only</option>
+                <option value="exact">Exact address</option>
+                <option value="approximate">Approximate area</option>
               </Select>
-              <Input
+            </section>
+          )}
+          {step === 2 && (
+            <section aria-labelledby="wizard-price-title">
+              <div className="property-wizard-section-heading">
+                <span>03 / ASKING PRICE</span>
+                <h2 id="wizard-price-title">Set clear terms.</h2>
+                <p>Choose how the asking price should appear to buyers.</p>
+              </div>
+              <div className="form-grid">
+                <Select
+                  label="Price format"
+                  value={priceMode}
+                  disabled={busy}
+                  onChange={(event) => setPriceMode(event.target.value as typeof priceMode)}
+                >
+                  <option value="fixed">Fixed price</option>
+                  <option value="starting">Starting from</option>
+                  <option value="range">Price range</option>
+                  <option value="contact">Contact for price</option>
+                </Select>
+                <Select
+                  label="Currency"
+                  value={currency}
+                  disabled={busy}
+                  onChange={(event) => {
+                    setCurrency(event.target.value as typeof currency);
+                    if (event.target.value !== 'INR') setUnit('full');
+                  }}
+                >
+                  {['INR', 'USD', 'EUR', 'GBP', 'AED'].map((value) => (
+                    <option key={value}>{value}</option>
+                  ))}
+                </Select>
+              </div>
+              {priceMode !== 'contact' && (
+                <Select
+                  label="Amount units"
+                  value={unit}
+                  disabled={busy}
+                  onChange={(event) => setUnit(event.target.value as typeof unit)}
+                >
+                  <option value="full">Full amount</option>
+                  {currency === 'INR' && (
+                    <>
+                      <option value="lakh">Lakhs</option>
+                      <option value="crore">Crores</option>
+                    </>
+                  )}
+                </Select>
+              )}
+              {priceMode === 'range' ? (
+                <div className="form-grid">
+                  <Input
+                    label="Minimum price"
+                    error={showRequired && !minimum.trim() ? 'Enter a minimum price.' : undefined}
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    required
+                    value={minimum}
+                    disabled={busy}
+                    onChange={(event) => setMinimum(event.target.value)}
+                  />
+                  <Input
+                    label="Maximum price"
+                    error={showRequired && !maximum.trim() ? 'Enter a maximum price.' : undefined}
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    required
+                    value={maximum}
+                    disabled={busy}
+                    onChange={(event) => setMaximum(event.target.value)}
+                  />
+                </div>
+              ) : (
+                priceMode !== 'contact' && (
+                  <Input
+                    label="Asking price"
+                    error={showRequired && !amount.trim() ? 'Enter an asking price.' : undefined}
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    required
+                    value={amount}
+                    disabled={busy}
+                    onChange={(event) => setAmount(event.target.value)}
+                  />
+                )
+              )}
+            </section>
+          )}
+          {step === 3 && (
+            <section aria-labelledby="wizard-gallery-title">
+              <div className="property-wizard-section-heading">
+                <span>04 / GALLERY</span>
+                <h2 id="wizard-gallery-title">Show the space.</h2>
+                <p>
+                  Add at least one photograph. Arrange up to 15 photos or videos in the order buyers
+                  should see them.
+                </p>
+              </div>
+              <ListingMediaManager
+                existing={initial?.media}
+                state={{ selectedIds: mediaIds, files, order: mediaOrder }}
                 disabled={busy}
-                label="Source URL (optional)"
-                type="url"
-                value={specifications.sourceUrl ?? ''}
-                onChange={(event) =>
-                  setSpecifications({
-                    ...specifications,
-                    sourceUrl: event.target.value || undefined,
-                  })
-                }
+                onChange={(next) => {
+                  setMediaIds(next.selectedIds);
+                  setFiles(next.files);
+                  setMediaOrder(next.order);
+                }}
               />
-              <Input
-                disabled={busy}
-                label="Reference (optional)"
-                value={specifications.sourceReference ?? ''}
-                onChange={(event) =>
-                  setSpecifications({
-                    ...specifications,
-                    sourceReference: event.target.value || undefined,
-                  })
-                }
-              />
-            </div>
+              {showRequired &&
+                !mediaOrder.some(
+                  (key) =>
+                    files.some((item) => item.key === key && item.file.type.startsWith('image/')) ||
+                    initial?.media.some((item) => item.id === key && item.kind === 'image'),
+                ) && (
+                  <p className="field-error" role="alert">
+                    Add at least one photograph.
+                  </p>
+                )}
+              {files.length > 0 && (
+                <label className="checkbox">
+                  <input
+                    type="checkbox"
+                    checked={rightsConfirmed}
+                    disabled={busy}
+                    onChange={(event) => setRightsConfirmed(event.target.checked)}
+                  />
+                  I own these files or have permission to publish them with this listing.
+                </label>
+              )}
+              {showRequired && files.length > 0 && !rightsConfirmed && (
+                <p className="field-error" role="alert">
+                  Confirm your permission to publish these files.
+                </p>
+              )}
+            </section>
+          )}
+          {step === 4 && (
+            <section aria-labelledby="wizard-review-title">
+              <div className="property-wizard-section-heading">
+                <span>05 / REVIEW</span>
+                <h2 id="wizard-review-title">One final look.</h2>
+                <p>Check each detail before sending your property to the review team.</p>
+              </div>
+              <div className="property-wizard-review">
+                <div>
+                  <span>PROPERTY</span>
+                  <strong>{title}</strong>
+                  <p>
+                    {propertyType} · {bedrooms} bedrooms · {bathrooms} bathrooms
+                  </p>
+                  <Button type="button" onClick={() => go(0)}>
+                    Edit details
+                  </Button>
+                </div>
+                <div>
+                  <span>LOCATION</span>
+                  <strong>
+                    {city}, {country}
+                  </strong>
+                  <p>
+                    {street}
+                    {zip ? ` · ${zip}` : ''}
+                  </p>
+                  <Button type="button" onClick={() => go(1)}>
+                    Edit location
+                  </Button>
+                </div>
+                <div>
+                  <span>PRICE</span>
+                  <strong>{displayedPrice}</strong>
+                  <p>
+                    {priceMode === 'starting'
+                      ? 'Starting from'
+                      : priceMode === 'range'
+                        ? 'Price range'
+                        : priceMode === 'fixed'
+                          ? 'Fixed price'
+                          : ''}
+                  </p>
+                  <Button type="button" onClick={() => go(2)}>
+                    Edit price
+                  </Button>
+                </div>
+                <div>
+                  <span>GALLERY</span>
+                  <strong>
+                    {mediaOrder.length} file{mediaOrder.length === 1 ? '' : 's'}
+                  </strong>
+                  <p>At least one photograph required</p>
+                  <Button type="button" onClick={() => go(3)}>
+                    Edit gallery
+                  </Button>
+                </div>
+              </div>
+              <Button type="button" onClick={() => setPreviewOpen(true)}>
+                Open full preview
+              </Button>
+              {!propertyId && (
+                <p className="property-wizard-allowance" role={allowanceError ? 'alert' : 'status'}>
+                  {allowanceLoading
+                    ? 'Checking listing allowance…'
+                    : allowance
+                      ? `${allowance.remaining} of ${allowance.limit} listing slots available`
+                      : allowanceError || 'Listing allowance unavailable'}
+                </p>
+              )}
+              <p className="field-hint">
+                Submission creates a pending listing. It becomes public only after approval.
+              </p>
+            </section>
+          )}
+          {progress && (
+            <p role="status" aria-live="polite" className="property-wizard-progress">
+              {progress}
+            </p>
+          )}
+          <div className="property-wizard-actions">
+            {step > 0 && (
+              <Button type="button" disabled={busy} onClick={() => go((step - 1) as Step)}>
+                Back
+              </Button>
+            )}
+            <Button
+              type="submit"
+              variant="primary"
+              loading={busy || (step === 4 && allowanceLoading)}
+              disabled={step === 4 && !propertyId && (!allowance || allowance.remaining < 1)}
+            >
+              {step === 4
+                ? propertyId
+                  ? 'Send changes for review'
+                  : 'Submit property for review'
+                : 'Continue'}
+            </Button>
+            {busy && (
+              <Button type="button" onClick={() => abortRef.current?.abort()}>
+                Cancel upload
+              </Button>
+            )}
           </div>
-        )}
-      </section>
-      <section aria-labelledby="listing-media">
-        <h2 id="listing-media">Photos and video</h2>
-        <ListingMediaManager
-          existing={initial?.media}
-          state={{ selectedIds: mediaIds, files: newFiles, order: mediaOrder }}
-          disabled={busy}
-          onChange={(next) => {
-            setMediaIds(next.selectedIds);
-            setNewFiles(next.files);
-            setMediaOrder(next.order);
-          }}
-        />
-        {newFiles.length > 0 && (
-          <label className="checkbox">
-            <input
-              type="checkbox"
-              checked={rightsConfirmed}
-              disabled={busy}
-              onChange={(event) => setRightsConfirmed(event.target.checked)}
-            />
-            I own these files or have permission to publish them with this listing.
-          </label>
-        )}
-        {busy && (
-          <Button type="button" variant="secondary" onClick={() => uploadAbort.current?.abort()}>
-            Cancel upload
-          </Button>
-        )}
-        <p aria-live="polite" role={progress ? 'status' : undefined}>
-          {progress ||
-            `${mediaIds.length + newFiles.filter((item) => !mediaIds.includes(item.mediaId ?? '')).length} file(s) selected or attached.`}
-        </p>
-      </section>
+        </div>
+        <aside className="property-wizard-aside">
+          <span>YOUR SUBMISSION</span>
+          <strong>{title || 'Your property'}</strong>
+          <p>{city && country ? `${city}, ${country}` : 'Location to be added'}</p>
+          <div className="property-wizard-aside-line" />
+          <p>
+            Stage {step + 1} of {steps.length}
+          </p>
+          <small>
+            Your details stay on this page if a request fails. Media uploads can be retried.
+          </small>
+        </aside>
+      </div>
       <Dialog
         open={previewOpen}
         onClose={() => setPreviewOpen(false)}
-        title="Listing preview"
-        description="Review your details before submitting for moderation."
+        title="Property preview"
+        description="Review how your property details come together."
+        className="property-preview-dialog"
       >
-        <p className="eyebrow">{propertyType || 'Property type not set'}</p>
-        <h3>{title || 'Untitled listing'}</h3>
-        <p>{[street, city, country, zip].filter(Boolean).join(', ')}</p>
-        <p>
-          {bedrooms} bedrooms · {bathrooms} bathrooms
-        </p>
-        <p>
-          {priceMode === 'contact'
-            ? 'Contact for price'
-            : priceMode === 'range'
-              ? `${minimum} – ${maximum} ${unit} ${currency}`
-              : `${priceMode === 'starting' ? 'From ' : ''}${amount} ${unit === 'rupee' ? '' : unit} ${currency}`}
-        </p>
-        <p style={{ whiteSpace: 'pre-wrap' }}>{description || 'Add a description.'}</p>
-        <ul>
-          {features
-            .split('\n')
-            .filter(Boolean)
-            .map((value, index) => (
-              <li key={index}>{value}</li>
-            ))}
-        </ul>
-        <div className="media-queue">
+        <div className="property-preview-gallery">
           {mediaOrder.map((key) => {
-            const file = newFiles.find((item) => item.key === key);
+            const file = files.find((item) => item.key === key);
             const attached = initial?.media.find((item) => item.id === key);
             return (
-              <div className="media-queue-item" key={key}>
-                <MediaPreview
-                  file={file?.file}
-                  url={attached?.url}
-                  kind={
-                    file
-                      ? file.file.type.startsWith('video/')
-                        ? 'video'
-                        : 'image'
-                      : (attached?.kind ?? 'image')
-                  }
-                  label={file?.altText || attached?.altText || title}
-                />
-              </div>
+              <MediaPreview
+                key={key}
+                file={file?.file}
+                url={attached?.url}
+                kind={file?.file.type.startsWith('video/') ? 'video' : (attached?.kind ?? 'image')}
+                label={file?.altText || attached?.altText || title || 'Property media'}
+              />
             );
           })}
         </div>
+        <div className="property-preview-content">
+          <div className="property-preview-heading">
+            <div>
+              <span className="property-preview-kicker">
+                {propertyType || 'PROPERTY'} · FOR SALE
+              </span>
+              <h3>{title || 'Untitled property'}</h3>
+              <p>
+                {[street, city, country, zip].filter(Boolean).join(', ') || 'Location not added'}
+              </p>
+            </div>
+            <div className="property-preview-price">
+              <span>
+                {priceMode === 'starting'
+                  ? 'STARTING FROM'
+                  : priceMode === 'range'
+                    ? 'PRICE RANGE'
+                    : 'ASKING PRICE'}
+              </span>
+              <strong>{displayedPrice}</strong>
+            </div>
+          </div>
+          <div className="property-preview-facts">
+            <span>
+              <strong>{bedrooms}</strong> Bedrooms
+            </span>
+            <span>
+              <strong>{bathrooms}</strong> Bathrooms
+            </span>
+            <span>
+              <strong>{propertyType || '—'}</strong> Property type
+            </span>
+          </div>
+          <div className="property-preview-description">
+            <h4>About this property</h4>
+            <p>{description || 'No description yet.'}</p>
+          </div>
+          {features.trim() && (
+            <div className="property-preview-description">
+              <h4>Amenities</h4>
+              <ul>
+                {features
+                  .split('\n')
+                  .map((feature) => feature.trim())
+                  .filter(Boolean)
+                  .map((feature, index) => (
+                    <li key={index}>{feature}</li>
+                  ))}
+              </ul>
+            </div>
+          )}
+        </div>
       </Dialog>
-      <Button
-        type="submit"
-        variant="primary"
-        loading={busy || allowanceLoading}
-        disabled={!propertyId && (!allowance || allowance.remaining < 1)}
-      >
-        {busy
-          ? 'Submitting…'
-          : propertyId
-            ? 'Request review of changes'
-            : 'Submit listing for review'}
-      </Button>
     </form>
   );
 }
