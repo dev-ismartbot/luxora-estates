@@ -1,5 +1,117 @@
 # Project state
 
+## Account creation entry — 2026-11-02
+
+Made the create-account link more prominent on sign-in, with a corresponding sign-in link on registration. Scoped web typecheck and lint checked; browser visual review remains pending. Manual work: none.
+
+## Google account guidance — 2026-11-02
+
+Updated the general Google sign-in failure message to direct new users to create an account and existing users to try signing in again. Scoped web checks run; provider behavior remains unverified. Manual work: none.
+
+## Google sign-in error page — 2026-11-02
+
+Refined the Google sign-in error page copy and gave the sign-in and account-creation actions clearer hierarchy. Scoped web typecheck and lint checked; real provider and browser review remain pending. Manual work: none.
+
+## Plain-language Google sign-in guidance — 2026-11-02
+
+Simplified Google sign-in errors and actions using familiar language and clear next steps. Scoped web typecheck and lint checked; real provider verification remains pending. Manual work: none.
+
+## Google sign-in error guidance — 2026-11-02
+
+Improved Google sign-in and sign-up error guidance for cancellation, connection or service failures, and incomplete sessions. The callback provides retry and account-type links; unclassified account/provider failures remain nonrevealing and include practical next steps. API build, web typecheck, scoped lint and authentication client tests passed. Real Google provider and authenticated browser verification remain pending. Manual work: none now; verify Google sign-in and cancellation in the hosted environment before release, without sharing credentials. This does not block the next numbered step.
+
+## Compact price rounding — 2026-11-02
+
+Compact property prices now round to at most two decimal places, with an approximation marker when rounding changes the amount. Currency conversions avoid duplicate markers; stored amounts remain exact. Price tests, web typecheck and scoped lint checked. Manual work: none.
+
+## Compact property prices — 2026-11-02
+
+Property price displays use exact lakh/crore notation for INR and thousand/million/billion/trillion for USD, EUR, GBP and AED, including ranges and converted amounts. Builder and admin previews use the same formatter; entered and stored amounts are unchanged. Values below the smallest scale and unstructured legacy price text remain as supplied. Scoped price tests, web typecheck and lint checked; browser rendering remains pending. Manual work: none.
+
+## Custom amenity entry — 2026-11-02
+
+Replaced the other-amenities textarea with an Add input and removable items, including duplicate checks and Enter-key support. Drafts retain any unadded text; continuing asks the user to add it. Scoped web typecheck and lint checked; browser review remains pending. Manual work: none.
+
+## Listing amenities input — 2026-11-02
+
+Renamed the property form's Features field to Amenities and added selectable common options plus free-text custom amenities. Existing feature values and drafts continue to use the same shared listing field and canonicalization. Scoped web typecheck and lint checked; browser review remains pending. Manual work: none.
+
+## Security navigation removed — 2026-11-02
+
+Removed Security from admin workspace navigation and profile shortcuts. The security setup route remains because the existing admin MFA gate redirects accounts there when enrollment is required. Authentication and authorization enforcement remain intact. Scoped web typecheck and lint checked. Manual work: none.
+
+## Runtime configuration UI removed — 2026-11-02
+
+Removed the Runtime configuration panel from admin settings and its unused frontend component. The underlying diagnostics endpoint remains available to authorized operators. Scoped web typecheck and lint checked. Manual work: none.
+
+## Configured plan layout correction — 2026-11-02
+
+Corrected the plan card layout after the earlier shared flex rule placed the name and metrics side by side. The plan heading, metrics and actions now occupy separate rows. Scoped formatting and whitespace checks passed; browser rendering remains to be verified. Manual work: none.
+
+## Configured plans UI — 2026-11-02
+
+Redesigned the admin configured plans section with separate plan name, actual active status, price, listing allowance, duration, and grouped actions. No plan records or behavior changed. Scoped web typecheck and lint checked; authenticated browser review remains pending. Manual work: none.
+
+## Admin property preview — 2026-11-02
+
+Added listing previews with authenticated media to admin active, new and moderation request views. Active listings also link to the public detail page; proposed edits retain their existing separate change and media review. Scoped web typecheck and lint checked; authenticated browser review remains pending. Manual work: none.
+
+## Viewing reminder login timing — 2026-11-02
+
+Fixed a sign-in timing race by preparing the viewing reminder before publishing the authenticated session to subscribers. Password and OAuth login both use this ordering. Added an authentication client regression test; authenticated browser verification remains pending. Manual work: none.
+
+## Unfinished viewing request reminder — 2026-11-02
+
+The builder login reminder now counts both To contact and Contacted requests, excluding Finished. It appears after each password or OAuth login when unfinished requests exist. Scoped web typecheck and lint checked; authenticated browser verification remains pending. Manual work: none.
+
+## Builder viewing request reminder — 2026-11-02
+
+Added an in-app reminder after builder password or OAuth sign-in when viewing requests remain in the To contact status. The dialog shows the count and links to the existing requests page; it does not create a notification record or send a message. A session-scoped marker prevents repeated reminders on ordinary navigation and is retained for retry if the request fails. Authenticated browser verification remains pending; no provider or deployment changes. Manual work: none.
+
+## Inventory navigation removed — 2026-11-02
+
+Removed Organizations & inventory links from the workspace navigation, account menu and profile shortcuts. Existing inventory records, routes and draft backend remain intact. Scoped web typecheck and lint checked. Manual work: none.
+
+## Simplify listing submission — 2026-11-02
+
+Removed the organization and inventory selectors and their inventory lookup from the submit form at the user's request. Existing links on listings and saved drafts are retained on submission; draft management remains available. Scoped web typecheck and lint checked. Manual work: none.
+
+## Organization and inventory selectors — 2026-11-02
+
+Restored optional organization and asset/development selectors in the property wizard, including saved draft and edit support. The backend continues to verify access and ownership. Scoped typecheck and lint checked; authenticated browser review remains pending. Manual work: none.
+
+## Listing drafts restored — 2026-11-02
+
+Restored save, resume and confirmed deletion of owner-scoped listing drafts in the property wizard, using the existing versioned backend. Text fields and specifications are saved; files must be reselected after resuming. Existing draft records remain available by create/edit context. No hosted data or deployment changes. Manual work: none. Authenticated browser and hosted provider checks remain release checks and do not block the next numbered step.
+
+## Pending listing preview — 2026-11-02
+
+Pending listing cards now open an owner-only preview with saved details, price and authenticated media. Available listing cards continue to open the public detail page. Scoped web typecheck and lint checked; authenticated browser rendering remains unverified. Manual work: none.
+
+## Available listing navigation — 2026-11-02
+
+Available listings in the builder profile link to their public property detail page through the listing card and keyboard-accessible title. Management buttons remain separate. Scoped web typecheck and lint passed. Manual work: none.
+
+## My listings redesign — 2026-11-02
+
+Redesigned builder profile listing rows with owned property photo previews, a compact property type and location hierarchy, status, and grouped existing actions. Responsive rows stack actions beneath the property summary. TypeScript and scoped lint checked; authenticated browser rendering remains unverified. Manual work: none.
+
+## Required listing fields — 2026-11-02
+
+The listing wizard highlights missing required fields and shows field-specific messages after Continue or Submit. City selection, postal code, property type, gallery image and media rights receive guidance; empty bedroom or bathroom values no longer pass as zero. Web typecheck and scoped lint were run. Manual work: none.
+
+## Submit a property workflow replacement — 2026-11-02
+
+At the user's explicit direction, replaced the prior shared authoring form with a five-stage property, location, price, gallery and review workflow. The old draft manager, organization/asset selectors and expanded specification controls were removed from this screen; no stored records were deleted. The replacement retains builder-only access, allowance checks, owned media upload/metadata, shared price/property validation, pending creation, and proposed-edit submission. The shared contract and property persistence now accept absent coordinates as intended after the map lookup removal, while rejecting a half-coordinate pair. See `SUBMIT_PROPERTY_WORKFLOW.md` for the current requirements and UI specification. The immediately preceding presentation-only redesign note below is superseded.
+
+Checks: contracts and API builds, web typecheck, scoped web/API lint, optimized web build, contract test (six passed), and the local database-backed property suite (18 passed, including coordinate-free creation). The first database attempt was blocked by sandbox local-socket access; the authorized local rerun passed. The first web build hit a generated-directory EPERM; its authorized local rerun passed. Rendered/authenticated browser flow, actual upload transport, and hosted behavior were not checked. Status: local implementation complete; visual and provider verification pending. No deployment or production data mutation. Manual work: none now. Before release, an authenticated builder must verify the real upload/submission and desktop/mobile layout; these are release checks, not a new numbered step.
+
+## Submit a property form redesign — 2026-11-02
+
+Rebuilt the builder listing form's presentation for `/sell` and the shared edit flow. The page now opens with an editorial introduction and direct preview/save actions, followed by linked section progress, clearer form panels, and a distinct submission review action. Existing drafts, organization linkage, property fields, structured pricing, canonical city selection, optional specifications, media management, allowance checks, validation, and moderation submission behavior remain in the shared form. No API, schema, inventory, or hosted data changed.
+
+Web TypeScript, scoped ESLint, Prettier and Git whitespace checks passed. Rendered browser, authenticated submission, provider uploads, and hosted behavior were not checked in this pass. Status: local UI implementation complete; visual and end-to-end verification pending. Manual work: none now. An authenticated builder should review desktop/mobile rendering and the real upload/submit path before release; this does not block the next numbered step.
+
 ## Real-world development research and media package — 2026-10-25
 
 Prepared `data/research/2026-10-25/` for the user's request for real inventory data, media and insertion instructions. It contains 300 development-level research candidates across the requested eight-country split (India 100 plus 200 international), 23 exact-name/site developer research groups and 93 reported location labels. These are not claimed accounts or complete available-unit listings. Retained missing facts and source links; independently recaptured source pages exposed three incorrect candidate cities, corrected from the official developer portfolios. Additional Prestige source display fields retain total project land area separately from unit area. Independent name-presence checks cover 213 candidates; 87 still require source checks, and matching names do not verify every other field. Provider rate limits and a source host returning 502 left retrieval gaps. Current price/availability/ownership and complete unit facts remain unverified.

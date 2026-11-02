@@ -46,8 +46,8 @@ export const PropertyInputSchema = z
     assetId: z.uuid().optional(),
     developmentId: z.uuid().optional(),
     specifications: PropertySpecificationsSchema.optional(),
-    latitude: z.number().finite().min(-90).max(90),
-    longitude: z.number().finite().min(-180).max(180),
+    latitude: z.number().finite().min(-90).max(90).optional(),
+    longitude: z.number().finite().min(-180).max(180).optional(),
     bedrooms: z.number().int().nonnegative(),
     bathrooms: z.number().int().nonnegative(),
     features: z.array(z.string()).default([]),
@@ -57,6 +57,10 @@ export const PropertyInputSchema = z
   .refine((value) => value.mediaIds.length === new Set(value.mediaIds).size, {
     message: 'Media IDs must be unique.',
     path: ['mediaIds'],
+  })
+  .refine((value) => (value.latitude === undefined) === (value.longitude === undefined), {
+    message: 'Provide both coordinates or neither.',
+    path: ['latitude'],
   })
   .refine((value) => validPostcode(value.country, value.zip), {
     path: ['zip'],

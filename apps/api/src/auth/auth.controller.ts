@@ -254,7 +254,11 @@ export class AuthController {
       );
       destination.hash = new URLSearchParams({ code }).toString();
     } catch {
-      destination.hash = 'error=oauth_failed';
+      const callback = OAuthCallbackSchema.safeParse(query);
+      destination.hash =
+        callback.success && callback.data.error === 'access_denied'
+          ? 'error=oauth_cancelled'
+          : 'error=oauth_failed';
     }
     response.setHeader('Referrer-Policy', 'no-referrer');
     response.writeHead(302, { Location: destination.toString() });

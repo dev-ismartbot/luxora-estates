@@ -391,6 +391,23 @@ test('builder listing lifecycle enforces ownership, moderation conflicts, saved 
   );
 });
 
+test('builder can submit a canonical-city listing without invented coordinates', async (t) => {
+  const ctx = await setup(t, 1);
+  const image = await ctx.addMedia(ctx.builder.user.id);
+  const withoutPoint = input([image]);
+  delete withoutPoint.latitude;
+  delete withoutPoint.longitude;
+  const created = await ctx.builderBrowser.request('/properties', {
+    method: 'POST',
+    token: ctx.builder.accessToken,
+    body: withoutPoint,
+  });
+  assert.equal(created.status, 201, await created.clone().text());
+  const property = (await created.json()).data;
+  assert.equal(property.latitude, null);
+  assert.equal(property.longitude, null);
+});
+
 test('favorites are private, unique, removable and retain hidden listings as safe markers', async (t) => {
   const ctx = await setup(t);
   assert.equal(

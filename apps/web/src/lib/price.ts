@@ -1,5 +1,5 @@
 // Presentation helpers only. Domain validation and rate retrieval belong to later modules.
-import { convertCurrencyAmount, type RatesToInr } from '@luxora/contracts';
+import { convertCurrencyAmount, type RatesToInr, type OwnedProperty } from '@luxora/contracts';
 export const currencies = ['INR', 'USD', 'EUR', 'GBP', 'AED'] as const;
 export type Currency = (typeof currencies)[number];
 export function isCurrency(value: unknown): value is Currency {
@@ -10,6 +10,17 @@ export type DisplayPrice =
   | { kind: 'range'; currency: Currency; minimum: string; maximum: string }
   | { kind: 'contact'; currency: Currency }
   | { kind: 'legacy'; text: string };
+export function formatListingPrice(price: NonNullable<OwnedProperty['price']>): string {
+  if (price.mode === 'contact') return formatPrice({ kind: 'contact', currency: price.currency });
+  if (price.mode === 'range')
+    return formatPrice({
+      kind: 'range',
+      currency: price.currency,
+      minimum: price.minimum,
+      maximum: price.maximum,
+    });
+  return formatPrice({ kind: price.mode, currency: price.currency, amount: price.amount });
+}
 function minorUnits(amount: string): bigint {
   if (!/^\d+(?:\.\d{1,2})?$/.test(amount)) throw new Error('Invalid decimal amount');
   const [whole = '0', fraction = ''] = amount.split('.');
@@ -29,6 +40,30 @@ export function formatMoney(amount: string, currency: Currency): string {
     .formatToParts(minor / 100n)
     .map((part) => (part.type === 'fraction' ? fraction.toString().padStart(2, '0') : part.value))
     .join('');
+}
+export function formatCompactMoney(amount: string, currency: Currency): string {
+  const minor = minorUnits(amount);
+  const scales =
+    currency === 'INR'
+      ? ([
+          [10_000_000n, 'crore'],
+          [100_000n, 'lakh'],
+        ] as const)
+      : ([
+          [1_000_000_000_000n, 'trillion'],
+          [1_000_000_000n, 'billion'],
+          [1_000_000n, 'million'],
+          [1_000n, 'thousand'],
+        ] as const);
+  const scale = scales.find(([value]) => minor >= value * 100n);
+  if (!scale) return formatMoney(amount, currency);
+  const [divisor, label] = scale;
+  const denominator = divisor * 100n;
+  const scaledHundredths = (minor * 100n * 2n + denominator) / (denominator * 2n);
+  const rounded = minor * 100n !== scaledHundredths * denominator;
+  const digits = (scaledHundredths % 100n).toString().padStart(2, '0');
+  const fraction = rounded ? digits : digits.replace(/0+$/, '');
+  return `${rounded ? '≈ ' : ''}${currency} ${scaledHundredths / 100n}${fraction ? `.${fraction}` : ''} ${label}`;
 }
 // Explicit direct rate: units of target currency per one source unit. No fallback rate.
 export function convertAmount(amount: string, rate: string): string {
@@ -57,7 +92,7 @@ export function formatPrice(
         : directRate
           ? convertAmount(value, directRate)
           : convertCurrencyAmount(value, price.currency, currency, ratesToInr!);
-    return converted === null ? null : formatMoney(converted, currency);
+    return converted === null ? null : formatCompactMoney(converted, currency);
   };
   if (price.kind === 'range') {
     const minimum = money(price.minimum);

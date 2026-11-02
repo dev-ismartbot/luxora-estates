@@ -10,7 +10,6 @@ import {
 } from '@luxora/contracts';
 import { auth, useAuth } from '../../../components/auth-provider';
 import { RoleGate } from '../../../components/role-gate';
-import { OperationalChecks } from '../../../components/operational-checks';
 import { Button, Card, Input, Select, Dialog, Skeleton } from '../../../components/ui';
 
 async function data(response: Response) {
@@ -307,51 +306,90 @@ export default function AdminSettingsPage() {
               </Button>
             </form>
           </Card>
-          <Card>
-            <h2>Configured plans</h2>
+          <Card className="admin-plans-card">
+            <div className="admin-plans-heading">
+              <div>
+                <p className="admin-plans-kicker">SUBSCRIPTION MANAGEMENT</p>
+                <h2>Configured plans</h2>
+                <p>Review the terms and availability of your listing plans.</p>
+              </div>
+              <span>
+                {plans.length} {plans.length === 1 ? 'plan' : 'plans'}
+              </span>
+            </div>
             {plans.length ? (
               plans.map((plan) => (
                 <section key={plan.id} className="admin-plan-row">
-                  <h3>{plan.name}</h3>
-                  <p>
-                    {plan.price} {plan.currency} · {plan.propertyLimit} properties ·{' '}
-                    {plan.durationDays} days · {plan.active ? 'Active' : 'Inactive'}
-                  </p>
-                  <Button
-                    variant="secondary"
-                    disabled={busy}
-                    onClick={() => {
-                      setEditError('');
-                      setEditing(plan);
-                      setForm({
-                        name: plan.name,
-                        price: plan.price,
-                        currency: plan.currency,
-                        propertyLimit: String(plan.propertyLimit),
-                        durationDays: String(plan.durationDays),
-                        active: plan.active,
-                      });
-                    }}
-                  >
-                    Edit plan
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    disabled={busy}
-                    onClick={() => void updatePlan(plan, { active: !plan.active })}
-                  >
-                    {plan.active ? 'Deactivate' : 'Activate'}
-                  </Button>
-                  <Button
-                    variant="danger"
-                    disabled={busy}
-                    onClick={() => {
-                      setDeleteError('');
-                      setDeleting(plan);
-                    }}
-                  >
-                    Delete plan
-                  </Button>
+                  <div className="admin-plan-top">
+                    <div>
+                      <span className="admin-plan-label">PLAN NAME</span>
+                      <h3>{plan.name}</h3>
+                    </div>
+                    <span
+                      className={`admin-plan-status ${plan.active ? 'is-active' : 'is-inactive'}`}
+                    >
+                      <span aria-hidden="true" />
+                      {plan.active ? 'Active' : 'Inactive'}
+                    </span>
+                  </div>
+                  <dl className="admin-plan-metrics">
+                    <div>
+                      <dt>PRICE</dt>
+                      <dd>
+                        {plan.price} <span>{plan.currency}</span>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>LISTING ALLOWANCE</dt>
+                      <dd>
+                        {plan.propertyLimit}{' '}
+                        <span>{plan.propertyLimit === 1 ? 'property' : 'properties'}</span>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>DURATION</dt>
+                      <dd>
+                        {plan.durationDays} <span>{plan.durationDays === 1 ? 'day' : 'days'}</span>
+                      </dd>
+                    </div>
+                  </dl>
+                  <div className="admin-plan-actions">
+                    <Button
+                      variant="secondary"
+                      disabled={busy}
+                      onClick={() => {
+                        setEditError('');
+                        setEditing(plan);
+                        setForm({
+                          name: plan.name,
+                          price: plan.price,
+                          currency: plan.currency,
+                          propertyLimit: String(plan.propertyLimit),
+                          durationDays: String(plan.durationDays),
+                          active: plan.active,
+                        });
+                      }}
+                    >
+                      Edit plan
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      disabled={busy}
+                      onClick={() => void updatePlan(plan, { active: !plan.active })}
+                    >
+                      {plan.active ? 'Deactivate' : 'Activate'}
+                    </Button>
+                    <Button
+                      variant="danger"
+                      disabled={busy}
+                      onClick={() => {
+                        setDeleteError('');
+                        setDeleting(plan);
+                      }}
+                    >
+                      Delete plan
+                    </Button>
+                  </div>
                 </section>
               ))
             ) : (
@@ -402,7 +440,6 @@ export default function AdminSettingsPage() {
               </div>
             </form>
           </Dialog>
-          <OperationalChecks />
           <Dialog
             open={deleting !== null}
             onClose={() => !busy && setDeleting(null)}

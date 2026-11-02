@@ -1,7 +1,23 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { convertAmount, formatMoney, formatPrice, isCurrency } from '../apps/web/src/lib/price.js';
+import {
+  convertAmount,
+  formatMoney,
+  formatCompactMoney,
+  formatPrice,
+  isCurrency,
+} from '../apps/web/src/lib/price.js';
 import { ExchangeRatesSchema, convertCurrencyAmount } from '@luxora/contracts';
+
+test('compact prices round to two decimals and identify approximations', () => {
+  assert.equal(formatCompactMoney('500000000', 'INR'), 'INR 50 crore');
+  assert.equal(formatCompactMoney('12500000', 'INR'), 'INR 1.25 crore');
+  assert.equal(formatCompactMoney('100001.01', 'INR'), '≈ INR 1.00 lakh');
+  assert.equal(formatCompactMoney('56950168', 'INR'), '≈ INR 5.70 crore');
+  for (const currency of ['USD', 'EUR', 'GBP', 'AED'] as const)
+    assert.equal(formatCompactMoney('1500000', currency), `${currency} 1.5 million`);
+  assert.equal(formatCompactMoney('9007199254740993.27', 'USD'), '≈ USD 9007.20 trillion');
+});
 
 test('money formatting retains decimals and integers beyond Number precision in all supported currencies', () => {
   for (const currency of ['INR', 'USD', 'EUR', 'GBP', 'AED'] as const) {

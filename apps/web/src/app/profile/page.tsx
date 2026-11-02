@@ -1,5 +1,7 @@
 'use client';
 import { ListingLifecycle } from '../../components/listing-lifecycle';
+import { MediaPreview } from '../../components/listing-media-manager';
+import { formatListingPrice } from '../../lib/price';
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -48,6 +50,7 @@ export default function ProfilePage() {
   const [propertiesLoading, setPropertiesLoading] = useState(true);
   const [editing, setEditing] = useState(false);
   const [removing, setRemoving] = useState<OwnedProperty | null>(null);
+  const [previewing, setPreviewing] = useState<OwnedProperty | null>(null);
   const [removalReason, setRemovalReason] = useState('');
   const [removalBusy, setRemovalBusy] = useState(false);
   const [removalError, setRemovalError] = useState('');
@@ -236,7 +239,7 @@ export default function ProfilePage() {
           <p className="eyebrow">
             {profile?.role === 'builder' ? 'YOUR ACCOUNT / PROPERTY PROFESSIONAL' : 'YOUR ACCOUNT'}
           </p>
-          <h1>{profile?.role === 'builder' ? 'Your professional profile' : 'Your profile'}</h1>
+          <h1>{profile?.role === 'builder' ? 'Your builder profile' : 'Your profile'}</h1>
           <p>
             {profile?.role === 'builder'
               ? 'Manage your professional details and keep your listings in one place.'
@@ -276,11 +279,7 @@ export default function ProfilePage() {
             </Avatar>
             <div className="profile-identity">
               <p className="eyebrow">
-                {isAdmin
-                  ? 'Administrator'
-                  : profile?.role === 'builder'
-                    ? 'Property professional'
-                    : 'Private account'}
+                {isAdmin ? 'Administrator' : profile?.role === 'builder' ? 'Builder' : 'Individual'}
               </p>
               <h2>{profile?.name}</h2>
               {profile?.company && <p>{profile.company}</p>}
@@ -474,9 +473,42 @@ export default function ProfilePage() {
               )}
               {propertiesOwnerId === session.user.id &&
                 properties.map((item) => (
-                  <article className="card listing-row" key={item.id}>
-                    <div>
-                      <h3>{item.title}</h3>
+                  <article className="card listing-row profile-property-row" key={item.id}>
+                    <div className="profile-property-image">
+                      {item.media.find((media) => media.kind === 'image') ? (
+                        <MediaPreview
+                          url={item.media.find((media) => media.kind === 'image')!.url}
+                          kind="image"
+                          label={item.title}
+                        />
+                      ) : (
+                        <Building2 aria-label="No property photo" />
+                      )}
+                    </div>
+                    <div className="profile-property-details">
+                      <span className="profile-property-type">
+                        {item.propertyType || 'PROPERTY'}
+                      </span>
+                      <h3>
+                        {item.status === 'available' && !item.pendingDeletion ? (
+                          <Link className="profile-property-link" href={`/property/${item.id}`}>
+                            {item.title}
+                          </Link>
+                        ) : item.status === 'pending' ||
+                          item.pendingDeletion ||
+                          item.status === 'deletion_pending' ? (
+                          <button
+                            type="button"
+                            className="profile-property-link profile-property-preview-trigger"
+                            onClick={() => setPreviewing(item)}
+                          >
+                            {item.title}
+                            <span className="sr-only">, preview listing</span>
+                          </button>
+                        ) : (
+                          item.title
+                        )}
+                      </h3>
                       <p>
                         {item.city}, {item.country}
                       </p>
@@ -499,7 +531,7 @@ export default function ProfilePage() {
                         </p>
                       )}
                     </div>
-                    <div className="listing-actions">
+                    <div className="listing-actions profile-property-actions">
                       <ListingLifecycle
                         property={item}
                         onChanged={() => window.location.reload()}
@@ -556,7 +588,7 @@ export default function ProfilePage() {
           </h2>
           <p>
             {isAdmin
-              ? 'Access platform management and account security.'
+              ? 'Access platform management.'
               : profile?.role === 'builder'
                 ? 'Keep your portfolio and account details up to date.'
                 : 'Explore properties and save the listings that interest you.'}
@@ -568,19 +600,12 @@ export default function ProfilePage() {
                   <Layers3 aria-hidden="true" /> Dashboard overview{' '}
                   <ArrowRight aria-hidden="true" />
                 </Link>
-                <Link href="/admin/security">
-                  <Bookmark aria-hidden="true" /> Account security <ArrowRight aria-hidden="true" />
-                </Link>
                 <Link href="/admin/users">
                   <Building2 aria-hidden="true" /> Manage accounts <ArrowRight aria-hidden="true" />
                 </Link>
               </>
             ) : profile?.role === 'builder' ? (
               <>
-                <Link href="/inventory">
-                  <Layers3 aria-hidden="true" /> Organizations &amp; inventory{' '}
-                  <ArrowRight aria-hidden="true" />
-                </Link>
                 <Link href="/subscription">
                   <WalletCards aria-hidden="true" /> Plans <ArrowRight aria-hidden="true" />
                 </Link>
@@ -655,6 +680,80 @@ export default function ProfilePage() {
           </section>
         </Card>
       </div>
+      <Dialog
+        open={Boolean(previewing)}
+        onClose={() => setPreviewing(null)}
+        title="Property preview"
+        description={
+          previewing?.pendingDeletion || previewing?.status === 'deletion_pending'
+            ? 'This listing is awaiting removal review and is not publicly visible.'
+            : 'This listing is awaiting review and is not public yet.'
+        }
+        className="property-preview-dialog"
+      >
+        {previewing && (
+          <>
+            <div className="property-preview-gallery">
+              {previewing.media.map((media) => (
+                <MediaPreview
+                  key={media.id}
+                  url={media.url}
+                  kind={media.kind}
+                  label={media.altText || previewing.title}
+                />
+              ))}
+            </div>
+            <div className="property-preview-content">
+              <div className="property-preview-heading">
+                <div>
+                  <span className="property-preview-kicker">
+                    {previewing.propertyType} · FOR SALE
+                  </span>
+                  <h3>{previewing.title}</h3>
+                  <p>
+                    {[previewing.street, previewing.city, previewing.country, previewing.zip]
+                      .filter(Boolean)
+                      .join(', ')}
+                  </p>
+                </div>
+                <div className="property-preview-price">
+                  <span>ASKING PRICE</span>
+                  <strong>
+                    {previewing.price
+                      ? formatListingPrice(previewing.price)
+                      : previewing.legacyPriceText || 'Price unavailable'}
+                  </strong>
+                </div>
+              </div>
+              <div className="property-preview-facts">
+                <span>
+                  <strong>{previewing.bedrooms}</strong> Bedrooms
+                </span>
+                <span>
+                  <strong>{previewing.bathrooms}</strong> Bathrooms
+                </span>
+                <span>
+                  <strong>{previewing.propertyType}</strong> Property type
+                </span>
+              </div>
+              <div className="property-preview-description">
+                <h4>About this property</h4>
+                <p>{previewing.description}</p>
+              </div>
+              {previewing.features.length > 0 && (
+                <div className="property-preview-description">
+                  <h4>Features</h4>
+                  <ul>
+                    {previewing.features.map((feature, index) => (
+                      <li key={index}>{feature}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          </>
+        )}
+      </Dialog>
       <Dialog
         open={Boolean(removing)}
         onClose={() => {

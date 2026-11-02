@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { createAuthClient } from '../lib/auth-client';
 import { apiBase } from '../lib/api-config';
 import { Button } from './ui/button';
+import { BuilderViewingRequestsPageSchema } from '@luxora/contracts';
+import { Dialog } from './ui';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import {
   DropdownMenu,
@@ -35,6 +37,14 @@ export const auth = createAuthClient({
     // Clearing all history here would also erase a valid same-account history on every page reload.
     window.dispatchEvent(new Event('luxora:auth-change'));
   },
+  onSignIn: (session) => {
+    try {
+      if (session.user.role === 'builder')
+        sessionStorage.setItem('luxora:viewing-reminder', session.user.id);
+    } catch {
+      /* Storage may be unavailable. */
+    }
+  },
 });
 const ReadyContext = createContext(false);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -52,7 +62,70 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       active = false;
     };
   }, []);
-  return <ReadyContext.Provider value={ready}>{children}</ReadyContext.Provider>;
+  return (
+    <ReadyContext.Provider value={ready}>
+      {children}
+      <ViewingReminder />
+    </ReadyContext.Provider>
+  );
+}
+
+function ViewingReminder() {
+  const { session, ready } = useAuth();
+  const [count, setCount] = useState(0);
+  const [reminderOwner, setReminderOwner] = useState('');
+  const userId = session?.user.id;
+  const role = session?.user.role;
+  useEffect(() => {
+    if (!ready || !userId || role !== 'builder') return;
+    try {
+      if (sessionStorage.getItem('luxora:viewing-reminder') !== userId) return;
+    } catch {
+      return;
+    }
+    let active = true;
+    void auth
+      .request('/properties/my-viewing-requests?page=1&limit=1')
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Unavailable');
+        return BuilderViewingRequestsPageSchema.parse((await response.json()).data);
+      })
+      .then((result) => {
+        if (!active || auth.getSnapshot()?.user.id !== userId) return;
+        try {
+          sessionStorage.removeItem('luxora:viewing-reminder');
+        } catch {
+          /* No persistent marker available. */
+        }
+        setReminderOwner(userId);
+        setCount(result.counts.to_contact + result.counts.contacted);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [ready, userId, role]);
+  return (
+    <Dialog
+      open={count > 0 && reminderOwner === userId && role === 'builder'}
+      onClose={() => setCount(0)}
+      title="Viewing requests need your attention"
+      description={`You have ${count} unfinished viewing ${count === 1 ? 'request' : 'requests'}.`}
+      className="viewing-reminder-dialog"
+    >
+      <p>
+        Open your requests to review and follow up on viewing requests that are not yet finished.
+      </p>
+      <div className="viewing-reminder-actions">
+        <Button variant="outline" onClick={() => setCount(0)}>
+          Later
+        </Button>
+        <Link className="button button-primary" href="/requests" onClick={() => setCount(0)}>
+          View requests
+        </Link>
+      </div>
+    </Dialog>
+  );
 }
 export function useAuth() {
   const session = useSyncExternalStore(auth.subscribe, auth.getSnapshot, () => null);
@@ -126,11 +199,6 @@ export function AccountBar({
                 </DropdownMenuItem>
                 {session.user.role === 'builder' && (
                   <>
-                    <DropdownMenuItem asChild>
-                      <Link href="/inventory" onClick={onNavigate}>
-                        Organizations &amp; inventory
-                      </Link>
-                    </DropdownMenuItem>
                     <DropdownMenuItem asChild>
                       <Link href="/requests" onClick={onNavigate}>
                         Viewing requests

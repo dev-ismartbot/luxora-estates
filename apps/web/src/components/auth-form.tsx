@@ -26,10 +26,18 @@ export function AuthForm({
       const response = await fetch(`${authBase}/providers`, { credentials: 'include' });
       const body = await response.json();
       if (!response.ok || !body.data?.google)
-        throw new Error('Google sign-in is unavailable. Use your email and password.');
+        throw new Error(
+          'Google sign-in isn’t available right now. Try again later, or use your email and password.',
+        );
       window.location.assign(`${authBase}/google${role ? `?role=${role}` : ''}`);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Google sign-in is unavailable.');
+      setError(
+        failure instanceof TypeError
+          ? 'We couldn’t connect. Check your internet connection and try again.'
+          : failure instanceof Error
+            ? failure.message
+            : 'We couldn’t start Google sign-in. Please try again.',
+      );
       setBusy(false);
     }
   }
@@ -134,17 +142,15 @@ export function AuthForm({
       <Button className="auth-secondary" onClick={google} disabled={busy}>
         Continue with Google
       </Button>
-      <p>
-        {role ? (
-          <>
-            Already registered? <Link href="/login">Sign in</Link>
-          </>
-        ) : (
-          <>
-            New here? <Link href="/signup">Create an account</Link>
-          </>
-        )}
-      </p>
+      <div className="auth-account-prompt">
+        <div>
+          <strong>{role ? 'Already have an account?' : 'New to Luxora Estates?'}</strong>
+          <p>{role ? 'Welcome back. Sign in to continue.' : 'Create an account to get started.'}</p>
+        </div>
+        <Link className="auth-account-link" href={role ? '/login' : '/signup'}>
+          {role ? 'Sign in' : 'Create account'} <span aria-hidden="true">→</span>
+        </Link>
+      </div>
     </main>
   );
 }
