@@ -236,7 +236,7 @@ export default function ProfilePage() {
           <p className="eyebrow">
             {profile?.role === 'builder' ? 'YOUR ACCOUNT / PROPERTY PROFESSIONAL' : 'YOUR ACCOUNT'}
           </p>
-          <h1>{profile?.role === 'builder' ? 'Your professional profile' : 'Your profile'}</h1>
+          <h1>{profile?.role === 'builder' ? 'Your builder profile' : 'Your profile'}</h1>
           <p>
             {profile?.role === 'builder'
               ? 'Manage your professional details and keep your listings in one place.'
@@ -279,8 +279,8 @@ export default function ProfilePage() {
                 {isAdmin
                   ? 'Administrator'
                   : profile?.role === 'builder'
-                    ? 'Property professional'
-                    : 'Private account'}
+                    ? 'Builder'
+                    : 'Individual'}
               </p>
               <h2>{profile?.name}</h2>
               {profile?.company && <p>{profile.company}</p>}

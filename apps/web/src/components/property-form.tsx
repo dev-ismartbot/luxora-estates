@@ -20,6 +20,7 @@ import { auth } from './auth-provider';
 import { Button, Dialog, Input, Select, Textarea, useToast } from './ui';
 import { ListingMediaManager, MediaPreview, type QueuedMedia } from './listing-media-manager';
 import { uploadMedia } from '../lib/media-upload';
+import { ChevronDown } from 'lucide-react';
 
 async function data<T>(response: Response, parse: (value: unknown) => T): Promise<T> {
   const body = await response.json().catch(() => ({}));
@@ -50,6 +51,38 @@ export function PropertyForm({
       verificationStatus: 'unverified',
     },
   );
+  const hasInitialSpecs = Boolean(
+    initial?.publicationExpiresAt ||
+    initial?.specifications?.areas?.length ||
+    initial?.specifications?.floor !== undefined ||
+    initial?.specifications?.totalFloors !== undefined ||
+    initial?.specifications?.parkingSpaces !== undefined ||
+    initial?.specifications?.furnishing ||
+    initial?.specifications?.tenure ||
+    initial?.specifications?.constructionStatus ||
+    initial?.specifications?.possessionDate ||
+    initial?.specifications?.yearBuilt ||
+    initial?.specifications?.sourceUrl ||
+    initial?.specifications?.sourceReference ||
+    (initial?.specifications?.addressVisibility &&
+      initial.specifications.addressVisibility !== 'exact'),
+  );
+  const [showSpecifications, setShowSpecifications] = useState(hasInitialSpecs);
+  const filledSpecsCount = [
+    Boolean(publicationExpiresAt),
+    specifications.areas.length > 0,
+    specifications.floor !== undefined,
+    specifications.totalFloors !== undefined,
+    specifications.parkingSpaces !== undefined,
+    Boolean(specifications.furnishing),
+    Boolean(specifications.tenure),
+    Boolean(specifications.constructionStatus),
+    Boolean(specifications.possessionDate),
+    specifications.yearBuilt !== undefined,
+    specifications.addressVisibility === 'approximate',
+    Boolean(specifications.sourceUrl),
+    Boolean(specifications.sourceReference),
+  ].filter(Boolean).length;
   const [inventory, setInventory] = useState<{
     organizations: { id: string; name: string }[];
     developments: { id: string; name: string; organizationId: string }[];
@@ -175,6 +208,23 @@ export function PropertyForm({
       setMaximum(v.maximum ?? '');
       setUnit(v.unit ?? 'rupee');
       setSpecifications(PropertySpecificationsSchema.parse(v.specifications ?? {}));
+      if (
+        v.publicationExpiresAt ||
+        v.specifications?.areas?.length ||
+        v.specifications?.floor !== undefined ||
+        v.specifications?.totalFloors !== undefined ||
+        v.specifications?.parkingSpaces !== undefined ||
+        v.specifications?.furnishing ||
+        v.specifications?.tenure ||
+        v.specifications?.constructionStatus ||
+        v.specifications?.possessionDate ||
+        v.specifications?.yearBuilt ||
+        v.specifications?.sourceUrl ||
+        v.specifications?.sourceReference ||
+        (v.specifications?.addressVisibility && v.specifications.addressVisibility !== 'exact')
+      ) {
+        setShowSpecifications(true);
+      }
       setOrganizationId(v.organizationId ?? '');
       setTarget(v.target ?? '');
       setDraftId(id);
@@ -872,180 +922,217 @@ export function PropertyForm({
           onChange={(event) => setZip(event.target.value)}
         />
       </section>
-      <section>
-        <h2>Specifications</h2>
-        <Input
-          disabled={busy}
-          label="Publication expiry (optional, UTC)"
-          type="datetime-local"
-          value={publicationExpiresAt ? publicationExpiresAt.slice(0, 16) : ''}
-          onChange={(event) =>
-            setPublicationExpiresAt(event.target.value ? `${event.target.value}:00.000Z` : '')
-          }
-          hint="The listing stops appearing publicly at this UTC time. Leave blank if no expiry is set."
-        />
-        <AreaEditor
-          disabled={busy}
-          areas={specifications.areas}
-          onChange={(areas) => setSpecifications({ ...specifications, areas })}
-        />
-        <div className="form-grid">
-          <Input
+      <section aria-labelledby="listing-specifications" className="property-form-specifications">
+        <div className="specifications-toggle-header">
+          <div className="specifications-title-block">
+            <div className="specifications-heading-row">
+              <h2 id="listing-specifications">Specifications</h2>
+              <span className="badge badge-neutral">Optional</span>
+              {!showSpecifications && filledSpecsCount > 0 && (
+                <span className="badge badge-success">{filledSpecsCount} added</span>
+              )}
+            </div>
+            <p className="field-hint">
+              Optional structural details including floor level, area breakdown, furnishing, tenure,
+              and building timeline.
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="secondary"
             disabled={busy}
-            label="Floor"
-            type="number"
-            step="1"
-            value={specifications.floor ?? ''}
-            onChange={(event) =>
-              setSpecifications({
-                ...specifications,
-                floor: event.target.value ? Number(event.target.value) : undefined,
-              })
-            }
-          />
-          <Input
-            disabled={busy}
-            label="Total floors"
-            type="number"
-            min="1"
-            step="1"
-            value={specifications.totalFloors ?? ''}
-            onChange={(event) =>
-              setSpecifications({
-                ...specifications,
-                totalFloors: event.target.value ? Number(event.target.value) : undefined,
-              })
-            }
-          />
-          <Input
-            disabled={busy}
-            label="Parking spaces"
-            type="number"
-            min="0"
-            step="1"
-            value={specifications.parkingSpaces ?? ''}
-            onChange={(event) =>
-              setSpecifications({
-                ...specifications,
-                parkingSpaces: event.target.value ? Number(event.target.value) : undefined,
-              })
-            }
-          />
-          <Select
-            disabled={busy}
-            label="Furnishing"
-            value={specifications.furnishing ?? ''}
-            onChange={(event) =>
-              setSpecifications({
-                ...specifications,
-                furnishing: (event.target.value ||
-                  undefined) as PropertySpecifications['furnishing'],
-              })
-            }
+            onClick={() => setShowSpecifications((current) => !current)}
+            aria-expanded={showSpecifications}
+            aria-controls="listing-specifications-content"
+            className="specifications-dropdown-button"
           >
-            <option value="">Not specified</option>
-            {['unfurnished', 'part_furnished', 'furnished'].map((value) => (
-              <option key={value} value={value}>
-                {value.replaceAll('_', ' ')}
-              </option>
-            ))}
-          </Select>
-          <Select
-            disabled={busy}
-            label="Tenure"
-            value={specifications.tenure ?? ''}
-            onChange={(event) =>
-              setSpecifications({
-                ...specifications,
-                tenure: (event.target.value || undefined) as PropertySpecifications['tenure'],
-              })
-            }
-          >
-            <option value="">Not specified</option>
-            {['freehold', 'leasehold', 'other'].map((value) => (
-              <option key={value}>{value}</option>
-            ))}
-          </Select>
-          <Select
-            disabled={busy}
-            label="Construction status"
-            value={specifications.constructionStatus ?? ''}
-            onChange={(event) =>
-              setSpecifications({
-                ...specifications,
-                constructionStatus: (event.target.value ||
-                  undefined) as PropertySpecifications['constructionStatus'],
-              })
-            }
-          >
-            <option value="">Not specified</option>
-            {['planned', 'under_construction', 'ready'].map((value) => (
-              <option value={value} key={value}>
-                {value.replaceAll('_', ' ')}
-              </option>
-            ))}
-          </Select>
-          <Input
-            disabled={busy}
-            label="Possession date"
-            type="date"
-            value={specifications.possessionDate ?? ''}
-            onChange={(event) =>
-              setSpecifications({
-                ...specifications,
-                possessionDate: event.target.value || undefined,
-              })
-            }
-          />
-          <Input
-            disabled={busy}
-            label="Year built"
-            type="number"
-            min="1000"
-            max="9999"
-            value={specifications.yearBuilt ?? ''}
-            onChange={(event) =>
-              setSpecifications({
-                ...specifications,
-                yearBuilt: event.target.value ? Number(event.target.value) : undefined,
-              })
-            }
-          />
-          <Select
-            disabled={busy}
-            label="Public map precision"
-            value={specifications.addressVisibility}
-            onChange={(event) =>
-              setSpecifications({
-                ...specifications,
-                addressVisibility: event.target.value as 'exact' | 'approximate',
-              })
-            }
-          >
-            <option value="exact">Show exact address</option>
-            <option value="approximate">Show approximate area only</option>
-          </Select>
-          <Input
-            disabled={busy}
-            label="Source URL (optional)"
-            type="url"
-            value={specifications.sourceUrl ?? ''}
-            onChange={(event) =>
-              setSpecifications({ ...specifications, sourceUrl: event.target.value || undefined })
-            }
-          />
-          <Input
-            disabled={busy}
-            label="Reference (optional)"
-            value={specifications.sourceReference ?? ''}
-            onChange={(event) =>
-              setSpecifications({
-                ...specifications,
-                sourceReference: event.target.value || undefined,
-              })
-            }
-          />
+            <span>{showSpecifications ? 'Hide specifications' : 'Add specifications'}</span>
+            <ChevronDown
+              className={`specifications-dropdown-icon ${showSpecifications ? 'is-open' : ''}`}
+              size={16}
+              aria-hidden="true"
+            />
+          </Button>
         </div>
+        {showSpecifications && (
+          <div id="listing-specifications-content" className="specifications-dropdown-content">
+            <Input
+              disabled={busy}
+              label="Publication expiry (optional, UTC)"
+              type="datetime-local"
+              value={publicationExpiresAt ? publicationExpiresAt.slice(0, 16) : ''}
+              onChange={(event) =>
+                setPublicationExpiresAt(event.target.value ? `${event.target.value}:00.000Z` : '')
+              }
+              hint="The listing stops appearing publicly at this UTC time. Leave blank if no expiry is set."
+            />
+            <AreaEditor
+              disabled={busy}
+              areas={specifications.areas}
+              onChange={(areas) => setSpecifications({ ...specifications, areas })}
+            />
+            <div className="form-grid">
+              <Input
+                disabled={busy}
+                label="Floor"
+                type="number"
+                step="1"
+                value={specifications.floor ?? ''}
+                onChange={(event) =>
+                  setSpecifications({
+                    ...specifications,
+                    floor: event.target.value ? Number(event.target.value) : undefined,
+                  })
+                }
+              />
+              <Input
+                disabled={busy}
+                label="Total floors"
+                type="number"
+                min="1"
+                step="1"
+                value={specifications.totalFloors ?? ''}
+                onChange={(event) =>
+                  setSpecifications({
+                    ...specifications,
+                    totalFloors: event.target.value ? Number(event.target.value) : undefined,
+                  })
+                }
+              />
+              <Input
+                disabled={busy}
+                label="Parking spaces"
+                type="number"
+                min="0"
+                step="1"
+                value={specifications.parkingSpaces ?? ''}
+                onChange={(event) =>
+                  setSpecifications({
+                    ...specifications,
+                    parkingSpaces: event.target.value ? Number(event.target.value) : undefined,
+                  })
+                }
+              />
+              <Select
+                disabled={busy}
+                label="Furnishing"
+                value={specifications.furnishing ?? ''}
+                onChange={(event) =>
+                  setSpecifications({
+                    ...specifications,
+                    furnishing: (event.target.value ||
+                      undefined) as PropertySpecifications['furnishing'],
+                  })
+                }
+              >
+                <option value="">Not specified</option>
+                {['unfurnished', 'part_furnished', 'furnished'].map((value) => (
+                  <option key={value} value={value}>
+                    {value.replaceAll('_', ' ')}
+                  </option>
+                ))}
+              </Select>
+              <Select
+                disabled={busy}
+                label="Tenure"
+                value={specifications.tenure ?? ''}
+                onChange={(event) =>
+                  setSpecifications({
+                    ...specifications,
+                    tenure: (event.target.value || undefined) as PropertySpecifications['tenure'],
+                  })
+                }
+              >
+                <option value="">Not specified</option>
+                {['freehold', 'leasehold', 'other'].map((value) => (
+                  <option key={value}>{value}</option>
+                ))}
+              </Select>
+              <Select
+                disabled={busy}
+                label="Construction status"
+                value={specifications.constructionStatus ?? ''}
+                onChange={(event) =>
+                  setSpecifications({
+                    ...specifications,
+                    constructionStatus: (event.target.value ||
+                      undefined) as PropertySpecifications['constructionStatus'],
+                  })
+                }
+              >
+                <option value="">Not specified</option>
+                {['planned', 'under_construction', 'ready'].map((value) => (
+                  <option value={value} key={value}>
+                    {value.replaceAll('_', ' ')}
+                  </option>
+                ))}
+              </Select>
+              <Input
+                disabled={busy}
+                label="Possession date"
+                type="date"
+                value={specifications.possessionDate ?? ''}
+                onChange={(event) =>
+                  setSpecifications({
+                    ...specifications,
+                    possessionDate: event.target.value || undefined,
+                  })
+                }
+              />
+              <Input
+                disabled={busy}
+                label="Year built"
+                type="number"
+                min="1000"
+                max="9999"
+                value={specifications.yearBuilt ?? ''}
+                onChange={(event) =>
+                  setSpecifications({
+                    ...specifications,
+                    yearBuilt: event.target.value ? Number(event.target.value) : undefined,
+                  })
+                }
+              />
+              <Select
+                disabled={busy}
+                label="Public map precision"
+                value={specifications.addressVisibility}
+                onChange={(event) =>
+                  setSpecifications({
+                    ...specifications,
+                    addressVisibility: event.target.value as 'exact' | 'approximate',
+                  })
+                }
+              >
+                <option value="exact">Show exact address</option>
+                <option value="approximate">Show approximate area only</option>
+              </Select>
+              <Input
+                disabled={busy}
+                label="Source URL (optional)"
+                type="url"
+                value={specifications.sourceUrl ?? ''}
+                onChange={(event) =>
+                  setSpecifications({
+                    ...specifications,
+                    sourceUrl: event.target.value || undefined,
+                  })
+                }
+              />
+              <Input
+                disabled={busy}
+                label="Reference (optional)"
+                value={specifications.sourceReference ?? ''}
+                onChange={(event) =>
+                  setSpecifications({
+                    ...specifications,
+                    sourceReference: event.target.value || undefined,
+                  })
+                }
+              />
+            </div>
+          </div>
+        )}
       </section>
       <section aria-labelledby="listing-media">
         <h2 id="listing-media">Photos and video</h2>

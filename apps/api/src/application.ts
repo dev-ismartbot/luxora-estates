@@ -71,7 +71,7 @@ export function configureApplication(
     },
   );
   app.enableCors({
-    origin: env.FRONTEND_URL,
+    origin: [env.FRONTEND_URL],
     credentials: true,
     methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Authorization', 'Content-Type', 'X-CSRF-Token', 'Idempotency-Key'],

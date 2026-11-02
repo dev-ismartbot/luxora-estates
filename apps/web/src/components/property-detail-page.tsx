@@ -190,7 +190,7 @@ export function PropertyDetailPage({ id, preview }: { id: string; preview?: Prop
   const builderName = property.builder.company?.trim() || property.builder.name;
   const approximate = property.specifications?.addressVisibility === 'approximate';
   const address = approximate
-    ? `${property.city}, ${property.country} · Approximate location`
+    ? `${property.city}, ${property.country}`
     : [property.street, property.city, property.country, property.zip].filter(Boolean).join(', ');
   const area = property.specifications?.areas[0];
   const labels: Record<string, string> = {

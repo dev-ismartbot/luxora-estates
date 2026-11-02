@@ -4276,6 +4276,57 @@ body:has(:focus-visible) .toast-region:not(:focus-within) {
     grid-column: 1 / -1;
   }
 }
+/* Specifications dropdown and optional section toggle */
+.property-form .specifications-toggle-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.property-form .specifications-title-block {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+.property-form .specifications-heading-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.property-form .specifications-heading-row h2 {
+  margin: 0;
+}
+.property-form .specifications-dropdown-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.property-form .specifications-dropdown-icon {
+  transition: transform 0.2s ease;
+}
+.property-form .specifications-dropdown-icon.is-open {
+  transform: rotate(180deg);
+}
+.property-form .specifications-dropdown-content {
+  display: grid;
+  gap: 16px;
+  margin-top: 8px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+@media (max-width: 760px) {
+  .property-form .specifications-toggle-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .property-form .specifications-dropdown-button {
+    align-self: flex-start;
+  }
+}
 /* Public discovery: readable navigation, one newsletter and a clear footer. */
 .site-header .desktop-nav a {
   font-size: 14px;
