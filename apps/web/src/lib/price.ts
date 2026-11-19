@@ -63,7 +63,7 @@ export function formatCompactMoney(amount: string, currency: Currency): string {
   const rounded = minor * 100n !== scaledHundredths * denominator;
   const digits = (scaledHundredths % 100n).toString().padStart(2, '0');
   const fraction = rounded ? digits : digits.replace(/0+$/, '');
-  return `${rounded ? '~ ' : ''}${currency} ${scaledHundredths / 100n}${fraction ? `.${fraction}` : ''} ${label}`;
+  return `${rounded ? '≈ ' : ''}${currency} ${scaledHundredths / 100n}${fraction ? `.${fraction}` : ''} ${label}`;
 }
 // Explicit direct rate: units of target currency per one source unit. No fallback rate.
 export function convertAmount(amount: string, rate: string): string {
